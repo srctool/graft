@@ -20,3 +20,8 @@ libc = "0.2"
 [dev-dependencies]
 graft-core = { path = ".", features = ["testing"] }
 tempfile = "3"
+
+# S0-6 spike: generates a big repository and serves lane rows to the throwaway canvas view.
+[[example]]
+name = "graph_spike"
+required-features = ["testing"]
