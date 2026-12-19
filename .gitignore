@@ -3,3 +3,5 @@ target/
 node_modules/
 dist/
 .worktree/
+test-results/
+playwright-report/

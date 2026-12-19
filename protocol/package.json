@@ -1,0 +1,14 @@
+{
+  "name": "@srctool/graft-protocol",
+  "version": "0.0.0",
+  "description": "Graft's sidecar methods and events as TypeScript types (schema/s1.json is the definition)",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./methods.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
