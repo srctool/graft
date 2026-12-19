@@ -459,6 +459,8 @@ fn a_zero_context_diff_stages_with_the_same_result() {
     );
 }
 
+// Windows does not allow a quote in a file name.
+#[cfg(unix)]
 #[test]
 fn a_path_with_a_space_and_a_quote_is_quoted_in_the_patch_header() {
     let sandbox = Sandbox::new();
