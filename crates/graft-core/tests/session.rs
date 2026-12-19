@@ -174,11 +174,15 @@ fn git_versions_are_read_and_old_ones_are_refused() {
         Some((2, 43))
     );
     assert_eq!(parse_git_version("hello"), None);
-    // A fake `git` that prints an old version is refused before anything else runs.
-    let sandbox = Sandbox::new();
-    let dir = sandbox.work_dir();
-    #[cfg(unix)]
+}
+
+// A fake `git` that prints an old version is refused before anything else runs.
+#[cfg(unix)]
+#[test]
+fn an_old_git_is_refused_before_anything_else_runs() {
     {
+        let sandbox = Sandbox::new();
+        let dir = sandbox.work_dir();
         use std::os::unix::fs::PermissionsExt;
         let fake = dir.join("fake-git");
         std::fs::write(&fake, "#!/bin/sh\necho 'git version 2.30.1'\n").unwrap();
