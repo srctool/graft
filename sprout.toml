@@ -11,6 +11,7 @@ source = "github:srctool/graft"
 id = "graft"
 required = true
 memory = { views = "40MB", sidecar = "30MB" }
+permissions = { fs = { read = ["project"] }, process = ["git"] }
 
 [interfaces]
 provides = []
@@ -20,5 +21,9 @@ recommends = []
 command = "bin/graft-sidecar"     # per platform inside the .sprout
 keepAlive = false
 
-[permissions]
-fs = ["project:read"]
+# The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
+[[contributes.views]]
+id = "changes"
+part = "graft"
+area = "side"
+entry = "views/changes/dist/index.html"
