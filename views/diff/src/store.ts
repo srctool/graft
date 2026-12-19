@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+/** The diff view's state and actions. No DOM here, so it is tested with a fake sidecar. */
+
+import type { DiffResult, Hunk } from "@srctool/graft-protocol";
+import { pathRef, RpcFailure, type Sidecar, type Target } from "@srctool/graft-shared";
+import { buildRows, type DiffRow, hunkIds, type Mode, rowIds } from "./rows.ts";
+
+/** The same value goes to `graft.diff` and `graft.stage`: the ids of hunks and lines depend on it. */
+export const CONTEXT = 3;
+
+export type Phase = "idle" | "loading" | "ready" | "failed";
+
+export interface Problem {
+  message: string;
+  code: string;
+  detail: string | null;
+}
+
+export interface State {
+  phase: Phase;
+  target: Target | null;
+  result: DiffResult | null;
+  mode: Mode;
+  rows: DiffRow[];
+  /** The index in `rows` the keyboard acts on. */
+  cursor: number;
+  /** Ids of the changed lines picked with Space. */
+  selected: ReadonlySet<string>;
+  busy: boolean;
+  failure: Problem | null;
+  actionError: Problem | null;
+  notice: string | null;
+}
+
+export function problemOf(error: unknown): Problem {
+  if (error instanceof RpcFailure) {
+    const detail = error.data?.detail;
+    return {
+      message: error.message,
+      code: error.code,
+      detail: detail === undefined ? null : typeof detail === "string" ? detail : JSON.stringify(detail, null, 2),
+    };
+  }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    code: "GRAFT-V-DIFF-UNKNOWN",
+    detail: null,
+  };
+}
+
+/** What the buttons do on this side of the file: the working tree's changes are staged, the staged ones unstaged. */
+export function actionOf(target: Target | null): { method: "graft.stage" | "graft.unstage"; verb: string } | null {
+  if (target?.side === "worktree") return { method: "graft.stage", verb: "Stage" };
+  if (target?.side === "index") return { method: "graft.unstage", verb: "Unstage" };
+  return null;
+}
+
+export class DiffStore {
+  readonly #sidecar: Sidecar;
+  readonly #listeners = new Set<(state: State) => void>();
+  readonly #opened = new Set<string>();
+  #queue: Promise<unknown> = Promise.resolve();
+  #pending = 0;
+  /** The last diff as text: a reload that finds the same diff leaves the rows and the picked lines alone. */
+  #seen = "";
+  #state: State = {
+    phase: "idle",
+    target: null,
+    result: null,
+    mode: "unified",
+    rows: [],
+    cursor: 0,
+    selected: new Set(),
+    busy: false,
+    failure: null,
+    actionError: null,
+    notice: null,
+  };
+
+  constructor(sidecar: Sidecar) {
+    this.#sidecar = sidecar;
+  }
+
+  get state(): State {
+    return this.#state;
+  }
+
+  subscribe(listener: (state: State) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #set(patch: Partial<State>): void {
+    this.#state = { ...this.#state, ...patch };
+    for (const listener of this.#listeners) listener(this.#state);
+  }
+
+  #enqueue<T>(job: () => Promise<T>, writes = true): Promise<T> {
+    if (writes) {
+      this.#pending += 1;
+      this.#set({ busy: true });
+    }
+    const run = this.#queue.then(job, job);
+    this.#queue = run
+      .catch(() => {})
+      .finally(() => {
+        if (!writes) return;
+        this.#pending -= 1;
+        if (this.#pending === 0) this.#set({ busy: false });
+      });
+    return run;
+  }
+
+  /** Shows another file, or the same one on another side. */
+  show(target: Target, cursor = 0): Promise<void> {
+    this.#reset(target, cursor);
+    return this.#enqueue(() => this.#load(cursor), false);
+  }
+
+  #reset(target: Target, cursor: number): void {
+    this.#seen = "";
+    this.#set({
+      target,
+      phase: "loading",
+      result: null,
+      rows: [],
+      cursor,
+      selected: new Set(),
+      failure: null,
+      actionError: null,
+      notice: null,
+    });
+  }
+
+  reload(): Promise<void> {
+    return this.#enqueue(() => this.#load(this.#state.cursor), false);
+  }
+
+  async #load(cursor: number): Promise<void> {
+    const target = this.#state.target;
+    if (!target) return;
+    try {
+      if (!this.#opened.has(target.root)) {
+        const opened = await this.#sidecar.call("graft.open", { root: target.root });
+        if (!opened.isRepo) {
+          throw new RpcFailure(-32002, "This folder isn't a Git repository.", { code: "GRAFT-S-SESSION-NOTOPEN" });
+        }
+        this.#opened.add(target.root);
+      }
+      const result = await this.#sidecar.call("graft.diff", {
+        root: target.root,
+        ...pathRef(target),
+        side: target.side,
+        context: CONTEXT,
+      });
+      const text = JSON.stringify(result);
+      if (text === this.#seen && this.#state.phase === "ready") return;
+      this.#seen = text;
+      const rows = buildRows(result, this.#state.mode);
+      const ids = new Set(rows.flatMap(rowIds));
+      this.#set({
+        phase: "ready",
+        result,
+        rows,
+        cursor: Math.max(0, Math.min(cursor, rows.length - 1)),
+        // Lines that are still in the diff stay picked.
+        selected: new Set([...this.#state.selected].filter((id) => ids.has(id))),
+        failure: null,
+      });
+    } catch (error) {
+      this.#set({ phase: "failed", failure: problemOf(error) });
+    }
+  }
+
+  setMode(mode: Mode): void {
+    const { result, rows, cursor } = this.#state;
+    if (mode === this.#state.mode) return;
+    const here = rows[cursor];
+    const next = result ? buildRows(result, mode) : [];
+    // Stay on the same hunk, and on the same line when the new layout still has it.
+    let at = next.findIndex((r) => r.kind === "hunk" && here && r.hunkIndex === here.hunkIndex);
+    if (here?.kind === "line") {
+      const lines = [here.left, here.right].filter((l) => l !== null);
+      const found = next.findIndex((r) => r.kind === "line" && lines.some((l) => r.left === l || r.right === l));
+      if (found >= 0) at = found;
+    }
+    this.#set({ mode, rows: next, cursor: Math.max(0, at) });
+  }
+
+  move(to: "next" | "previous" | "first" | "last", by = 1): void {
+    const { rows, cursor } = this.#state;
+    if (rows.length === 0) return;
+    const target = {
+      next: Math.min(rows.length - 1, cursor + by),
+      previous: Math.max(0, cursor - by),
+      first: 0,
+      last: rows.length - 1,
+    }[to];
+    this.setCursor(target);
+  }
+
+  /** F7 and Shift+F7: the header of the next or the previous hunk. */
+  moveHunk(direction: 1 | -1): void {
+    const { rows, cursor } = this.#state;
+    const heads = rows.flatMap((r, i) => (r.kind === "hunk" ? [i] : []));
+    const at = direction === 1 ? heads.find((i) => i > cursor) : [...heads].reverse().find((i) => i < cursor);
+    if (at !== undefined) this.setCursor(at);
+  }
+
+  setCursor(index: number): void {
+    if (index === this.#state.cursor) return;
+    this.#set({ cursor: index, notice: null });
+  }
+
+  clearSelection(): void {
+    if (this.#state.selected.size > 0) this.#set({ selected: new Set() });
+  }
+
+  dismissActionError(): void {
+    this.#set({ actionError: null });
+  }
+
+  /** Space: picks the row's changed lines, or drops them when all are picked. A hunk header picks the whole hunk. */
+  toggleSelect(index = this.#state.cursor): void {
+    const row = this.#state.rows[index];
+    if (!row || !actionOf(this.#state.target)) return;
+    const ids = rowIds(row);
+    if (ids.length === 0) return;
+    const next = new Set(this.#state.selected);
+    const all = ids.every((id) => next.has(id));
+    for (const id of ids) {
+      if (all) next.delete(id);
+      else next.add(id);
+    }
+    this.#set({ selected: next, notice: null });
+  }
+
+  /** The whole file, for one git doesn't track yet: there are no hunks to pick from. Then its staged diff shows. */
+  stageFile(): Promise<void> {
+    const { target } = this.#state;
+    if (!target) return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        await this.#sidecar.call("graft.stage", {
+          root: target.root,
+          selection: [pathRef(target)],
+          context: CONTEXT,
+        });
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+        return;
+      }
+      const { untracked: _gone, ...rest } = target;
+      this.#reset({ ...rest, side: "index" }, 0);
+      await this.#load(0);
+      this.#set({ notice: `Staged ${target.path}.` });
+    });
+  }
+
+  /** Enter: stages (or unstages) the picked lines, or the hunk under the cursor when none are picked. */
+  apply(): Promise<void> {
+    const { selected, rows, cursor } = this.#state;
+    if (selected.size > 0)
+      return this.#send({ lines: [...selected] }, `${selected.size} ${selected.size === 1 ? "line" : "lines"}`);
+    const row = rows[cursor];
+    return row ? this.applyHunk(row.hunk) : Promise.resolve();
+  }
+
+  applyHunk(hunk: Hunk): Promise<void> {
+    if (hunkIds(hunk).length === 0) return Promise.resolve();
+    const number = (this.#state.result?.hunks.indexOf(hunk) ?? 0) + 1;
+    return this.#send({ hunks: [hunk.id] }, `hunk ${number}`);
+  }
+
+  #send(part: { lines: string[] } | { hunks: string[] }, what: string): Promise<void> {
+    const { target } = this.#state;
+    const action = actionOf(target);
+    if (!target || !action) return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        await this.#sidecar.call(action.method, {
+          root: target.root,
+          selection: [{ ...pathRef(target), ...part }],
+          context: CONTEXT,
+        });
+        this.#set({ notice: `${action.verb}d ${what}.` });
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      // What was picked is staged now (or failed); ids may change with the diff, so start over.
+      this.#seen = "";
+      this.#set({ selected: new Set() });
+      await this.#load(this.#state.cursor);
+    });
+  }
+}

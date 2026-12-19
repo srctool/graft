@@ -27,3 +27,16 @@ id = "changes"
 part = "graft"
 area = "side"
 entry = "views/changes/dist/index.html"
+
+# The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
+[[contributes.views]]
+id = "diff"
+part = "graft"
+area = "main"
+entry = "views/diff/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "diff"
+part = "graft"
+view = "diff"
+title = "Diff"

@@ -12,7 +12,7 @@
     "test": "pnpm -r test",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "e2e": "pnpm --filter @srctool/graft-changes build && playwright test -c tests/e2e/playwright.config.ts",
+    "e2e": "pnpm -r build && playwright test -c tests/e2e/playwright.config.ts",
     "check": "biome check . && pnpm -r typecheck && pnpm -r test && pnpm -r build"
   },
   "devDependencies": {

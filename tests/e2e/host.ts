@@ -20,7 +20,10 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, "../..");
-const VIEW_DIST = join(REPO_ROOT, "views/changes/dist");
+const VIEWS: Record<string, string> = {
+  "/view/": join(REPO_ROOT, "views/changes/dist"),
+  "/diff/": join(REPO_ROOT, "views/diff/dist"),
+};
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
   join(REPO_ROOT, "target/debug", process.platform === "win32" ? "graft-sidecar.exe" : "graft-sidecar");
@@ -166,26 +169,49 @@ const PROJECT = "croft://local/p/";
 const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <title>Graft test host</title>
-<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style>
-<iframe id="view" sandbox="allow-scripts" src="/view/index.html"></iframe>
+<style>
+  html,body{margin:0;height:100%} body{display:flex}
+  iframe{border:0;height:100%} #changes{width:340px;flex:none;border-right:1px solid #888} #diff{flex:1}
+  #diff[hidden]{display:none}
+</style>
+<iframe id="changes" title="changes" sandbox="allow-scripts" src="/view/index.html"></iframe>
+<iframe id="diff" title="diff" sandbox="allow-scripts" hidden></iframe>
 <script>
-  const frame = document.getElementById("view");
-  const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const changes = document.getElementById("changes");
+  const diff = document.getElementById("diff");
+  const send = (frame, message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  // What the host does for \`openers.open\`: show the diff view and hand it the URI (\`openers.handle\`).
+  let pending = null;
+  function openDiff(uri) {
+    pending = uri;
+    if (diff.hidden) {
+      diff.hidden = false;
+      diff.src = "/diff/index.html";
+    } else {
+      send(diff, { id: "open-" + Date.now(), method: "openers.handle", params: { uris: [uri], openerId: "diff", reason: "open" } });
+    }
+  }
   window.addEventListener("message", async (event) => {
-    if (event.source !== frame.contentWindow) return;
+    const frame = event.source === changes.contentWindow ? changes : event.source === diff.contentWindow ? diff : null;
+    if (!frame) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
-    if (method === "projects.active") return send({ id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "projects.active") return send(frame, { id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "openers.open") { openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
     if (method === "sidecar.call") {
       const reply = await window.sidecarCall(params.method, params.params);
-      return send(reply.ok ? { id, result: reply.result } : { id, error: reply.error });
+      return send(frame, reply.ok ? { id, result: reply.result } : { id, error: reply.error });
     }
-    send({ id, error: { code: -32601, message: "Method not found: " + method } });
+    send(frame, { id, error: { code: -32601, message: "Method not found: " + method } });
   });
-  frame.addEventListener("load", () => {
-    send({ id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
-    send({ method: "initialized" });
-  });
+  for (const frame of [changes, diff]) {
+    frame.addEventListener("load", () => {
+      if (!frame.src) return;
+      send(frame, { id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
+      send(frame, { method: "initialized" });
+      if (frame === diff && pending) send(diff, { id: "open-first", method: "openers.handle", params: { uris: [pending], openerId: "diff", reason: "open" } });
+    });
+  }
 </script>`;
 
 export async function startHost(
@@ -227,9 +253,10 @@ export async function startHost(
       res.end(PAGE);
       return;
     }
-    const relative = normalize(url.pathname.replace(/^\/view\//, ""));
-    const file = join(VIEW_DIST, relative);
-    if (!url.pathname.startsWith("/view/") || !file.startsWith(VIEW_DIST + sep) || !existsSync(file)) {
+    const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
+    const dist = prefix ? VIEWS[prefix] : undefined;
+    const file = dist && prefix ? join(dist, normalize(url.pathname.slice(prefix.length))) : "";
+    if (!dist || !file.startsWith(dist + sep) || !existsSync(file)) {
       res.statusCode = 404;
       res.end("not found");
       return;
