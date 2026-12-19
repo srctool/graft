@@ -5,6 +5,8 @@
 
 pub mod git;
 pub mod graph;
+pub mod status;
+pub mod text;
 
 /// Sandboxed git environment and repository builder for tests (Testing Strategy, Threat Model).
 #[cfg(feature = "testing")]
