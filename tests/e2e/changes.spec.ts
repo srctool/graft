@@ -56,7 +56,7 @@ test("stage and unstage files with the keyboard alone", async ({ page }) => {
     await expect(view.getByRole("group", { name: /^Unstaged 1/ })).toBeVisible();
 
     // The screen-reader line says what happened.
-    await expect(view.getByRole("status")).toContainText("Unstaged a.txt");
+    await expect(view.locator(".pane").getByRole("status")).toContainText("Unstaged a.txt");
   } finally {
     await host.close();
   }
@@ -114,10 +114,10 @@ test("a failed load shows the code and Show output, and Retry loads the list", a
   await page.goto(host.url);
   try {
     const view = page.frameLocator("iframe[title=changes]");
-    await expect(view.getByRole("alert")).toContainText("Git couldn't read the status.");
-    await expect(view.getByRole("alert")).toContainText("GIT-X-RUN-FAIL");
+    await expect(view.locator(".pane").getByRole("alert")).toContainText("Git couldn't read the status.");
+    await expect(view.locator(".pane").getByRole("alert")).toContainText("GIT-X-RUN-FAIL");
     await view.getByRole("button", { name: "Show output" }).click();
-    await expect(view.getByRole("alert")).toContainText("git status exited with code 128");
+    await expect(view.locator(".pane").getByRole("alert")).toContainText("git status exited with code 128");
     await view.getByRole("button", { name: "Retry" }).click();
     await expect(view.getByRole("option", { name: /^a\.txt, Modified/ })).toBeVisible();
   } finally {

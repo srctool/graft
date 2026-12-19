@@ -155,6 +155,8 @@ export interface Host {
   failNext(method: string): void;
   /** Every method the view called on the sidecar, in order. */
   calls: string[];
+  /** Every answer the sidecar gave, as text: a test checks that no secret is in any of them. */
+  replies: string[];
   close(): Promise<void>;
 }
 
@@ -221,6 +223,7 @@ export async function startHost(
   await sidecar.request("initialize", { protocolVersion: "0.1" });
   const failing = new Set<string>();
   const calls: string[] = [];
+  const replies: string[] = [];
 
   const toFolder = (root: unknown): unknown =>
     typeof root === "string" && root.startsWith(PROJECT)
@@ -241,6 +244,7 @@ export async function startHost(
     }
     const mapped = { ...(params as Record<string, unknown>), root: toFolder((params as { root?: unknown }).root) };
     const reply = await sidecar.request(method, mapped);
+    replies.push(JSON.stringify(reply));
     return reply.error ? { ok: false, error: reply.error as Reply["error"] } : { ok: true, result: reply.result };
   };
 
@@ -271,6 +275,7 @@ export async function startHost(
   return {
     url: `http://127.0.0.1:${port}/`,
     calls,
+    replies,
     failNext: (method) => failing.add(method),
     sidecarCall,
     close: () =>
