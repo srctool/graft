@@ -49,7 +49,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
           git clone --quiet --depth 1 --branch "v${GIT_MIN}" https://github.com/git/git.git "$RUNNER_TEMP/git-src"
-          make -C "$RUNNER_TEMP/git-src" -j"$(nproc)" prefix="$HOME/git-min" \
+          # -std=gnu11: Git 2.38 does not compile under the C23 default of newer GCC (reflog.c: "unreachable").
+          make -C "$RUNNER_TEMP/git-src" -j"$(nproc)" prefix="$HOME/git-min" CFLAGS="-g -O2 -std=gnu11" \
             NO_CURL=1 NO_OPENSSL=1 NO_EXPAT=1 NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 install
       - name: Use it, and fail if it is not that version
         run: |
