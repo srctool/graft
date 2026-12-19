@@ -20,7 +20,7 @@ test("stage and unstage files with the keyboard alone", async ({ page }) => {
   repo.write("c.txt", "new\n");
   const host = await open(page, repo);
   try {
-    const view = page.frameLocator("iframe");
+    const view = page.frameLocator("iframe[title=changes]");
     const list = view.getByRole("listbox", { name: "Changed files" });
     const option = (name: RegExp) => view.getByRole("option", { name });
 
@@ -68,7 +68,7 @@ test("Stage all and Unstage all move every file", async ({ page }) => {
   repo.write("b.txt", "new\n");
   const host = await open(page, repo);
   try {
-    const view = page.frameLocator("iframe");
+    const view = page.frameLocator("iframe[title=changes]");
     await view.getByRole("button", { name: "Stage all changes", exact: true }).click();
     await expect.poll(() => cached(repo)).toEqual(["a.txt", "b.txt"]);
     await expect(view.getByRole("button", { name: "Stage all changes", exact: true })).toBeDisabled();
@@ -83,7 +83,9 @@ test("a clean repository says why the list is empty", async ({ page }) => {
   const host = await open(page, makeRepo({ "a.txt": "one\n" }));
   try {
     await expect(
-      page.frameLocator("iframe").getByText("No changes in the working tree. Edit a file and it shows up here."),
+      page
+        .frameLocator("iframe[title=changes]")
+        .getByText("No changes in the working tree. Edit a file and it shows up here."),
     ).toBeVisible();
   } finally {
     await host.close();
@@ -94,7 +96,9 @@ test("a folder that is not a repository says so", async ({ page }) => {
   const host = await open(page, makePlainFolder());
   try {
     await expect(
-      page.frameLocator("iframe").getByText("This folder isn't a Git repository, so there are no changes to show."),
+      page
+        .frameLocator("iframe[title=changes]")
+        .getByText("This folder isn't a Git repository, so there are no changes to show."),
     ).toBeVisible();
   } finally {
     await host.close();
@@ -109,7 +113,7 @@ test("a failed load shows the code and Show output, and Retry loads the list", a
   await page.exposeFunction("sidecarCall", host.sidecarCall);
   await page.goto(host.url);
   try {
-    const view = page.frameLocator("iframe");
+    const view = page.frameLocator("iframe[title=changes]");
     await expect(view.getByRole("alert")).toContainText("Git couldn't read the status.");
     await expect(view.getByRole("alert")).toContainText("GIT-X-RUN-FAIL");
     await view.getByRole("button", { name: "Show output" }).click();
@@ -126,7 +130,7 @@ test("the view offers no way to discard changes", async ({ page }) => {
   repo.write("a.txt", "changed\n");
   const host = await open(page, repo);
   try {
-    const view = page.frameLocator("iframe");
+    const view = page.frameLocator("iframe[title=changes]");
     await expect(view.getByRole("option", { name: /^a\.txt/ })).toBeVisible();
     await expect(view.getByRole("button", { name: /discard|revert|reset/i })).toHaveCount(0);
     expect(host.calls.some((m) => /discard/.test(m))).toBe(false);

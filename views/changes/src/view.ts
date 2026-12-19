@@ -3,36 +3,16 @@
 
 /** The changes view's DOM. It draws the store's state and sends keys and clicks back as store calls. */
 
+import { button, el } from "@srctool/graft-shared";
 import type { Group, Row } from "./model.ts";
 import type { ChangesStore, Problem, State } from "./store.ts";
-
-type Props = { class?: string; text?: string; attrs?: Record<string, string> };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Props = {},
-  children: Node[] = [],
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (props.class) node.className = props.class;
-  if (props.text !== undefined) node.textContent = props.text;
-  for (const [name, value] of Object.entries(props.attrs ?? {})) node.setAttribute(name, value);
-  for (const child of children) node.append(child);
-  return node;
-}
-
-function button(text: string, label: string, run: () => void): HTMLButtonElement {
-  const b = el("button", { text, attrs: { type: "button", "aria-label": label } });
-  b.addEventListener("click", run);
-  return b;
-}
 
 const rowId = (index: number) => `change-row-${index}`;
 
 const PAGE = 10;
 
 /** Draws the store into `host` and keeps drawing as it changes. Returns a function that stops it. */
-export function mountChanges(host: HTMLElement, store: ChangesStore): () => void {
+export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row: Row) => void = () => {}): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
   const problem = el("div", { class: "problem-slot" });
@@ -76,6 +56,11 @@ export function mountChanges(host: HTMLElement, store: ChangesStore): () => void
         case " ":
           void store.toggle();
           return true;
+        case "Enter": {
+          const row = store.state.rows.find((r) => r.key === store.state.cursor);
+          if (row) open(row);
+          return true;
+        }
         default:
           return false;
       }
@@ -145,6 +130,7 @@ export function mountChanges(host: HTMLElement, store: ChangesStore): () => void
       store.setCursor(row.key);
       list.focus();
     });
+    node.addEventListener("dblclick", () => open(row));
     return node;
   }
 

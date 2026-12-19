@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { hostSidecar, ViewHost } from "@srctool/graft-shared";
+import { diffUri, hostSidecar, ViewHost } from "@srctool/graft-shared";
 import { ChangesStore } from "./store.ts";
 import { mountChanges } from "./view.ts";
 import "./styles.css";
@@ -21,8 +21,21 @@ async function start(): Promise<void> {
     app.textContent = "No project is open. Open a folder to see its changes.";
     return;
   }
-  const store = new ChangesStore(hostSidecar(host), `croft://local/${project.id}/`);
-  mountChanges(app, store);
+  const root = `croft://local/${project.id}/`;
+  const store = new ChangesStore(hostSidecar(host), root);
+  // Enter or a double click opens the file's diff in the host's diff view: the staged side for a staged row.
+  mountChanges(app, store, (row) => {
+    const group = store.state.groups.find((g) => g.key === row.groupKey);
+    if (!group || group.rootIsBytes) return;
+    const uri = diffUri(
+      root,
+      row.file,
+      row.section === "staged" ? "index" : "worktree",
+      group.root,
+      row.letter === "?",
+    );
+    void host.request("openers.open", { uri }).catch(() => {});
+  });
   void store.load();
 
   // The sidecar tells the host when files change (S1-15 wires that to this view); until then, look again when the

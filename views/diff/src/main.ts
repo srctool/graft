@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+import { hostSidecar, parseDiffUri, ViewHost } from "@srctool/graft-shared";
+import type { Mode } from "./rows.ts";
+import { DiffStore } from "./store.ts";
+
+import { mountDiff } from "./view.ts";
+import "./styles.css";
+
+const host = new ViewHost();
+const app = document.getElementById("app");
+if (!app) throw new Error("index.html has no #app");
+
+const store = new DiffStore(hostSidecar(host));
+mountDiff(app, store);
+
+// The host hands the view the file to show (`openers.handle`), again whenever another file is opened in it.
+host.handle("openers.handle", async (params) => {
+  const { uris } = params as { uris?: string[] };
+  const target = (uris ?? []).map(parseDiffUri).find((t) => t !== null);
+  if (!target) return { handled: false };
+  await store.show(target);
+  return { handled: true };
+});
+
+// The same file looked at again when the view comes back: it may have changed meanwhile.
+const look = () => {
+  if (store.state.phase === "ready") void store.reload();
+};
+host.handle("lifecycle.shown", look);
+window.addEventListener("focus", look);
+
+host.handle("lifecycle.saveState", () => {
+  const { target, mode, cursor } = store.state;
+  return { state: { target, mode, cursor } };
+});
+host.handle("lifecycle.restoreState", async (params) => {
+  const saved = (params as { state?: { target?: unknown; mode?: Mode; cursor?: number } }).state;
+  if (saved?.mode) store.setMode(saved.mode);
+  if (saved?.target) await store.show(saved.target as NonNullable<typeof store.state.target>, saved.cursor ?? 0);
+  return null;
+});
