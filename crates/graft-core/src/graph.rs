@@ -88,6 +88,34 @@ pub struct RowView<'a> {
     pub edges: &'a [Edge],
 }
 
+/// One row of a [`Window`], owning its edges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowRow {
+    pub index: usize,
+    pub lane: usize,
+    pub color: u32,
+    pub width: usize,
+    pub edges: Vec<Edge>,
+}
+
+/// What a canvas needs to draw rows `first..=last`: those rows, and every pass-through run that touches them
+/// (a run may start above the window and end below it; the canvas clips it).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub rows: Vec<WindowRow>,
+    pub runs: Vec<Run>,
+}
+
+impl Window {
+    /// The color of the line passing straight through `lane` on `row`, from the runs.
+    pub fn through(&self, row: usize, lane: usize) -> Option<u32> {
+        self.runs
+            .iter()
+            .find(|r| r.lane == lane && r.first <= row && row <= r.last)
+            .map(|r| r.color)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct ClosedRun {
     first: u32,
@@ -235,6 +263,39 @@ impl<K: Copy + Eq> LaneLayout<K> {
             color: meta.color,
             width: usize::from(meta.width),
             edges: &self.edges[meta.edges_start as usize..end],
+        }
+    }
+
+    /// Rows `first..=last` (clamped to the rows laid out so far) with the runs that touch them.
+    pub fn window(&self, first: usize, last: usize) -> Window {
+        let Some(newest) = self.rows.len().checked_sub(1) else {
+            return Window {
+                rows: Vec::new(),
+                runs: Vec::new(),
+            };
+        };
+        let last = last.min(newest);
+        if first > last {
+            return Window {
+                rows: Vec::new(),
+                runs: Vec::new(),
+            };
+        }
+        let rows = (first..=last)
+            .map(|i| {
+                let row = self.row(i);
+                WindowRow {
+                    index: i,
+                    lane: row.lane,
+                    color: row.color,
+                    width: row.width,
+                    edges: row.edges.to_vec(),
+                }
+            })
+            .collect();
+        Window {
+            rows,
+            runs: self.runs_between(first, last),
         }
     }
 
