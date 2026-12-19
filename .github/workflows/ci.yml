@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: never
+
 jobs:
   check:
     strategy:
@@ -21,6 +24,58 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/check.py
+      # The compiler comes from rust-toolchain.toml, so CI and developers build with the same one.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  # The same tests on the oldest Git Graft supports (Git Engine note, "Git version").
+  git-min:
+    runs-on: ubuntu-latest
+    env:
+      GIT_MIN: "2.38.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: git-cache
+        with:
+          path: ~/git-min
+          key: git-${{ env.GIT_MIN }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Build Git ${{ env.GIT_MIN }} from its tag
+        if: steps.git-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
+          git clone --quiet --depth 1 --branch "v${GIT_MIN}" https://github.com/git/git.git "$RUNNER_TEMP/git-src"
+          make -C "$RUNNER_TEMP/git-src" -j"$(nproc)" prefix="$HOME/git-min" \
+            NO_CURL=1 NO_OPENSSL=1 NO_EXPAT=1 NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 install
+      - name: Use it, and fail if it is not that version
+        run: |
+          echo "$HOME/git-min/bin" >> "$GITHUB_PATH"
+          [ "$("$HOME/git-min/bin/git" --version)" = "git version ${GIT_MIN}" ]
+      - run: git --version
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: cargo test --workspace
+
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/check.py manifest
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans sources
 
   dco:
     if: github.event_name == 'pull_request'

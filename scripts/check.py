@@ -22,8 +22,7 @@ REQUIRED_DIRS = [
 REQUIRED_FILES = ["sprout.toml", "LICENSE", "README.md", "CHANGELOG.md"]
 
 
-def main() -> int:
-    errors = []
+def check_layout(errors: list[str]) -> None:
     for name in REQUIRED_FILES:
         if not (ROOT / name).is_file():
             errors.append(f"missing file: {name}")
@@ -31,6 +30,8 @@ def main() -> int:
         if not (ROOT / name).is_dir():
             errors.append(f"missing directory: {name}")
 
+
+def check_manifest(errors: list[str]) -> None:
     try:
         manifest = tomllib.loads((ROOT / "sprout.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -44,17 +45,33 @@ def main() -> int:
     if not manifest.get("parts"):
         errors.append("sprout.toml: needs at least one [[parts]] entry")
 
+
+def check_licence(errors: list[str]) -> None:
     licence = (ROOT / "LICENSE").read_text(encoding="utf-8", errors="replace")
     if "GNU GENERAL PUBLIC LICENSE" not in licence:
         errors.append("LICENSE is not the GPL text")
 
+
+CHECKS = {"layout": check_layout, "manifest": check_manifest, "licence": check_licence}
+
+
+def main(argv: list[str]) -> int:
+    """No argument runs every check (the `check` job); one name runs just that one (the `manifest` job)."""
+    names = argv or list(CHECKS)
+    unknown = [n for n in names if n not in CHECKS]
+    if unknown:
+        print(f"unknown check: {', '.join(unknown)}; choose from {', '.join(CHECKS)}")
+        return 2
+    errors: list[str] = []
+    for name in names:
+        CHECKS[name](errors)
     for error in errors:
         print(f"FAIL {error}")
     if errors:
         return 1
-    print("ok: layout, manifest and licence")
+    print(f"ok: {', '.join(names)}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
