@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Graft contributors
 
 import { diffUri, hostSidecar, ViewHost } from "@srctool/graft-shared";
+import { CommitStore } from "./commit.ts";
+import { mountCommitBox } from "./commit-view.ts";
 import { ChangesStore } from "./store.ts";
 import { mountChanges } from "./view.ts";
 import "./styles.css";
@@ -22,9 +24,28 @@ async function start(): Promise<void> {
     return;
   }
   const root = `croft://local/${project.id}/`;
-  const store = new ChangesStore(hostSidecar(host), root);
+  const sidecar = hostSidecar(host);
+  const store = new ChangesStore(sidecar, root);
+  const pane = document.createElement("section");
+  pane.className = "pane";
+  const box = document.createElement("section");
+  box.className = "commit-box";
+  box.setAttribute("aria-label", "Commit");
+  app.replaceChildren(pane, box);
+  const commitStore = new CommitStore(sidecar, root, () => store.load());
+  mountCommitBox(box, commitStore);
+  // The guards look at what is staged: check again whenever the list of staged files changes.
+  let stagedKey = "";
+  store.subscribe((state) => {
+    if (state.phase !== "ready") return;
+    const staged = state.rows.filter((r) => r.section === "staged");
+    const key = JSON.stringify(state.groups.map((g) => g.staged.map((r) => r.key)));
+    if (key === stagedKey) return;
+    stagedKey = key;
+    void commitStore.staged(staged.length);
+  });
   // Enter or a double click opens the file's diff in the host's diff view: the staged side for a staged row.
-  mountChanges(app, store, (row) => {
+  mountChanges(pane, store, (row) => {
     const group = store.state.groups.find((g) => g.key === row.groupKey);
     if (!group || group.rootIsBytes) return;
     const uri = diffUri(

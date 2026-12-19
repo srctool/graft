@@ -202,3 +202,132 @@ button:focus-visible,
     animation-duration: 1ms;
   }
 }
+
+/* The commit box */
+.pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.commit-box {
+  border-top: 1px solid var(--g-line);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.commit-box input[type="text"],
+.commit-box textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 3px 6px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.commit-box textarea {
+  resize: vertical;
+}
+.commit-box input:focus-visible,
+.commit-box textarea:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hint {
+  color: var(--g-dim);
+  min-height: 0;
+}
+.hint.long {
+  color: var(--g-mod);
+}
+.options {
+  display: flex;
+  gap: 12px;
+  color: var(--g-dim);
+}
+.guard {
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finding {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--g-line);
+}
+.finding:last-child {
+  border-bottom: 0;
+}
+.finding-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.badge {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+}
+.badge.block {
+  color: var(--g-del);
+}
+.badge.warn {
+  color: var(--g-mod);
+}
+.finding .message {
+  margin: 2px 0;
+}
+.finding .masked {
+  display: inline-block;
+  background: var(--g-active);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.finding .where {
+  color: var(--g-dim);
+  font-family: ui-monospace, monospace;
+}
+.finding .actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.allowed {
+  color: var(--g-dim);
+  padding-top: 2px;
+}
+.commit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.commit-row .commit {
+  background: var(--g-focus);
+  color: #fff;
+  border-color: transparent;
+  padding: 3px 12px;
+}
+.commit-row .commit:disabled {
+  background: transparent;
+  color: var(--g-dim);
+  border-color: var(--g-line);
+}
+.commit-row .why {
+  color: var(--g-dim);
+}
