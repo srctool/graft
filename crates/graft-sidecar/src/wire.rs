@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! The shapes on the wire (`protocol/schema/s1.json` is their definition): request parameters, and the JSON of
+//! snapshots, status, diffs, branches, graph windows and commit details.
+//!
+//! **Paths** are relative to the root with `/` separators. A path that is valid UTF-8 travels as `path`. One that
+//! is not (a Latin-1 file name on Linux) travels as `pathB64`, its exact bytes in base64, and `path` then holds
+//! a readable stand-in (Windows-1252) that must not be sent back. Requests give either field; `pathB64` wins.
+
+use std::path::{Path, PathBuf};
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use graft_core::branch::{Branch, BranchKind};
+use graft_core::diff::{ChangedFile, FileDiff, FileStatus, Hunk, LineKind};
+use graft_core::guard::Check;
+use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
+use graft_core::session::{Operation, Snapshot};
+use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
+use graft_core::text::GitPath;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::error::RpcError;
+
+// ------------------------------------------------------------------ paths
+
+/// `path` and, only when the bytes are not valid UTF-8, `pathB64`.
+pub fn path_fields(path: &GitPath) -> (String, Option<String>) {
+    let bytes = path.as_bytes();
+    match std::str::from_utf8(bytes) {
+        Ok(text) => (text.to_owned(), None),
+        Err(_) => (path.display().into_owned(), Some(STANDARD.encode(bytes))),
+    }
+}
+
+/// Adds `<key>` and `<key>B64` to `object` for `path`.
+pub fn put_path(object: &mut Value, key: &str, path: &GitPath) {
+    let (text, b64) = path_fields(path);
+    object[key] = json!(text);
+    if let Some(b64) = b64 {
+        object[format!("{key}B64")] = json!(b64);
+    }
+}
+
+/// A path in a request: `path`, or `pathB64` for bytes that are not UTF-8.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRef {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub path_b64: Option<String>,
+}
+
+impl PathRef {
+    pub fn resolve(&self) -> Result<GitPath, RpcError> {
+        let path = if let Some(b64) = &self.path_b64 {
+            let bytes = STANDARD
+                .decode(b64)
+                .map_err(|_| RpcError::params("pathB64 is not base64"))?;
+            GitPath::from_bytes(bytes)
+        } else if let Some(text) = &self.path {
+            GitPath::from(text.as_str())
+        } else {
+            return Err(RpcError::params("a path or a pathB64 is needed"));
+        };
+        let bytes = path.as_bytes();
+        if bytes.is_empty()
+            || bytes.contains(&0)
+            || bytes.starts_with(b"/")
+            || bytes.split(|b| *b == b'/').any(|part| part == b"..")
+        {
+            return Err(RpcError::params(
+                "a path must be relative to the root, with no `..`",
+            ));
+        }
+        Ok(path)
+    }
+}
+
+/// The folder a `root` names: a `file://` URI (percent-decoded) or a plain path.
+pub fn root_to_path(root: &str) -> Result<PathBuf, RpcError> {
+    let Some(rest) = root.strip_prefix("file://") else {
+        if root.is_empty() {
+            return Err(RpcError::params("root is empty"));
+        }
+        return Ok(PathBuf::from(root));
+    };
+    // `file://host/path`: only an empty or `localhost` host is ours.
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return Err(RpcError::params("root is a file URI for another host"));
+    }
+    let mut bytes = Vec::with_capacity(rest.len());
+    let raw = rest.as_bytes();
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' && i + 2 < raw.len() {
+            let hex = std::str::from_utf8(&raw[i + 1..i + 3]).unwrap_or("");
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                bytes.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        bytes.push(raw[i]);
+        i += 1;
+    }
+    Ok(bytes_to_path(bytes))
+}
+
+#[cfg(unix)]
+fn bytes_to_path(bytes: Vec<u8>) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    PathBuf::from(std::ffi::OsString::from_vec(bytes))
+}
+
+#[cfg(not(unix))]
+fn bytes_to_path(bytes: Vec<u8>) -> PathBuf {
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    // `/C:/Users/x` is `C:\Users\x`.
+    let trimmed = match text.as_bytes() {
+        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => &text[1..],
+        _ => &text[..],
+    };
+    PathBuf::from(trimmed.replace('/', "\\"))
+}
+
+/// A changed path from the host's `fs.changed`: absolute, a `file://` URI, or relative to the root.
+pub fn changed_path(raw: &str) -> PathBuf {
+    if raw.starts_with("file://") {
+        root_to_path(raw).unwrap_or_else(|_| PathBuf::from(raw))
+    } else {
+        Path::new(raw).to_path_buf()
+    }
+}
+
+// --------------------------------------------------------------- requests
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootParams {
+    pub root: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusParams {
+    pub root: String,
+    #[serde(default)]
+    pub include_submodules: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Side {
+    Name(String),
+    Commit { commit: String },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    pub side: Side,
+    #[serde(default = "default_context")]
+    pub context: u32,
+}
+
+fn default_context() -> u32 {
+    3
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionItem {
+    #[serde(flatten)]
+    pub path: PathRef,
+    #[serde(default)]
+    pub hunks: Option<Vec<String>>,
+    #[serde(default)]
+    pub lines: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StageParams {
+    pub root: String,
+    pub selection: Vec<SelectionItem>,
+    /// The context the hunk and line ids were read with (the `context` of `graft.diff`).
+    #[serde(default = "default_context")]
+    pub context: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitParams {
+    pub root: String,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub amend: bool,
+    #[serde(default)]
+    pub signoff: bool,
+    #[serde(default)]
+    pub no_verify: bool,
+    /// Fingerprints of guard findings the user allowed.
+    #[serde(default)]
+    pub allow: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardParams {
+    pub root: String,
+    #[serde(default = "default_scope")]
+    pub scope: String,
+    #[serde(default)]
+    pub allow: Vec<String>,
+}
+
+fn default_scope() -> String {
+    "staged".to_owned()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchParams {
+    pub root: String,
+    #[serde(default)]
+    pub remote: Option<String>,
+    #[serde(default)]
+    pub submodules: bool,
+    #[serde(default)]
+    pub progress_token: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullParams {
+    pub root: String,
+    #[serde(default = "default_mode")]
+    pub mode: String,
+    #[serde(default)]
+    pub auto_stash: bool,
+    #[serde(default)]
+    pub progress_token: Option<Value>,
+}
+
+fn default_mode() -> String {
+    "ffOnly".to_owned()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushParams {
+    pub root: String,
+    #[serde(default)]
+    pub remote: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub set_upstream: bool,
+    #[serde(default)]
+    pub force_with_lease: bool,
+    #[serde(default)]
+    pub progress_token: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutParams {
+    pub root: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+    #[serde(default)]
+    pub create_from: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphFilter {
+    /// Only what these refs reach (solo); when empty, every ref except `hidden`.
+    #[serde(default)]
+    pub refs: Vec<String>,
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphParams {
+    pub root: String,
+    #[serde(default)]
+    pub from: usize,
+    pub count: usize,
+    #[serde(default)]
+    pub filter: Option<GraphFilter>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailsParams {
+    pub root: String,
+    pub hash: String,
+}
+
+// ---------------------------------------------------------------- results
+
+fn operation_name(operation: Operation) -> &'static str {
+    match operation {
+        Operation::Merge => "merge",
+        Operation::Rebase => "rebase",
+        Operation::CherryPick => "cherryPick",
+        Operation::Revert => "revert",
+        Operation::Bisect => "bisect",
+    }
+}
+
+pub fn snapshot_json(snapshot: &Snapshot) -> Value {
+    json!({
+        "head": snapshot.head,
+        "branch": snapshot.branch,
+        "upstream": snapshot.upstream,
+        "ahead": snapshot.ahead,
+        "behind": snapshot.behind,
+        "upstreamGone": snapshot.upstream_gone,
+        "operation": snapshot.operation.map(operation_name),
+        "refsVersion": snapshot.refs_version,
+        "statusVersion": snapshot.status_version,
+    })
+}
+
+fn change_name(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Modified => "modified",
+        ChangeKind::TypeChanged => "typeChanged",
+        ChangeKind::Added => "added",
+        ChangeKind::Deleted => "deleted",
+        ChangeKind::Renamed => "renamed",
+        ChangeKind::Copied => "copied",
+    }
+}
+
+fn conflict_name(kind: ConflictKind) -> &'static str {
+    match kind {
+        ConflictKind::BothModified => "bothModified",
+        ConflictKind::BothAdded => "bothAdded",
+        ConflictKind::BothDeleted => "bothDeleted",
+        ConflictKind::AddedByUs => "addedByUs",
+        ConflictKind::AddedByThem => "addedByThem",
+        ConflictKind::DeletedByUs => "deletedByUs",
+        ConflictKind::DeletedByThem => "deletedByThem",
+    }
+}
+
+pub fn status_json(tree: &StatusTree, status_version: u64) -> Value {
+    let groups: Vec<Value> = tree
+        .copies
+        .iter()
+        .map(|copy| {
+            let files: Vec<Value> = copy
+                .status
+                .entries
+                .iter()
+                .filter(|e| !e.ignored)
+                .map(|e| {
+                    let mut file = json!({
+                        "index": e.index.map(change_name),
+                        "worktree": e.worktree.map(change_name),
+                        "untracked": e.untracked,
+                        "conflict": e.conflict.map(conflict_name),
+                        "submodule": e.submodule.map(|s| json!({
+                            "commitChanged": s.commit_changed,
+                            "trackedModified": s.tracked_modified,
+                            "untracked": s.untracked,
+                        })),
+                    });
+                    put_path(&mut file, "path", &e.path);
+                    if let Some(from) = &e.original_path {
+                        put_path(&mut file, "renamedFrom", from);
+                    }
+                    file
+                })
+                .collect();
+            let mut group = json!({ "files": files });
+            put_path(&mut group, "root", &copy.root);
+            group
+        })
+        .collect();
+    json!({ "groups": groups, "statusVersion": status_version })
+}
+
+/// Diffs with more lines than this are not sent; the view offers to open the file instead.
+pub const MAX_DIFF_LINES: usize = 20_000;
+
+fn hunk_json(hunk: &Hunk) -> Value {
+    let section = if hunk.section.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", hunk.section)
+    };
+    let header = format!(
+        "@@ -{},{} +{},{} @@{section}",
+        hunk.old_start, hunk.old_count, hunk.new_start, hunk.new_count
+    );
+    let lines: Vec<Value> = hunk
+        .lines
+        .iter()
+        .map(|line| {
+            json!({
+                "id": line.id.map(|id| id.to_hex()),
+                "kind": match line.kind {
+                    LineKind::Context => "context",
+                    LineKind::Added => "added",
+                    LineKind::Removed => "removed",
+                },
+                "oldNo": line.old_number,
+                "newNo": line.new_number,
+                "text": line.display(),
+                "noNewline": line.no_newline_at_end,
+            })
+        })
+        .collect();
+    json!({
+        "id": hunk.id.to_hex(),
+        "header": header,
+        "oldStart": hunk.old_start,
+        "oldCount": hunk.old_count,
+        "newStart": hunk.new_start,
+        "newCount": hunk.new_count,
+        "section": hunk.section,
+        "lines": lines,
+    })
+}
+
+pub fn diff_json(file: Option<&FileDiff>) -> Value {
+    let Some(file) = file else {
+        return json!({ "hunks": [], "binary": false, "tooLarge": false });
+    };
+    let lines: usize = file.hunks.iter().map(|h| h.lines.len()).sum();
+    if lines > MAX_DIFF_LINES {
+        return json!({ "hunks": [], "binary": false, "tooLarge": true });
+    }
+    json!({
+        "hunks": file.hunks.iter().map(hunk_json).collect::<Vec<_>>(),
+        "binary": file.file.is_binary(),
+        "tooLarge": false,
+    })
+}
+
+fn file_status_name(status: FileStatus) -> &'static str {
+    match status {
+        FileStatus::Added => "added",
+        FileStatus::Copied => "copied",
+        FileStatus::Deleted => "deleted",
+        FileStatus::Modified => "modified",
+        FileStatus::Renamed => "renamed",
+        FileStatus::TypeChanged => "typeChanged",
+        FileStatus::Unmerged => "unmerged",
+        FileStatus::Unknown => "unknown",
+    }
+}
+
+pub fn check_name(check: Check) -> &'static str {
+    match check {
+        Check::Secrets => "secrets",
+        Check::SensitiveFiles => "sensitiveFiles",
+        Check::LargeFiles => "largeFiles",
+        Check::ConflictMarkers => "conflictMarkers",
+        Check::CaseCollisions => "caseCollisions",
+    }
+}
+
+pub fn branch_json(branch: &Branch) -> Value {
+    json!({
+        "name": branch.name,
+        "fullRef": branch.full_ref,
+        "id": branch.id,
+        "current": branch.current,
+        "upstream": branch.upstream,
+        "ahead": branch.ahead,
+        "behind": branch.behind,
+        "upstreamGone": branch.upstream_gone,
+        "tipTime": branch.tip_time,
+        "worktree": branch.worktree,
+    })
+}
+
+pub fn branches_json(branches: &[Branch], recent: &[String]) -> Value {
+    let pick = |kind: BranchKind| -> Vec<Value> {
+        branches
+            .iter()
+            .filter(|b| b.kind == kind)
+            .map(branch_json)
+            .collect()
+    };
+    json!({ "recent": recent, "local": pick(BranchKind::Local), "remote": pick(BranchKind::Remote) })
+}
+
+pub fn author_type_name(kind: AuthorType) -> &'static str {
+    match kind {
+        AuthorType::Person => "person",
+        AuthorType::AiAssisted => "aiAssisted",
+        AuthorType::Bot => "bot",
+    }
+}
+
+fn signature_json(signature: &Signature) -> Value {
+    json!({
+        "name": signature.name,
+        "email": signature.email,
+        "time": signature.time,
+        "offsetMinutes": signature.offset_minutes,
+    })
+}
+
+fn signature_status_name(status: SignatureStatus) -> &'static str {
+    match status {
+        SignatureStatus::None => "none",
+        SignatureStatus::Good => "good",
+        SignatureStatus::GoodUnknownValidity => "goodUnknownValidity",
+        SignatureStatus::ExpiredSignature => "expiredSignature",
+        SignatureStatus::ExpiredKey => "expiredKey",
+        SignatureStatus::RevokedKey => "revokedKey",
+        SignatureStatus::Bad => "bad",
+        SignatureStatus::CannotCheck => "cannotCheck",
+    }
+}
+
+fn changed_file_json(file: &ChangedFile) -> Value {
+    let mut value = json!({
+        "status": file_status_name(file.status),
+        "additions": file.additions,
+        "deletions": file.deletions,
+        "binary": file.is_binary(),
+        "submodule": file.is_submodule(),
+    });
+    put_path(&mut value, "path", &file.path);
+    if let Some(old) = &file.old_path {
+        put_path(&mut value, "oldPath", old);
+    }
+    value
+}
+
+pub fn details_json(details: &CommitDetails) -> Value {
+    let meta = &details.meta;
+    json!({
+        "id": meta.id,
+        "parents": meta.parents,
+        "author": signature_json(&meta.author),
+        "committer": signature_json(&meta.committer),
+        "signature": signature_status_name(meta.signature),
+        "trailers": meta.trailers.iter().map(|t| json!({ "key": t.key, "value": t.value })).collect::<Vec<_>>(),
+        "subject": meta.subject(),
+        "message": meta.message,
+        "files": details.files.iter().map(changed_file_json).collect::<Vec<_>>(),
+    })
+}

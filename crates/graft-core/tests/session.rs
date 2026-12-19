@@ -80,7 +80,7 @@ fn is_status(e: &Event) -> bool {
 }
 
 fn is_snapshot(e: &Event) -> bool {
-    matches!(e, Event::SnapshotChanged(_))
+    matches!(e, Event::SnapshotChanged { .. })
 }
 
 fn git_dir(repo: &Repo) -> PathBuf {
@@ -407,7 +407,7 @@ fn a_ref_change_is_read_at_once_not_after_the_quiet_moment() {
     session.on_fs_changed(&[git_dir(&repo).join("refs/heads/topic")]);
     let event = events.wait_for(Duration::from_secs(5), is_snapshot);
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
-    let Event::SnapshotChanged(snapshot) = event else {
+    let Event::SnapshotChanged { snapshot, .. } = event else {
         unreachable!()
     };
     assert_eq!(snapshot.refs_version, before + 1);
@@ -418,7 +418,7 @@ fn a_ref_change_is_read_at_once_not_after_the_quiet_moment() {
     repo.git(&["switch", "--quiet", "topic"]);
     session.on_fs_changed(&[git_dir(&repo).join("HEAD")]);
     let event = events.wait_for(Duration::from_secs(5), is_snapshot);
-    let Event::SnapshotChanged(snapshot) = event else {
+    let Event::SnapshotChanged { snapshot, .. } = event else {
         unreachable!()
     };
     assert_eq!(snapshot.branch.as_deref(), Some("topic"));
@@ -452,7 +452,7 @@ fn ahead_and_behind_follow_a_new_commit() {
     repo.commit("local", |t| t.file("b.txt", "b\n"));
     session.on_fs_changed(&[git_dir(&repo).join("refs/heads/main")]);
     let event = events.wait_for(Duration::from_secs(5), is_snapshot);
-    let Event::SnapshotChanged(snapshot) = event else {
+    let Event::SnapshotChanged { snapshot, .. } = event else {
         unreachable!()
     };
     assert_eq!((snapshot.ahead, snapshot.behind), (1, 0));
@@ -480,9 +480,9 @@ fn an_operation_that_stops_shows_up_and_goes_away() {
     session.on_fs_changed(&[git_dir(&repo).join("MERGE_HEAD")]);
     let event = events.wait_for(
         Duration::from_secs(5),
-        |e| matches!(e, Event::SnapshotChanged(s) if s.operation.is_some()),
+        |e| matches!(e, Event::SnapshotChanged { snapshot: s, .. } if s.operation.is_some()),
     );
-    let Event::SnapshotChanged(snapshot) = event else {
+    let Event::SnapshotChanged { snapshot, .. } = event else {
         unreachable!()
     };
     assert_eq!(snapshot.operation, Some(Operation::Merge));
@@ -492,7 +492,7 @@ fn an_operation_that_stops_shows_up_and_goes_away() {
     session.on_fs_changed(&[git_dir(&repo).join("MERGE_HEAD")]);
     events.wait_for(
         Duration::from_secs(5),
-        |e| matches!(e, Event::SnapshotChanged(s) if s.operation.is_none()),
+        |e| matches!(e, Event::SnapshotChanged { snapshot: s, .. } if s.operation.is_none()),
     );
 }
 
@@ -563,6 +563,6 @@ fn a_linked_worktree_is_a_session_of_its_own() {
     side.on_fs_changed(&[side.paths().common_dir.join("refs/heads/wt-branch")]);
     events.wait_for(
         Duration::from_secs(5),
-        |e| matches!(e, Event::SnapshotChanged(s) if s.branch.as_deref() == Some("wt-branch")),
+        |e| matches!(e, Event::SnapshotChanged { snapshot: s, .. } if s.branch.as_deref() == Some("wt-branch")),
     );
 }

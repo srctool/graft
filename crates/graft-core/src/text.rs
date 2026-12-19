@@ -52,6 +52,20 @@ impl GitPath {
         self.0.is_empty()
     }
 
+    /// The path as an argument for `git`: the exact bytes on Unix, the displayed text elsewhere (Windows
+    /// paths are valid Unicode; a name git printed in another encoding cannot be created there).
+    pub fn to_os_string(&self) -> std::ffi::OsString {
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            std::ffi::OsString::from_vec(self.0.clone())
+        }
+        #[cfg(not(unix))]
+        {
+            self.display().into_owned().into()
+        }
+    }
+
     /// The text to show.
     pub fn display(&self) -> Cow<'_, str> {
         decode(&self.0)

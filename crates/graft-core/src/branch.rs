@@ -152,6 +152,54 @@ pub fn list_branches(
     Ok(parse_branches(&out.stdout)?)
 }
 
+// ------------------------------------------------------------------- tags
+
+/// A tag and the commit it names (an annotated tag is followed to its commit).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tag {
+    pub name: String,
+    pub commit: String,
+}
+
+/// `for-each-ref refs/tags`: for an annotated tag `%(*objectname)` is the commit, for a lightweight one it is empty
+/// and `%(objectname)` is the commit.
+pub fn tags_command() -> GitCommand {
+    GitCommand::read([
+        "for-each-ref",
+        "--format=%(refname:strip=2)%00%(objectname)%00%(*objectname)",
+        "refs/tags",
+    ])
+}
+
+pub fn parse_tags(stdout: &[u8]) -> Result<Vec<Tag>, ParseError> {
+    let text = crate::text::decode(stdout);
+    let mut tags = Vec::new();
+    for line in text.lines().filter(|l| !l.is_empty()) {
+        let fields: Vec<&str> = line.split('\0').collect();
+        let [name, direct, peeled] = fields[..] else {
+            return Err(ParseError(format!(
+                "a tag line has {} fields, expected 3",
+                fields.len()
+            )));
+        };
+        let commit = if peeled.is_empty() { direct } else { peeled };
+        tags.push(Tag {
+            name: name.to_owned(),
+            commit: commit.to_owned(),
+        });
+    }
+    Ok(tags)
+}
+
+pub fn list_tags(
+    runner: &GitRunner,
+    cwd: &Path,
+    cancel: &CancelToken,
+) -> Result<Vec<Tag>, BranchError> {
+    let out = runner.run(&tags_command(), cwd, cancel)?;
+    Ok(parse_tags(&out.stdout)?)
+}
+
 // ----------------------------------------------------------------- recent
 
 /// The local branches checked out most recently, newest first, read from `HEAD`'s reflog
