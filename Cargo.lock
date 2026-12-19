@@ -45,6 +45,7 @@ dependencies = [
 name = "graft-core"
 version = "0.1.0"
 dependencies = [
+ "graft-core",
  "libc",
  "tempfile",
  "thiserror",

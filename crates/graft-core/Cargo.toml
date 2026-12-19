@@ -6,11 +6,17 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Test support (sandboxed git environment, repository builder) for this crate's and the sidecar's tests.
+testing = ["dep:tempfile"]
+
 [dependencies]
 thiserror = "2"
+tempfile = { version = "3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]
+graft-core = { path = ".", features = ["testing"] }
 tempfile = "3"
