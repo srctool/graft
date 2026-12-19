@@ -139,6 +139,12 @@ pub enum GitError {
     Io(#[source] io::Error),
 }
 
+/// git's output did not have the shape a parser expects. Carries what was wrong, not the output (it may hold
+/// file names and messages).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("could not read git output: {0}")]
+pub struct ParseError(pub String);
+
 fn display_args(args: &[OsString]) -> String {
     args.iter()
         .map(|a| a.to_string_lossy())
