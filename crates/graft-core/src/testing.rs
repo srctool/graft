@@ -10,7 +10,7 @@
 //! Builder methods panic on failure: this is test code, and a failed setup step should stop the test
 //! with git's own message.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
@@ -48,10 +48,8 @@ impl Sandbox {
             .prefix("graft-sandbox-")
             .tempdir()
             .expect("create sandbox directory");
-        let base = root
-            .path()
-            .canonicalize()
-            .expect("canonicalize sandbox directory");
+        // Not canonicalized: on Windows that gives a `\\?\` path, an extended-length path that tools often mishandle as a working directory (not verified with git).
+        let base = root.path().to_path_buf();
         let home = base.join("home");
         let xdg = base.join("xdg");
         std::fs::create_dir_all(&home).unwrap();
@@ -107,7 +105,7 @@ impl Sandbox {
 
     /// The directory that holds every repository the sandbox builds.
     pub fn work_dir(&self) -> PathBuf {
-        self.root.path().canonicalize().unwrap().join("work")
+        self.root.path().join("work")
     }
 
     /// The variables the sandbox sets, for a test that shows them.
@@ -275,6 +273,7 @@ impl Tree<'_> {
     /// the working tree, until the commit that holds it is checked out on a file system that allows it.
     #[cfg(unix)]
     pub fn raw_file(&self, path: &[u8], content: &[u8]) {
+        use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt;
         let blob = self
             .repo

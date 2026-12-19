@@ -5,7 +5,6 @@
 //! own configuration kept out (AGENTS.md section 4).
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use graft_core::git::{CancelToken, GitCommand, GitError, GitRunner};
 use tempfile::TempDir;
@@ -162,6 +161,7 @@ fn already_cancelled_token_does_not_start_git() {
 #[cfg(unix)]
 mod unix {
     use super::*;
+    use std::time::{Duration, Instant};
 
     /// A git command that runs `script` under `sh`, through an alias.
     fn shell(script: &str) -> GitCommand {

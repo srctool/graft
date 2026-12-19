@@ -4,7 +4,6 @@
 //! The sandbox keeps git away from the developer's configuration, and the builder makes
 //! each repository shape the parsers and the graph need (S0-4).
 
-use graft_core::git::{CancelToken, GitCommand};
 use graft_core::testing::Sandbox;
 
 fn lines(s: &str) -> Vec<&str> {
@@ -14,7 +13,7 @@ fn lines(s: &str) -> Vec<&str> {
 #[test]
 fn sandbox_environment_points_everything_into_temp_dirs() {
     let s = Sandbox::new();
-    let temp = std::env::temp_dir().canonicalize().unwrap();
+    let temp = std::env::temp_dir();
     for (key, value) in s.env() {
         match key {
             "GIT_CONFIG_NOSYSTEM" => assert_eq!(value, "1"),
@@ -43,6 +42,8 @@ fn sandbox_environment_points_everything_into_temp_dirs() {
 #[cfg(unix)]
 #[test]
 fn processes_see_the_sandbox_and_not_the_agent() {
+    use graft_core::git::{CancelToken, GitCommand};
+
     let s = Sandbox::new();
     let repo = s.repo("proc");
     let out = s
