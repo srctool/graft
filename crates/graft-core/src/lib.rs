@@ -6,6 +6,7 @@
 pub mod diff;
 pub mod git;
 pub mod graph;
+pub mod stage;
 pub mod status;
 pub mod text;
 
