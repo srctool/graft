@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! Graft's Git engine. Git is only ever reached through [`git::GitRunner`] (ADR-2).
+
+pub mod git;

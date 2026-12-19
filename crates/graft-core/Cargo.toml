@@ -1,0 +1,16 @@
+[package]
+name = "graft-core"
+version = "0.1.0"
+description = "Graft's Git engine: runs the user's git and parses its machine-readable output"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
