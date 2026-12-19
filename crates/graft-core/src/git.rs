@@ -200,6 +200,29 @@ impl GitRunner {
         cwd: &Path,
         cancel: &CancelToken,
     ) -> Result<GitOutput, GitError> {
+        self.run_inner(cmd, cwd, cancel, None)
+    }
+
+    /// Like [`run`](Self::run), and hands `on_stderr` each chunk of stderr as it arrives, from the reader
+    /// thread, for progress output (`fetch --progress`). The full stderr is still returned at the end. A chunk
+    /// may end in the middle of a line.
+    pub fn run_with_stderr(
+        &self,
+        cmd: &GitCommand,
+        cwd: &Path,
+        cancel: &CancelToken,
+        on_stderr: impl Fn(&[u8]) + Send + Sync + 'static,
+    ) -> Result<GitOutput, GitError> {
+        self.run_inner(cmd, cwd, cancel, Some(Arc::new(on_stderr)))
+    }
+
+    fn run_inner(
+        &self,
+        cmd: &GitCommand,
+        cwd: &Path,
+        cancel: &CancelToken,
+        on_stderr: Option<StderrSink>,
+    ) -> Result<GitOutput, GitError> {
         let mut command = Command::new(&self.program);
         command
             .args(["-c", "core.quotepath=false", "-c", "color.ui=never"])
@@ -227,8 +250,8 @@ impl GitRunner {
         }
         let mut child = command.spawn().map_err(GitError::Spawn)?;
 
-        let stdout = drain(child.stdout.take());
-        let stderr = drain(child.stderr.take());
+        let stdout = drain(child.stdout.take(), None);
+        let stderr = drain(child.stderr.take(), on_stderr);
         let writer = cmd
             .input
             .clone()
@@ -283,13 +306,27 @@ impl GitRunner {
 }
 
 type Reader = Option<thread::JoinHandle<io::Result<Vec<u8>>>>;
+type StderrSink = Arc<dyn Fn(&[u8]) + Send + Sync>;
 
-/// Reads a pipe to the end on its own thread, so stdout and stderr never block each other.
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> Reader {
+/// Reads a pipe to the end on its own thread, so stdout and stderr never block each other. A `sink` sees
+/// every chunk as it is read.
+fn drain<R: Read + Send + 'static>(pipe: Option<R>, sink: Option<StderrSink>) -> Reader {
     pipe.map(|mut pipe| {
         thread::spawn(move || {
             let mut buf = Vec::new();
-            pipe.read_to_end(&mut buf).map(|_| buf)
+            let mut chunk = [0u8; 8192];
+            loop {
+                let n = match pipe.read(&mut chunk) {
+                    Ok(0) => return Ok(buf),
+                    Ok(n) => n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                };
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(sink) = &sink {
+                    sink(&chunk[..n]);
+                }
+            }
         })
     })
 }
