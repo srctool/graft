@@ -676,3 +676,48 @@ fn word_changes_pair_removed_and_added_lines_of_a_hunk() {
     let latin = parse_patch(&fixture("patch", "latin1"), &files("latin1")).unwrap();
     assert!(word_changes(&latin[0].hunks[0]).is_empty());
 }
+
+// ----------------------------------------------------------- Git versions
+
+/// What Git 2.38.0 prints for `diff -z --no-abbrev --raw --numstat -M -w` when `s.txt` changed only in
+/// whitespace and `k.txt` gained a line (recorded with a 2.38.0 build): `s.txt` is in `--raw` but not in
+/// `--numstat`, and the patch has no section for it. Newer Git leaves it out of all three.
+const RAW_2_38_WHITESPACE_ONLY: &[u8] = b":100644 100644 2fa992c0b8b5c6acd2bdd4fa31de29d29799bdd5 0000000000000000000000000000000000000000 M\0k.txt\0\
+:100644 100644 c4352f8b46de5cdb88d0cc96958316db42dd2398 0000000000000000000000000000000000000000 M\0s.txt\0\
+1\t0\tk.txt\0";
+
+#[test]
+fn a_file_in_raw_but_not_in_numstat_has_no_changes_and_is_left_out() {
+    let files = parse_changed_files(RAW_2_38_WHITESPACE_ONLY).unwrap();
+    let paths: Vec<_> = files
+        .iter()
+        .map(|f| f.path.display().into_owned())
+        .collect();
+    assert_eq!(paths, ["k.txt"]);
+    assert_eq!((files[0].additions, files[0].deletions), (Some(1), Some(0)));
+    // The patch has one section, for k.txt, and now matches the list.
+    let patch = b"diff --git a/k.txt b/k.txt\nindex 2fa992c..5975685 100644\n--- a/k.txt\n+++ b/k.txt\n@@ -1 +1,2 @@\n keep\n+changed\n";
+    assert_eq!(parse_patch(patch, &files).unwrap()[0].hunks.len(), 1);
+}
+
+#[test]
+fn numstat_records_are_matched_to_files_by_path_not_by_position() {
+    // The first raw file has no numstat; the second one's record must not be taken for it.
+    let bytes = b":100644 100644 aaaaaaa bbbbbbb M\0first.txt\0:100644 100644 ccccccc ddddddd M\0second.txt\0\
+4\t5\tsecond.txt\0";
+    let files = parse_changed_files(bytes).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "second.txt".into());
+    assert_eq!((files[0].additions, files[0].deletions), (Some(4), Some(5)));
+}
+
+#[test]
+fn a_rename_is_matched_to_its_numstat_by_its_new_path() {
+    let bytes = b":100644 100644 aaaaaaa bbbbbbb R095\0old.kt\0new.kt\0:100644 100644 ccccccc ddddddd M\0z.txt\0\
+1\t0\t\0old.kt\0new.kt\0\
+2\t2\tz.txt\0";
+    let files = parse_changed_files(bytes).unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].old_path, Some("old.kt".into()));
+    assert_eq!((files[0].additions, files[1].additions), (Some(1), Some(2)));
+}

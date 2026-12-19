@@ -313,7 +313,7 @@ struct Raw {
 }
 
 /// Reads `--raw --numstat -z`: raw records first (`:oldmode newmode oldsha newsha STATUS`, then one path, or
-/// two for a rename or copy), then one numstat record per file in the same order.
+/// two for a rename or copy), then the numstat records, matched to the raw ones by path.
 pub fn parse_changed_files(bytes: &[u8]) -> Result<Vec<ChangedFile>, ParseError> {
     let parts: Vec<&[u8]> = {
         let mut parts: Vec<&[u8]> = bytes.split(|b| *b == 0).collect();
@@ -364,21 +364,45 @@ pub fn parse_changed_files(bytes: &[u8]) -> Result<Vec<ChangedFile>, ParseError>
         });
         i += used;
     }
-    let mut files = Vec::with_capacity(raws.len());
-    for raw in raws {
-        let stat = parts
-            .get(i)
-            .ok_or_else(|| err("a file without its numstat record"))?;
-        let fields: Vec<&[u8]> = stat.splitn(3, |b| *b == b'\t').collect();
+    // Numstat records follow in the same order, but a raw record can have none: Git 2.38 with `-w` lists a file
+    // whose only changes are whitespace in `--raw` and leaves it out of `--numstat` and the patch (newer Git
+    // leaves it out of all three). So records are matched by path, and a file with no numstat record has no
+    // changes under these options and is dropped, which makes every Git version agree with the patch.
+    type Counts<'a> = (&'a [u8], &'a [u8]);
+    let mut stats: HashMap<&[u8], std::collections::VecDeque<Counts<'_>>> = HashMap::new();
+    while i < parts.len() {
+        let fields: Vec<&[u8]> = parts[i].splitn(3, |b| *b == b'\t').collect();
         if fields.len() < 3 {
             return Err(err("a numstat record without three fields"));
         }
-        // A rename's numstat is "added\tdeleted\t" followed by two path records.
-        i += if fields[2].is_empty() { 3 } else { 1 };
-        let count = |f: &[u8]| {
-            std::str::from_utf8(f)
-                .ok()
-                .and_then(|t| t.parse::<u32>().ok())
+        // A rename's numstat is "added\tdeleted\t" followed by two path records: the old path, then the new.
+        let path = if fields[2].is_empty() {
+            let new_path = parts
+                .get(i + 2)
+                .ok_or_else(|| err("a rename numstat without its paths"))?;
+            i += 3;
+            *new_path
+        } else {
+            i += 1;
+            fields[2]
+        };
+        stats
+            .entry(path)
+            .or_default()
+            .push_back((fields[0], fields[1]));
+    }
+    let count = |f: &[u8]| {
+        std::str::from_utf8(f)
+            .ok()
+            .and_then(|t| t.parse::<u32>().ok())
+    };
+    let mut files = Vec::with_capacity(raws.len());
+    for raw in raws {
+        let Some((added, deleted)) = stats
+            .get_mut(raw.path.as_bytes())
+            .and_then(|q| q.pop_front())
+        else {
+            continue;
         };
         files.push(ChangedFile {
             status: raw.status,
@@ -387,8 +411,8 @@ pub fn parse_changed_files(bytes: &[u8]) -> Result<Vec<ChangedFile>, ParseError>
             old_path: raw.old_path,
             old_mode: raw.old_mode,
             new_mode: raw.new_mode,
-            additions: count(fields[0]),
-            deletions: count(fields[1]),
+            additions: count(added),
+            deletions: count(deleted),
             old_object: raw.old_object,
             new_object: raw.new_object,
         });
