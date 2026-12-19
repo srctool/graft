@@ -477,3 +477,32 @@ fn a_branch_held_by_another_worktree_names_it() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn tags_name_the_commit_whether_lightweight_or_annotated() {
+    use graft_core::branch::{list_tags, parse_tags, Tag};
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("tags");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    let first = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["tag", "light"]);
+    repo.commit("two", |t| t.file("a.txt", "b\n"));
+    let second = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["tag", "-a", "-m", "release", "v1"]);
+    let tags = list_tags(sandbox.runner(), repo.path(), &CancelToken::new()).unwrap();
+    assert_eq!(
+        tags,
+        vec![
+            Tag {
+                name: "light".into(),
+                commit: first
+            },
+            Tag {
+                name: "v1".into(),
+                commit: second
+            },
+        ]
+    );
+    assert!(parse_tags(b"only-two\0fields\n").is_err());
+    assert!(parse_tags(b"").unwrap().is_empty());
+}

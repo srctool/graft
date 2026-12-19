@@ -73,7 +73,7 @@ pub struct Snapshot {
 /// What the session tells its listener.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    SnapshotChanged(Snapshot),
+    SnapshotChanged { root: PathBuf, snapshot: Snapshot },
     StatusChanged { root: PathBuf, status_version: u64 },
 }
 
@@ -351,7 +351,10 @@ impl Inner {
             }
             if emit {
                 if changed {
-                    events.push(Event::SnapshotChanged(state.snapshot.clone()));
+                    events.push(Event::SnapshotChanged {
+                        root: self.root.clone(),
+                        snapshot: state.snapshot.clone(),
+                    });
                 }
                 if status_changed {
                     events.push(Event::StatusChanged {
@@ -448,17 +451,41 @@ impl Session {
         &self,
         job: impl FnOnce(&Writer<'_>) -> T + Send + 'static,
     ) -> Pending<T> {
+        self.write_with(&self.inner.cancel.clone(), job)
+    }
+
+    /// [`write`](Self::write) with a token of the caller's own: setting it skips the job if it has not
+    /// started and stops the git process if it has.
+    pub fn write_with<T: Send + 'static>(
+        &self,
+        cancel: &CancelToken,
+        job: impl FnOnce(&Writer<'_>) -> T + Send + 'static,
+    ) -> Pending<T> {
         let inner = Arc::clone(&self.inner);
-        self.inner.queue.submit(&self.inner.cancel, move || {
+        let token = cancel.clone();
+        self.inner.queue.submit(cancel, move || {
             let writer = Writer {
                 runner: &inner.runner,
                 cwd: &inner.root,
-                cancel: &inner.cancel,
+                cancel: &token,
             };
             let result = job(&writer);
             // A failed refresh leaves the old snapshot; the next change or `refresh` tries again.
             let _ = inner.refresh(Scope::Full, true);
             result
+        })
+    }
+
+    /// Runs several reads as one job, in parallel with other reads (at most four at once), with the
+    /// caller's cancel token. Use it for core functions that run more than one git command; every command
+    /// must be a read.
+    pub fn read_with<T>(&self, cancel: &CancelToken, job: impl FnOnce(&Writer<'_>) -> T) -> T {
+        self.inner.queue.read(|| {
+            job(&Writer {
+                runner: &self.inner.runner,
+                cwd: &self.inner.root,
+                cancel,
+            })
         })
     }
 
@@ -510,7 +537,8 @@ impl Drop for Session {
     }
 }
 
-/// What a write job runs git with.
+/// What a job runs git with: the runner, the repository's folder and the job's cancel token. Reads get one
+/// from [`Session::read_with`] and must only run reading commands.
 pub struct Writer<'a> {
     runner: &'a GitRunner,
     cwd: &'a Path,
@@ -678,6 +706,19 @@ impl Sessions {
             git_version,
             session: Some(session),
         })
+    }
+
+    /// Every open session.
+    pub fn all(&self) -> Vec<Arc<Session>> {
+        self.open.lock().unwrap().values().cloned().collect()
+    }
+
+    /// Closes every session.
+    pub fn close_all(&self) {
+        let sessions: Vec<_> = self.open.lock().unwrap().drain().map(|(_, s)| s).collect();
+        for session in sessions {
+            session.close();
+        }
     }
 
     pub fn get(&self, root: &Path) -> Option<Arc<Session>> {

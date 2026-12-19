@@ -1,0 +1,1078 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! The sidecar over its real transport (framed JSON-RPC on an in-memory pipe), against real git in a
+//! sandbox. Every request is validated against the parameters schema and every answer and event against the
+//! result schema in `protocol/schema/s1.json`, so the schema, `methods.ts` and the sidecar stay one thing.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::time::Duration;
+
+use graft_core::session::SessionConfig;
+use graft_core::testing::{Repo, Sandbox};
+use graft_sidecar::frame::{read_frame, write_frame};
+use graft_sidecar::{serve, Server, EVENTS, METHODS};
+use serde_json::{json, Value};
+use tokio::io::{BufReader, DuplexStream, ReadHalf, WriteHalf};
+
+// ---------------------------------------------------------------- schema
+
+fn schema() -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/schema/s1.json");
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
+    match schema.get("$ref").and_then(Value::as_str) {
+        Some(reference) => {
+            let name = reference
+                .strip_prefix("#/$defs/")
+                .expect("a local $defs reference");
+            &root["$defs"][name]
+        }
+        None => schema,
+    }
+}
+
+fn type_matches(kind: &str, value: &Value) -> bool {
+    match kind {
+        "string" => value.is_string(),
+        "integer" => value.is_i64() || value.is_u64(),
+        "number" => value.is_number(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "array" => value.is_array(),
+        "object" => value.is_object(),
+        other => panic!("schema type {other} is not supported by the test validator"),
+    }
+}
+
+/// The subset of JSON Schema the protocol file uses: `$ref`, `type`, `enum`, `properties`, `required`,
+/// `additionalProperties: false`, `items`, `oneOf`.
+fn validate(root: &Value, schema: &Value, value: &Value, at: &str, errors: &mut Vec<String>) {
+    let schema = resolve(root, schema);
+    if let Some(options) = schema.get("oneOf").and_then(Value::as_array) {
+        let matching = options
+            .iter()
+            .filter(|option| {
+                let mut inner = Vec::new();
+                validate(root, option, value, at, &mut inner);
+                inner.is_empty()
+            })
+            .count();
+        if matching != 1 {
+            errors.push(format!("{at}: matches {matching} of the oneOf options"));
+        }
+        return;
+    }
+    if let Some(kind) = schema.get("type") {
+        let kinds: Vec<&str> = match kind {
+            Value::String(k) => vec![k.as_str()],
+            Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
+            _ => vec![],
+        };
+        if !kinds.iter().any(|k| type_matches(k, value)) {
+            errors.push(format!("{at}: expected {kinds:?}, got {value}"));
+            return;
+        }
+    }
+    if let Some(allowed) = schema.get("enum").and_then(Value::as_array) {
+        if !allowed.contains(value) {
+            errors.push(format!("{at}: {value} is not one of {allowed:?}"));
+        }
+    }
+    if let (Some(object), Some(properties)) = (
+        value.as_object(),
+        schema.get("properties").and_then(Value::as_object),
+    ) {
+        for required in schema
+            .get("required")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let name = required.as_str().unwrap();
+            if !object.contains_key(name) {
+                errors.push(format!("{at}: missing {name}"));
+            }
+        }
+        for (name, inner) in object {
+            match properties.get(name) {
+                Some(property) => validate(root, property, inner, &format!("{at}.{name}"), errors),
+                None if schema.get("additionalProperties") == Some(&json!(false)) => {
+                    errors.push(format!("{at}: unexpected property {name}"));
+                }
+                None => {}
+            }
+        }
+    }
+    if let (Some(list), Some(items)) = (value.as_array(), schema.get("items")) {
+        for (i, item) in list.iter().enumerate() {
+            validate(root, items, item, &format!("{at}[{i}]"), errors);
+        }
+    }
+}
+
+fn check(root: &Value, def: &str, value: &Value, what: &str) {
+    let mut errors = Vec::new();
+    validate(
+        root,
+        &json!({ "$ref": format!("#/$defs/{def}") }),
+        value,
+        what,
+        &mut errors,
+    );
+    assert!(
+        errors.is_empty(),
+        "{what} does not match {def}:\n{}\nvalue: {value:#}",
+        errors.join("\n")
+    );
+}
+
+// ----------------------------------------------------------------- client
+
+struct Client {
+    schema: Value,
+    write: WriteHalf<DuplexStream>,
+    read: BufReader<ReadHalf<DuplexStream>>,
+    next: i64,
+    responses: HashMap<i64, Value>,
+    notes: Vec<Value>,
+}
+
+impl Client {
+    async fn start(sandbox: &Sandbox, config: SessionConfig) -> Self {
+        let server = Server::new(sandbox.runner().clone(), config);
+        let (client_io, server_io) = tokio::io::duplex(1 << 20);
+        let (server_read, server_write) = tokio::io::split(server_io);
+        tokio::spawn(serve(server, BufReader::new(server_read), server_write));
+        let (client_read, write) = tokio::io::split(client_io);
+        Self {
+            schema: schema(),
+            write,
+            read: BufReader::new(client_read),
+            next: 0,
+            responses: HashMap::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    async fn raw(&mut self, message: &Value) {
+        write_frame(&mut self.write, &serde_json::to_vec(message).unwrap())
+            .await
+            .unwrap();
+    }
+
+    /// Reads one message from the sidecar into `responses` or `notes`.
+    async fn pump(&mut self) {
+        let frame = tokio::time::timeout(Duration::from_secs(30), read_frame(&mut self.read))
+            .await
+            .expect("the sidecar answers within 30 s")
+            .unwrap()
+            .expect("the sidecar is still there");
+        let message: Value = serde_json::from_slice(&frame).unwrap();
+        match message.get("id").and_then(Value::as_i64) {
+            Some(id) if message.get("method").is_none() => {
+                self.responses.insert(id, message);
+            }
+            _ => {
+                self.validate_note(&message);
+                self.notes.push(message);
+            }
+        }
+    }
+
+    fn validate_note(&self, note: &Value) {
+        // A reply without an id (to a message that was not JSON) is not a notification.
+        let Some(method) = note["method"].as_str() else {
+            return;
+        };
+        let def = self.schema["x-events"][method]
+            .as_str()
+            .unwrap_or_else(|| panic!("{method} is not in x-events"));
+        let params = &note["params"];
+        let value = if method == "$/progress" {
+            &params["value"]
+        } else {
+            params
+        };
+        check(&self.schema, def, value, method);
+    }
+
+    /// Sends a request, without waiting.
+    async fn send(&mut self, method: &str, params: Value) -> i64 {
+        if let Some(def) = self.schema["x-methods"][method]["params"].as_str() {
+            check(&self.schema, def, &params, &format!("{method} params"));
+        }
+        self.send_unchecked(method, params).await
+    }
+
+    /// Sends a request whose parameters are not checked against the schema (to test bad ones).
+    async fn send_unchecked(&mut self, method: &str, params: Value) -> i64 {
+        self.next += 1;
+        let id = self.next;
+        self.raw(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+            .await;
+        id
+    }
+
+    async fn wait(&mut self, id: i64) -> Result<Value, Value> {
+        while !self.responses.contains_key(&id) {
+            self.pump().await;
+        }
+        let message = self.responses.remove(&id).unwrap();
+        match message.get("error") {
+            Some(error) => {
+                check(&self.schema, "ErrorData", &error["data"], "error.data");
+                Err(error.clone())
+            }
+            None => Ok(message["result"].clone()),
+        }
+    }
+
+    /// A call whose answer is validated against the method's result schema.
+    async fn call(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        let id = self.send(method, params).await;
+        let answer = self.wait(id).await;
+        if let (Ok(result), Some(def)) =
+            (&answer, self.schema["x-methods"][method]["result"].as_str())
+        {
+            check(&self.schema, def, result, &format!("{method} result"));
+        }
+        answer
+    }
+
+    async fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.call(method, params)
+            .await
+            .unwrap_or_else(|e| panic!("{method} failed: {e:#}"))
+    }
+
+    async fn err(&mut self, method: &str, params: Value) -> Value {
+        match self.call(method, params).await {
+            Err(error) => error,
+            Ok(result) => panic!("{method} should have failed, got {result:#}"),
+        }
+    }
+
+    /// Waits for a notification that `wanted` accepts (looking at the ones already received first).
+    async fn note(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            if let Some(i) = self.notes.iter().position(&wanted) {
+                return self.notes.remove(i);
+            }
+            self.pump().await;
+        }
+    }
+
+    async fn open(&mut self, repo: &Repo<'_>) -> Value {
+        self.ok(
+            "graft.open",
+            json!({ "root": repo.path().to_str().unwrap() }),
+        )
+        .await
+    }
+}
+
+fn root(repo: &Repo<'_>) -> String {
+    repo.path().to_str().unwrap().to_owned()
+}
+
+fn quick() -> SessionConfig {
+    SessionConfig {
+        status_debounce: Duration::from_millis(60),
+        status_max_wait: Duration::from_millis(300),
+    }
+}
+
+fn code(error: &Value) -> &str {
+    error["data"]["code"].as_str().unwrap()
+}
+
+// ------------------------------------------------------- the contract files
+
+#[test]
+fn the_sidecar_the_schema_and_methods_ts_list_the_same_methods_and_events() {
+    let schema = schema();
+    let in_schema: BTreeSet<String> = schema["x-methods"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    let in_sidecar: BTreeSet<String> = METHODS.iter().map(|m| (*m).to_owned()).collect();
+    assert_eq!(in_schema, in_sidecar, "schema x-methods against METHODS");
+
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/methods.ts"),
+    )
+    .unwrap();
+    let names = |section: &str| -> BTreeSet<String> {
+        // Quoted names inside the `export const <section> = [ … ]` array.
+        let start = source.find(&format!("export const {section} = [")).unwrap();
+        let body = &source[start..source[start..].find("] as const").unwrap() + start];
+        body.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(names("METHODS"), in_sidecar, "methods.ts METHODS");
+    let events: BTreeSet<String> = EVENTS.iter().map(|m| (*m).to_owned()).collect();
+    assert_eq!(names("EVENTS"), events, "methods.ts EVENTS");
+    let schema_events: BTreeSet<String> = schema["x-events"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| k.starts_with("graft."))
+        .cloned()
+        .collect();
+    assert_eq!(schema_events, events, "schema x-events");
+    // Every method has an entry in the GraftMethods interface, with the parameter and result type names the
+    // schema gives it (the three shared shapes keep the schema's names too).
+    for (method, types) in schema["x-methods"].as_object().unwrap() {
+        let entry = format!(
+            "\"{method}\": {{ params: {}; result: {} }}",
+            types["params"].as_str().unwrap(),
+            types["result"].as_str().unwrap()
+        );
+        assert!(source.contains(&entry), "methods.ts lacks `{entry}`");
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+#[tokio::test]
+async fn open_a_folder_that_is_not_a_repository_and_one_that_is() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let plain = sandbox.work_dir().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let opened = client
+        .ok("graft.open", json!({ "root": plain.to_str().unwrap() }))
+        .await;
+    assert_eq!(opened["isRepo"], false);
+    assert_eq!(opened["snapshot"], Value::Null);
+    assert!(opened["gitVersion"]
+        .as_str()
+        .unwrap()
+        .starts_with("git version"));
+    let error = client
+        .err("graft.status", json!({ "root": plain.to_str().unwrap() }))
+        .await;
+    assert_eq!(
+        (error["code"].as_i64(), code(&error)),
+        (Some(-32002), "GRAFT-S-SESSION-NOTOPEN")
+    );
+
+    let repo = sandbox.repo("repo");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    let opened = client.open(&repo).await;
+    assert_eq!(opened["isRepo"], true);
+    assert_eq!(opened["snapshot"]["branch"], "main");
+    assert_eq!(
+        opened["snapshot"]["head"],
+        repo.git(&["rev-parse", "HEAD"]).trim()
+    );
+    let snapshot = client
+        .ok("graft.snapshot", json!({ "root": root(&repo) }))
+        .await;
+    assert_eq!(snapshot, opened["snapshot"]);
+    client
+        .ok("graft.close", json!({ "root": root(&repo) }))
+        .await;
+    client
+        .err("graft.snapshot", json!({ "root": root(&repo) }))
+        .await;
+}
+
+#[tokio::test]
+async fn a_root_may_be_a_file_uri_with_percent_encoding() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("my repo");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    let uri = format!(
+        "file://{}",
+        repo.path().to_str().unwrap().replace(' ', "%20")
+    );
+    let opened = client.ok("graft.open", json!({ "root": uri })).await;
+    assert_eq!(opened["isRepo"], true);
+    client.ok("graft.status", json!({ "root": uri })).await;
+}
+
+#[tokio::test]
+async fn stage_by_file_hunk_and_line_unstage_and_commit() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("changes");
+    let base: String = (1..=30).map(|i| format!("line {i}\n")).collect();
+    repo.commit("init", |t| t.file("a.txt", &base));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    // Two edits far apart (two hunks), a new file, and a delete.
+    let edited = base
+        .replace("line 2\n", "line two\n")
+        .replace("line 28\n", "line twenty-eight\n");
+    std::fs::write(repo.path().join("a.txt"), &edited).unwrap();
+    std::fs::write(repo.path().join("new.txt"), "new\n").unwrap();
+    let status = client.ok("graft.status", json!({ "root": r })).await;
+    let files = status["groups"][0]["files"].as_array().unwrap();
+    let kinds: BTreeSet<_> = files
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["worktree"].as_str(),
+                f["untracked"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        BTreeSet::from([("a.txt", Some("modified"), false), ("new.txt", None, true)])
+    );
+
+    let diff = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "path": "a.txt", "side": "worktree" }),
+        )
+        .await;
+    let hunks = diff["hunks"].as_array().unwrap();
+    assert_eq!(hunks.len(), 2, "{diff:#}");
+    assert!(hunks[0]["header"].as_str().unwrap().starts_with("@@ -"));
+
+    // Stage the first hunk only; the index then holds one change.
+    let first = hunks[0]["id"].as_str().unwrap();
+    let staged = client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt", "hunks": [first] }] }),
+        )
+        .await;
+    let index_diff = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "path": "a.txt", "side": "index" }),
+        )
+        .await;
+    assert_eq!(index_diff["hunks"].as_array().unwrap().len(), 1);
+    assert!(repo.git(&["diff", "--cached"]).contains("+line two"));
+    assert!(!repo.git(&["diff", "--cached"]).contains("twenty-eight"));
+    assert!(staged["statusVersion"].as_u64().unwrap() >= 1);
+
+    // Stage one line of the second hunk by id.
+    let second = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "path": "a.txt", "side": "worktree" }),
+        )
+        .await;
+    let added = second["hunks"][0]["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["kind"] == "added")
+        .unwrap();
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt", "lines": [added["id"]] }] }),
+        )
+        .await;
+    assert!(repo
+        .git(&["diff", "--cached"])
+        .contains("+line twenty-eight"));
+
+    // Whole files: stage the new file, unstage everything of a.txt.
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "new.txt" }] }),
+        )
+        .await;
+    assert!(repo
+        .git(&["diff", "--cached", "--name-only"])
+        .contains("new.txt"));
+    client
+        .ok(
+            "graft.unstage",
+            json!({ "root": r, "selection": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    assert!(!repo
+        .git(&["diff", "--cached", "--name-only"])
+        .contains("a.txt"));
+
+    // A selection from a diff that has changed since is refused, not applied wrongly.
+    std::fs::write(
+        repo.path().join("a.txt"),
+        base.replace("line 2\n", "other\n"),
+    )
+    .unwrap();
+    let stale = client
+        .err(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt", "hunks": [first] }] }),
+        )
+        .await;
+    assert_eq!(code(&stale), "GIT-S-STAGE-STALE");
+    assert_eq!(stale["code"], -32003);
+
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    let done = client
+        .ok(
+            "graft.commit",
+            json!({ "root": r, "message": "Change things", "signoff": true }),
+        )
+        .await;
+    assert_eq!(done["commit"], repo.git(&["rev-parse", "HEAD"]).trim());
+    assert!(repo
+        .git(&["log", "-1", "--format=%B"])
+        .contains("Signed-off-by:"));
+    let again = client
+        .err("graft.commit", json!({ "root": r, "message": "Nothing" }))
+        .await;
+    assert_eq!(code(&again), "GIT-C-COMMIT-NOTHING");
+    client
+        .err(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "../outside" }] }),
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn a_commit_guard_blocks_until_the_finding_is_allowed_and_never_shows_the_secret() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("guard");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    // Built at run time from a prefix and filler, so no secret-shaped text is in the source.
+    let token = format!("ghp_{}", "k".repeat(36));
+    std::fs::write(repo.path().join("config.txt"), format!("token = {token}\n")).unwrap();
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "config.txt" }] }),
+        )
+        .await;
+
+    let checked = client.ok("graft.guardCheck", json!({ "root": r })).await;
+    assert_eq!(checked["blocks"], true);
+    let blocked = client
+        .err(
+            "graft.commit",
+            json!({ "root": r, "message": "Add config" }),
+        )
+        .await;
+    assert_eq!(
+        (blocked["code"].as_i64(), code(&blocked)),
+        (Some(-32010), "GIT-C-COMMIT-GUARD")
+    );
+    let finding = &blocked["data"]["findings"][0];
+    assert_eq!(
+        (finding["rule"].as_str(), finding["path"].as_str()),
+        (Some("github-token"), Some("config.txt"))
+    );
+    assert!(
+        !blocked.to_string().contains(&token),
+        "the secret is in the error"
+    );
+    assert!(
+        !checked.to_string().contains(&token),
+        "the secret is in the guard result"
+    );
+
+    let fingerprint = finding["fingerprint"].as_str().unwrap();
+    let done = client
+        .ok(
+            "graft.commit",
+            json!({ "root": r, "message": "Add config", "allow": [fingerprint] }),
+        )
+        .await;
+    assert_eq!(done["commit"], repo.git(&["rev-parse", "HEAD"]).trim());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_path_that_is_not_utf8_travels_as_base64_and_comes_back_the_same() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("latin1");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    // `caf\xe9.txt`: Latin-1, not UTF-8. It is only in the index and HEAD (macOS refuses such names on
+    // disk), so the working tree lacks it and status lists it as deleted there.
+    repo.commit("latin1", |t| t.raw_file(b"caf\xe9.txt", b"one\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let status = client.ok("graft.status", json!({ "root": r })).await;
+    let file = &status["groups"][0]["files"][0];
+    assert_eq!(file["pathB64"], "Y2Fm6S50eHQ=");
+    assert_eq!(file["path"], "caf\u{e9}.txt", "the readable stand-in");
+    assert_eq!(file["worktree"], "deleted");
+
+    let diff = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "pathB64": file["pathB64"], "side": "worktree" }),
+        )
+        .await;
+    assert_eq!(diff["hunks"].as_array().unwrap().len(), 1);
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "pathB64": file["pathB64"] }] }),
+        )
+        .await;
+    assert_eq!(
+        repo.git_bytes(&["diff", "--cached", "--name-only", "-z"]),
+        b"caf\xe9.txt\0"
+    );
+    let staged = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "pathB64": file["pathB64"], "side": "index" }),
+        )
+        .await;
+    assert_eq!(staged["hunks"].as_array().unwrap().len(), 1);
+    client
+        .ok(
+            "graft.unstage",
+            json!({ "root": r, "selection": [{ "pathB64": file["pathB64"] }] }),
+        )
+        .await;
+    assert!(repo
+        .git_bytes(&["diff", "--cached", "--name-only", "-z"])
+        .is_empty());
+    // The stand-in is not the file: sending it back finds nothing.
+    let none = client
+        .ok(
+            "graft.diff",
+            json!({ "root": r, "path": "caf\u{e9}.txt", "side": "worktree" }),
+        )
+        .await;
+    assert!(none["hunks"].as_array().unwrap().is_empty());
+    let details = client
+        .ok("graft.commit.details", json!({ "root": r, "hash": "HEAD" }))
+        .await;
+    assert_eq!(details["files"][0]["pathB64"], "Y2Fm6S50eHQ=");
+}
+
+#[tokio::test]
+async fn writes_sent_together_all_succeed_and_events_follow() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("queue");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    for i in 0..8 {
+        std::fs::write(repo.path().join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
+    }
+    // Eight stages and then eight unstages, all in flight at once: git would fail on `index.lock` without the queue.
+    let mut ids = Vec::new();
+    for i in 0..8 {
+        ids.push(
+            client
+                .send(
+                    "graft.stage",
+                    json!({ "root": r, "selection": [{ "path": format!("f{i}.txt") }] }),
+                )
+                .await,
+        );
+    }
+    for i in 0..4 {
+        ids.push(
+            client
+                .send(
+                    "graft.unstage",
+                    json!({ "root": r, "selection": [{ "path": format!("f{i}.txt") }] }),
+                )
+                .await,
+        );
+    }
+    for id in ids {
+        client.wait(id).await.unwrap();
+    }
+    let staged = repo.git(&["diff", "--cached", "--name-only"]);
+    assert_eq!(
+        staged.lines().collect::<Vec<_>>(),
+        ["f4.txt", "f5.txt", "f6.txt", "f7.txt"]
+    );
+
+    let note = client.note(|n| n["method"] == "graft.statusChanged").await;
+    assert_eq!(note["params"]["root"], r);
+    client
+        .ok(
+            "graft.commit",
+            json!({ "root": r, "message": "Four files" }),
+        )
+        .await;
+    let note = client
+        .note(|n| n["method"] == "graft.snapshotChanged")
+        .await;
+    assert_eq!(
+        note["params"]["head"],
+        repo.git(&["rev-parse", "HEAD"]).trim()
+    );
+    assert_eq!(note["params"]["root"], r);
+}
+
+#[tokio::test]
+async fn a_change_the_host_reports_becomes_a_status_event_and_a_ref_change_a_snapshot_event() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("events");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    std::fs::write(repo.path().join("late.txt"), "l\n").unwrap();
+    client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "root": r, "paths": [repo.path().join("late.txt").to_str().unwrap()], "kind": "create" } })).await;
+    let note = client.note(|n| n["method"] == "graft.statusChanged").await;
+    let first = note["params"]["statusVersion"].as_u64().unwrap();
+    assert!(first >= 1);
+
+    repo.git(&["branch", "topic"]);
+    client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "root": r, "paths": [repo.path().join(".git/refs/heads/topic").to_str().unwrap()] } })).await;
+    let note = client
+        .note(|n| n["method"] == "graft.snapshotChanged")
+        .await;
+    let refs = note["params"]["refsVersion"].as_u64().unwrap();
+
+    repo.git(&["branch", "other"]);
+    client
+        .raw(&json!({ "jsonrpc": "2.0", "method": "lifecycle.shown", "params": {} }))
+        .await;
+    let note = client
+        .note(|n| n["method"] == "graft.snapshotChanged")
+        .await;
+    assert!(note["params"]["refsVersion"].as_u64().unwrap() > refs);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_a_queued_write_skips_it_and_the_running_one_finishes() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("cancel");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    // A pre-commit hook that takes a second keeps the write queue busy.
+    let hook = repo.path().join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\nsleep 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+    std::fs::write(repo.path().join("one.txt"), "1\n").unwrap();
+    std::fs::write(repo.path().join("two.txt"), "2\n").unwrap();
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "one.txt" }] }),
+        )
+        .await;
+
+    let slow = client
+        .send("graft.commit", json!({ "root": r, "message": "Slow" }))
+        .await;
+    let queued = client
+        .send(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "two.txt" }] }),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    client
+        .raw(&json!({ "jsonrpc": "2.0", "method": "$/cancelRequest", "params": { "id": queued } }))
+        .await;
+    let error = client.wait(queued).await.unwrap_err();
+    assert_eq!(
+        (error["code"].as_i64(), code(&error)),
+        (Some(-32001), "GRAFT-S-REQUEST-CANCELLED")
+    );
+    client.wait(slow).await.unwrap();
+    assert!(!repo
+        .git(&["diff", "--cached", "--name-only"])
+        .contains("two.txt"));
+}
+
+#[tokio::test]
+async fn fetch_pull_and_push_against_a_remote_with_branches_and_checkout() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.work_dir();
+    sandbox.git(
+        &work,
+        &[
+            "init",
+            "--bare",
+            "--quiet",
+            "--initial-branch=main",
+            "origin.git",
+        ],
+    );
+    let origin = work.join("origin.git");
+    let a = sandbox.repo("a");
+    a.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+    a.commit("one", |t| t.file("one.txt", "1\n"));
+    a.git(&["push", "--quiet", "-u", "origin", "main"]);
+    sandbox.git(&work, &["clone", "--quiet", origin.to_str().unwrap(), "b"]);
+    let b = work.join("b");
+
+    let mut client = Client::start(&sandbox, quick()).await;
+    client.open(&a).await;
+    let r = root(&a);
+
+    // Another clone pushes; fetch sees the ref move, pull fast-forwards.
+    std::fs::write(b.join("two.txt"), "2\n").unwrap();
+    sandbox.git(&b, &["add", "."]);
+    sandbox.git(&b, &["commit", "--quiet", "-m", "two"]);
+    sandbox.git(&b, &["push", "--quiet", "origin", "main"]);
+    let fetched = client
+        .ok("graft.fetch", json!({ "root": r, "progressToken": "t1" }))
+        .await;
+    // Newer git also creates `refs/remotes/origin/HEAD` on the first fetch.
+    assert!(
+        fetched["updated"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("refs/remotes/origin/main")),
+        "{fetched}"
+    );
+    let snapshot = client.ok("graft.snapshot", json!({ "root": r })).await;
+    assert_eq!(
+        (snapshot["behind"].as_u64(), snapshot["ahead"].as_u64()),
+        (Some(1), Some(0))
+    );
+    let pulled = client
+        .ok("graft.pull", json!({ "root": r, "mode": "ffOnly" }))
+        .await;
+    assert_eq!(pulled["result"], "fastForward");
+    assert_eq!(
+        client.ok("graft.pull", json!({ "root": r })).await["result"],
+        "upToDate"
+    );
+    assert!(a.path().join("two.txt").exists());
+
+    // Local and remote diverge: ff-only refuses, push is rejected, merge conflicts or merges.
+    a.commit("local", |t| t.file("local.txt", "l\n"));
+    std::fs::write(b.join("remote.txt"), "r\n").unwrap();
+    sandbox.git(&b, &["add", "."]);
+    sandbox.git(&b, &["commit", "--quiet", "-m", "remote"]);
+    sandbox.git(&b, &["push", "--quiet", "origin", "main"]);
+    client.ok("graft.fetch", json!({ "root": r })).await;
+    let refused = client
+        .err("graft.pull", json!({ "root": r, "mode": "ffOnly" }))
+        .await;
+    assert_eq!(
+        (refused["code"].as_i64(), code(&refused)),
+        (Some(-32014), "GIT-R-PULL-NOFF")
+    );
+    let rejected = client.err("graft.push", json!({ "root": r })).await;
+    assert_eq!(
+        (rejected["code"].as_i64(), code(&rejected)),
+        (Some(-32011), "GIT-R-PUSH-REJ")
+    );
+    assert_eq!(rejected["data"]["rejections"][0]["kind"], "nonFastForward");
+    let merged = client
+        .ok("graft.pull", json!({ "root": r, "mode": "merge" }))
+        .await;
+    assert_eq!(merged["result"], "merged");
+    let pushed = client.ok("graft.push", json!({ "root": r })).await;
+    assert_eq!(
+        (pushed["pushed"].as_bool(), pushed["remote"].as_str()),
+        (Some(true), Some("origin"))
+    );
+
+    // Branches, a new branch from HEAD, a remote branch, and a missing one.
+    let created = client
+        .ok(
+            "graft.checkout",
+            json!({ "root": r, "ref": "feature", "createFrom": "HEAD" }),
+        )
+        .await;
+    assert_eq!(created["snapshot"]["branch"], "feature");
+    let branches = client.ok("graft.branches", json!({ "root": r })).await;
+    let names: Vec<_> = branches["local"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["feature", "main"]);
+    assert_eq!(branches["remote"][0]["name"], "origin/main");
+    assert_eq!(
+        branches["recent"],
+        json!([]),
+        "no branch has been switched to yet"
+    );
+    let back = client
+        .ok("graft.checkout", json!({ "root": r, "ref": "main" }))
+        .await;
+    assert_eq!(back["snapshot"]["branch"], "main");
+    let branches = client.ok("graft.branches", json!({ "root": r })).await;
+    assert_eq!(branches["recent"], json!(["feature"]));
+    let missing = client
+        .err("graft.checkout", json!({ "root": r, "ref": "nope" }))
+        .await;
+    assert_eq!(
+        (missing["code"].as_i64(), code(&missing)),
+        (Some(-32002), "GIT-R-REF-NOTFOUND")
+    );
+    let invalid = client
+        .err(
+            "graft.checkout",
+            json!({ "root": r, "ref": "bad name", "createFrom": "HEAD" }),
+        )
+        .await;
+    assert_eq!(code(&invalid), "GIT-R-REF-INVALID");
+}
+
+#[tokio::test]
+async fn the_graph_is_served_in_windows_with_refs_and_the_details_of_a_commit() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("graph");
+    repo.commit("root", |t| t.file("a.txt", "a\n"));
+    repo.tag("v1", Some("release"));
+    repo.branch("side", |r| {
+        r.commit("on side", |t| t.file("s.txt", "s\n"));
+    });
+    repo.commit("on main", |t| t.file("m.txt", "m\n"));
+    repo.merge("side");
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let whole = client
+        .ok("graft.graph", json!({ "root": r, "from": 0, "count": 100 }))
+        .await;
+    assert_eq!(whole["total"], 4);
+    let rows = whole["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(
+        rows[0]["parents"].as_array().unwrap().len(),
+        2,
+        "the merge is first"
+    );
+    assert!(rows[0]["refs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["name"] == "main" && l["current"] == true));
+    let root_row = rows.iter().find(|row| row["subject"] == "root").unwrap();
+    assert!(root_row["refs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["name"] == "v1" && l["kind"] == "tag"));
+    assert_eq!(rows[0]["author"]["type"], "person");
+
+    // Windows are slices of the same layout.
+    let middle = client
+        .ok("graft.graph", json!({ "root": r, "from": 1, "count": 2 }))
+        .await;
+    assert_eq!(middle["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(middle["rows"][0], rows[1]);
+    assert_eq!(middle["total"], 4);
+    let past = client
+        .ok("graft.graph", json!({ "root": r, "from": 10, "count": 5 }))
+        .await;
+    assert!(past["rows"].as_array().unwrap().is_empty());
+    // A filter: only what `side` reaches.
+    let solo = client
+        .ok(
+            "graft.graph",
+            json!({ "root": r, "count": 10, "filter": { "refs": ["refs/heads/side"] } }),
+        )
+        .await;
+    assert_eq!(solo["total"], 2);
+
+    // A new commit changes the refs version, so the next window is read again.
+    repo.commit("later", |t| t.file("l.txt", "l\n"));
+    client
+        .raw(&json!({ "jsonrpc": "2.0", "method": "lifecycle.shown", "params": { "root": r } }))
+        .await;
+    client
+        .note(|n| n["method"] == "graft.snapshotChanged")
+        .await;
+    let after = client
+        .ok("graft.graph", json!({ "root": r, "from": 0, "count": 1 }))
+        .await;
+    assert_eq!(after["total"], 5);
+    assert_eq!(after["rows"][0]["subject"], "later");
+
+    let hash = rows[1]["hash"].as_str().unwrap();
+    let details = client
+        .ok("graft.commit.details", json!({ "root": r, "hash": hash }))
+        .await;
+    assert_eq!(details["id"], hash);
+    assert_eq!(details["author"]["name"], rows[1]["author"]["name"]);
+    let bad = client
+        .err(
+            "graft.commit.details",
+            json!({ "root": r, "hash": "--output=x" }),
+        )
+        .await;
+    assert_eq!(bad["code"], -32602);
+}
+
+#[tokio::test]
+async fn bad_requests_get_json_rpc_errors_and_secrets_are_redacted() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let unknown = client.err("graft.nope", json!({})).await;
+    assert_eq!(unknown["code"], -32601);
+    let id = client
+        .send_unchecked("graft.status", json!({ "root": 5 }))
+        .await;
+    let invalid = client.wait(id).await.unwrap_err();
+    assert_eq!(
+        (invalid["code"].as_i64(), code(&invalid)),
+        (Some(-32602), "GRAFT-S-PARAMS-INVALID")
+    );
+    let init = client
+        .ok("initialize", json!({ "apiVersion": "0.1" }))
+        .await;
+    assert_eq!(init["capabilities"]["graft"], "s1");
+
+    // Not JSON at all.
+    write_frame(&mut client.write, b"{ nope").await.unwrap();
+    client.pump().await;
+    // pump stored it as a note (id null): find it.
+    let parse = client.notes.iter().find(|n| n["error"]["code"] == -32700);
+    assert!(parse.is_some(), "{:?}", client.notes);
+
+    // Redaction of what git printed.
+    let hidden = graft_sidecar::error::redact(
+        "fatal: unable to access 'https://user:ghp_abcdefgh12345678@github.com/x/y.git/'",
+    );
+    assert!(
+        !hidden.contains("ghp_") && !hidden.contains("user:"),
+        "{hidden}"
+    );
+    assert!(hidden.contains("https://***@github.com"));
+
+    // Shutdown stops the sessions and answers null.
+    client
+        .ok(
+            "graft.open",
+            json!({ "root": sandbox.work_dir().to_str().unwrap() }),
+        )
+        .await;
+    let id = client.send("shutdown", Value::Null).await;
+    assert_eq!(client.wait(id).await.unwrap(), Value::Null);
+    client
+        .raw(&json!({ "jsonrpc": "2.0", "method": "exit" }))
+        .await;
+}

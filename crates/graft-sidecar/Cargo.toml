@@ -1,0 +1,26 @@
+[package]
+name = "graft-sidecar"
+version = "0.1.0"
+description = "Graft's sidecar: JSON-RPC 2.0 over stdio (LSP framing) between Croft and graft-core"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "graft_sidecar"
+
+[[bin]]
+name = "graft-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+graft-core = { path = "../graft-core" }
+base64 = "0.22"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "perf"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "io-std", "io-util", "sync", "macros", "time"] }
+
+[dev-dependencies]
+graft-core = { path = "../graft-core", features = ["testing"] }
