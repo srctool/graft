@@ -1,0 +1,34 @@
+# Licence and advisory policy for the `licenses` job (CI note, ADR-30).
+# Graft is GPL-3.0-or-later, so it can take Apache-2.0, MIT, BSD, ISC, Zlib, Unicode, MPL-2.0, LGPL and GPL-3.0.
+# Never GPL-2.0-only, EPL-1.0, SSPL or anything non-commercial or proprietary (AGENTS.md section 6).
+
+[graph]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MPL-2.0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "0BSD",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

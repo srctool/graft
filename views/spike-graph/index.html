@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Graft graph spike (S0-6, throwaway)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 12px/1.3 system-ui, sans-serif; background: #282c34; color: #abb2bf; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #scroller { position: fixed; inset: 0; overflow-y: scroll; overflow-x: hidden; }
+  #spacer { width: 1px; }
+  #hud { position: fixed; right: 18px; top: 6px; background: #1e2127ee; border: 1px solid #3e4451; padding: 6px 8px; border-radius: 4px; max-width: 460px; z-index: 2; }
+  #hud button { font: inherit; margin: 0 4px 4px 0; }
+  #hud pre { margin: 4px 0 0; white-space: pre-wrap; max-height: 40vh; overflow: auto; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="scroller"><div id="spacer"></div></div>
+<div id="hud">
+  <div id="info">loading…</div>
+  <div>
+    <button id="b-flick">flick</button><button id="b-steady">steady</button><button id="b-jump">jumps</button>
+  </div>
+  <pre id="out"></pre>
+</div>
+<script src="graph.js"></script>
+</body>
+</html>

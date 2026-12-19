@@ -1,0 +1,6 @@
+# Pinned so every machine and every CI job builds with the same compiler (S0-2).
+# Raise it on purpose, in its own commit.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
