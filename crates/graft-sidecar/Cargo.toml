@@ -14,7 +14,7 @@ name = "graft-sidecar"
 path = "src/main.rs"
 
 [dependencies]
-graft-core = { path = "../graft-core" }
+graft-core = { version = "0.1.0", path = "../graft-core" }
 base64 = "0.22"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "perf"] }
 serde = { version = "1", features = ["derive"] }
@@ -23,4 +23,4 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "io-std", "io-util", "sync", "macros", "time"] }
 
 [dev-dependencies]
-graft-core = { path = "../graft-core", features = ["testing"] }
+graft-core = { version = "0.1.0", path = "../graft-core", features = ["testing"] }

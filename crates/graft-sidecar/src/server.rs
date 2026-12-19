@@ -163,18 +163,46 @@ impl Server {
         let _ = tokio::task::spawn_blocking(move || this.sessions.close_all()).await;
     }
 
-    async fn serve_request(self: Arc<Self>, id: Value, method: String, params: Value) {
-        let key = id.to_string();
+    /// Makes the request cancellable from the moment it is read, before its task has started: a
+    /// `$/cancelRequest` that follows at once must find it.
+    fn register(&self, id: &Value) -> CancelToken {
         let cancel = CancelToken::new();
         self.inflight
             .lock()
             .unwrap()
-            .insert(key.clone(), cancel.clone());
+            .insert(id.to_string(), cancel.clone());
+        cancel
+    }
+
+    async fn serve_request(
+        self: Arc<Self>,
+        id: Value,
+        cancel: CancelToken,
+        method: String,
+        params: Value,
+    ) {
+        let key = id.to_string();
         let ctx = Context {
             cancel: cancel.clone(),
             out: self.out.clone(),
         };
-        let result = self.dispatch(&method, params, ctx).await;
+        // A request waiting in a write queue behind a long job must still answer at once when it is cancelled:
+        // the token is a flag, so look at it between polls. The abandoned job is skipped (or its git process
+        // killed) by the token itself.
+        let result = {
+            let work = self.dispatch(&method, params, ctx);
+            tokio::pin!(work);
+            loop {
+                tokio::select! {
+                    done = &mut work => break done,
+                    () = tokio::time::sleep(std::time::Duration::from_millis(20)) => {
+                        if cancel.is_cancelled() {
+                            break Err(RpcError::cancelled());
+                        }
+                    }
+                }
+            }
+        };
         self.inflight.lock().unwrap().remove(&key);
         let result = if cancel.is_cancelled() && result.is_err() {
             Err(RpcError::cancelled())
@@ -270,7 +298,8 @@ where
                         &json!({ "jsonrpc": "2.0", "id": id, "result": null }),
                     );
                 } else {
-                    tasks.spawn(Arc::clone(&server).serve_request(id, method, params));
+                    let cancel = server.register(&id);
+                    tasks.spawn(Arc::clone(&server).serve_request(id, cancel, method, params));
                 }
             }
         }

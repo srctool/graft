@@ -275,6 +275,20 @@ impl Client {
     }
 }
 
+/// `file:///C:/Users/x/my%20repo` on Windows, `file:///tmp/my%20repo` elsewhere.
+fn file_uri(path: &Path) -> String {
+    let text = path
+        .to_str()
+        .unwrap()
+        .replace('\\', "/")
+        .replace(' ', "%20");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}
+
 fn root(repo: &Repo<'_>) -> String {
     repo.path().to_str().unwrap().to_owned()
 }
@@ -393,10 +407,8 @@ async fn a_root_may_be_a_file_uri_with_percent_encoding() {
     let mut client = Client::start(&sandbox, quick()).await;
     let repo = sandbox.repo("my repo");
     repo.commit("init", |t| t.file("a.txt", "a\n"));
-    let uri = format!(
-        "file://{}",
-        repo.path().to_str().unwrap().replace(' ', "%20")
-    );
+    let uri = file_uri(repo.path());
+    assert!(uri.contains("my%20repo"), "{uri}");
     let opened = client.ok("graft.open", json!({ "root": uri })).await;
     assert_eq!(opened["isRepo"], true);
     client.ok("graft.status", json!({ "root": uri })).await;
@@ -768,10 +780,20 @@ async fn cancelling_a_queued_write_skips_it_and_the_running_one_finishes() {
     let mut client = Client::start(&sandbox, quick()).await;
     let repo = sandbox.repo("cancel");
     repo.commit("init", |t| t.file("a.txt", "a\n"));
-    // A pre-commit hook that takes a second keeps the write queue busy.
+    // A pre-commit hook that holds the write queue on a gate: it says it has started, then waits for the
+    // test to release it, so nothing here depends on timing.
+    let gate = sandbox.work_dir().join("gate");
+    std::fs::create_dir_all(&gate).unwrap();
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, "#!/bin/sh\nsleep 1\n").unwrap();
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\ntouch '{g}/started'\ni=0\nwhile [ ! -e '{g}/release' ] && [ $i -lt 500 ]; do sleep 0.02; i=$((i+1)); done\n",
+            g = gate.display()
+        ),
+    )
+    .unwrap();
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
     client.open(&repo).await;
     let r = root(&repo);
@@ -787,13 +809,20 @@ async fn cancelling_a_queued_write_skips_it_and_the_running_one_finishes() {
     let slow = client
         .send("graft.commit", json!({ "root": r, "message": "Slow" }))
         .await;
+    // The commit is running, and holds the queue, once its hook has started.
+    for _ in 0..500 {
+        if gate.join("started").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(gate.join("started").exists(), "the hook never started");
     let queued = client
         .send(
             "graft.stage",
             json!({ "root": r, "selection": [{ "path": "two.txt" }] }),
         )
         .await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
     client
         .raw(&json!({ "jsonrpc": "2.0", "method": "$/cancelRequest", "params": { "id": queued } }))
         .await;
@@ -802,6 +831,8 @@ async fn cancelling_a_queued_write_skips_it_and_the_running_one_finishes() {
         (error["code"].as_i64(), code(&error)),
         (Some(-32001), "GRAFT-S-REQUEST-CANCELLED")
     );
+    // Only now does the running commit go on.
+    std::fs::write(gate.join("release"), "").unwrap();
     client.wait(slow).await.unwrap();
     assert!(!repo
         .git(&["diff", "--cached", "--name-only"])
