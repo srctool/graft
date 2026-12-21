@@ -164,6 +164,7 @@ impl Server {
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
             "providers.call" => self.provide(parse(params)?, &ctx).await,
+            "mcp.call" => self.mcp_call(parse(params)?, &ctx).await,
             other => Err(RpcError::method_not_found(other)),
         }
     }

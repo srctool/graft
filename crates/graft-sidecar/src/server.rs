@@ -180,6 +180,24 @@ impl Server {
         })
     }
 
+    /// The projects open now, as a client named them (a `croft://` root stays one), in order.
+    pub(crate) fn open_roots(&self) -> Vec<String> {
+        let names = self.names.lock().unwrap();
+        let mut roots: Vec<String> = self
+            .sessions
+            .all()
+            .iter()
+            .map(|s| {
+                names
+                    .get(s.root())
+                    .cloned()
+                    .unwrap_or_else(|| s.root().to_string_lossy().into_owned())
+            })
+            .collect();
+        roots.sort();
+        roots
+    }
+
     /// A request to the host whose answer isn't waited for (`ui.*`): the host's reply is dropped on arrival.
     fn ui(&self, method: &str, params: Value) {
         let id = format!("graft-ui-{}", self.ui_next.fetch_add(1, Ordering::Relaxed));

@@ -7,6 +7,7 @@
 mod contrib;
 pub mod error;
 pub mod frame;
+mod mcp;
 mod methods;
 pub mod server;
 pub mod wire;
@@ -39,3 +40,7 @@ pub const EVENTS: &[&str] = &[
     "srctool.graft.snapshotChanged",
     "srctool.graft.statusChanged",
 ];
+
+/// The tools Graft adds to Croft's MCP server, as `sprout.toml` declares them (an agent sees `graft_` before each).
+/// A test compares this list with the manifest and the input schemas in `protocol/mcp/`.
+pub const MCP_TOOLS: &[&str] = &["status", "diff", "stage", "commit"];
