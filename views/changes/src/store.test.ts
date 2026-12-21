@@ -266,3 +266,32 @@ test("a background reload does not mark the view busy, so a button under the poi
   await store.load();
   assert.equal(store.state.rows, before, "an unchanged status keeps the same rows");
 });
+
+test("a review narrows the list to the chat's files, keeps them narrowed on reload, and Show all brings the rest back", async () => {
+  const { sidecar } = fake({ "a.txt": "unstaged", "b.txt": "staged", "c.txt": "unstaged", "d.txt": "untracked" });
+  const store = new ChangesStore(sidecar, ROOT);
+  await store.load();
+  assert.equal(store.state.review, null);
+
+  const first = await store.review(["c.txt", "b.txt", "gone.txt"]);
+  assert.deepEqual(names(store), ["s:b.txt", "u:c.txt"]);
+  assert.equal(first?.name, "b.txt");
+  // Three were asked for; one has no changes any more.
+  assert.deepEqual(store.state.review, { asked: 3, shown: 2 });
+
+  await store.load();
+  assert.deepEqual(names(store), ["s:b.txt", "u:c.txt"]);
+
+  await store.review(null);
+  assert.deepEqual(names(store), ["s:b.txt", "u:a.txt", "u:c.txt", "u:d.txt"]);
+  assert.equal(store.state.review, null);
+});
+
+test("a review of files that no longer have changes shows an empty list and says how many were asked", async () => {
+  const { sidecar } = fake({ "a.txt": "unstaged" });
+  const store = new ChangesStore(sidecar, ROOT);
+  const first = await store.review(["x.txt"]);
+  assert.equal(first, null);
+  assert.deepEqual(names(store), []);
+  assert.deepEqual(store.state.review, { asked: 1, shown: 0 });
+});

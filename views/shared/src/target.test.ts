@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffUri, parseDiffUri } from "./target.ts";
+import { diffUri, parseDiffUri, parseReviewUri, reviewUri } from "./target.ts";
 
 const ROOT = "croft://local/p/";
 
@@ -38,4 +38,23 @@ test("an untracked file is marked in the URI", () => {
   assert.equal(uri, "croft://local/p/new.txt?side=worktree&untracked=1");
   assert.equal(parseDiffUri(uri)?.untracked, true);
   assert.equal(parseDiffUri("croft://local/p/new.txt?side=worktree")?.untracked, undefined);
+});
+
+test("a review URI carries a chat's files and is not a diff of one file", () => {
+  const uri = reviewUri(ROOT, ["a.rs", "src/my file.rs", "libs/sub/x.rs"]);
+  assert.equal(uri, "croft://local/p/?review=a.rs&review=src%2Fmy+file.rs&review=libs%2Fsub%2Fx.rs");
+  assert.deepEqual(parseReviewUri(uri), { root: ROOT, paths: ["a.rs", "src/my file.rs", "libs/sub/x.rs"] });
+  assert.equal(parseDiffUri(uri), null);
+});
+
+test("anything else is not a review", () => {
+  assert.equal(parseReviewUri("croft://local/p/"), null);
+  assert.equal(parseReviewUri("croft://local/p/?review="), null);
+  assert.equal(parseReviewUri("croft://local/p/a.txt?review=a.txt"), null);
+  assert.equal(parseReviewUri("file:///tmp/?review=a"), null);
+  assert.equal(parseReviewUri("nope"), null);
+});
+
+test("a file URI from another sprout, with no query, is a diff of the working tree", () => {
+  assert.deepEqual(parseDiffUri("croft://local/p/src/a.rs"), { root: ROOT, path: "src/a.rs", side: "worktree" });
 });

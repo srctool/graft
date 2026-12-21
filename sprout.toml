@@ -99,3 +99,25 @@ title = "Commit what is staged, after the commit guard"
 kind = "act"
 input = "protocol/mcp/commit.json"
 
+# What Farmhand (and Graft's own changes view) hands over through `openers.open` (S1-17). Croft matches an opener by the
+# file name (`patterns`) and takes the better `rank` first: a negative rank keeps Graft behind Tend for an ordinary
+# click on a file, while a caller that names Graft (`preferSprout = "srctool.graft"`) gets it. Both match everything
+# and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
+#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
+#   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
+[[contributes.openers]]
+part = "graft"
+id = "diff"
+view = "diff"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "review"
+view = "changes"
+patterns = ["*"]
+rank = -10
+access = "read"
+

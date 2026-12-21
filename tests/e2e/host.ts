@@ -222,6 +222,14 @@ const PAGE = `<!doctype html>
       send(diff, { id: "open-" + Date.now(), method: "openers.handle", params: { uris: [uri], openerId: "diff", reason: "open" } });
     }
   }
+  // What a caller does with \`openers.open\` (Farmhand's Outputs and its "Review in Graft"): the host picks Graft's opener.
+  window.openUri = (uri) => {
+    if (new URL(uri).searchParams.has("review")) {
+      send(changes, { id: "review-" + Date.now(), method: "openers.handle", params: { uris: [uri], openerId: "review", viewId: "changes", reason: "open" } });
+    } else {
+      openDiff(uri);
+    }
+  };
   window.addEventListener("message", async (event) => {
     const frame = event.source === changes.contentWindow ? changes : event.source === diff.contentWindow ? diff : null;
     if (!frame) return;

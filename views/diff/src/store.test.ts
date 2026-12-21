@@ -246,3 +246,37 @@ test("Stage file stages an untracked file as a whole and then shows it on the st
   assert.equal(store.state.phase, "ready");
   assert.match(store.state.notice ?? "", /Staged f\.txt/);
 });
+
+test("a file another sprout opens that git doesn't track yet is found out, so the view can say so", async () => {
+  const empty: DiffResult = { hunks: [], binary: false, tooLarge: false };
+  const calls: string[] = [];
+  const sidecar: Sidecar = {
+    async call<M extends keyof GraftMethods>(method: M): Promise<GraftMethods[M]["result"]> {
+      calls.push(method);
+      const out = (value: unknown) => value as GraftMethods[M]["result"];
+      if (method === "graft.open") return out({ sessionId: "s", isRepo: true, gitVersion: "2.54.0", snapshot: null });
+      if (method === "graft.diff") return out(empty);
+      return out({
+        statusVersion: 1,
+        groups: [
+          {
+            root: "",
+            files: [
+              { path: "f.txt", index: null, worktree: null, untracked: true, conflict: null, submodule: null },
+              { path: "g.txt", index: null, worktree: "modified", untracked: false, conflict: null, submodule: null },
+            ],
+          },
+        ],
+      });
+    },
+  };
+  const store = new DiffStore(sidecar);
+  await store.show(WORKTREE);
+  assert.equal(store.state.target?.untracked, true);
+  await store.show({ ...WORKTREE, path: "g.txt" });
+  assert.equal(store.state.target?.untracked, undefined);
+  // The staged side has no such question.
+  calls.length = 0;
+  await store.show({ ...WORKTREE, side: "index" });
+  assert.equal(calls.includes("graft.status"), false);
+});

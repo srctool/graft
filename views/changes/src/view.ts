@@ -16,11 +16,12 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
   const problem = el("div", { class: "problem-slot" });
+  const review = el("div", { class: "review-slot" });
   const list = el("div", {
     class: "list",
     attrs: { role: "listbox", tabindex: "0", "aria-label": "Changed files", "aria-orientation": "vertical" },
   });
-  host.replaceChildren(toolbar, problem, list, status);
+  host.replaceChildren(toolbar, review, problem, list, status);
 
   // The toolbar's buttons are made once and only enabled or disabled: a click that lands while the list reloads
   // (the window gaining focus triggers one) would be lost if the button under the pointer were replaced.
@@ -172,6 +173,26 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
       shownError = state.actionError;
       problem.replaceChildren(
         ...(state.actionError ? [showProblem(state.actionError, null, () => store.dismissActionError())] : []),
+      );
+    }
+    const reviewKey = state.review ? `${state.review.asked}/${state.review.shown}` : "";
+    if (review.dataset.key !== reviewKey) {
+      review.dataset.key = reviewKey;
+      const r = state.review;
+      review.replaceChildren(
+        ...(r
+          ? [
+              el("div", { class: "review", attrs: { role: "status" } }, [
+                el("span", {
+                  text:
+                    r.shown === r.asked
+                      ? `Reviewing ${r.asked} ${r.asked === 1 ? "file" : "files"} from a chat.`
+                      : `Reviewing ${r.asked} files from a chat: ${r.shown} still ${r.shown === 1 ? "has" : "have"} changes.`,
+                }),
+                button("Show all changes", "Show all changes", () => void store.review(null)),
+              ]),
+            ]
+          : []),
       );
     }
     list.setAttribute("aria-busy", String(state.busy || state.phase === "loading"));

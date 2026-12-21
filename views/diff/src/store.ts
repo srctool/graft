@@ -155,6 +155,11 @@ export class DiffStore {
         side: target.side,
         context: CONTEXT,
       });
+      // A URI from another sprout (Farmhand's Outputs) can't know the file is new to git: ask, so the view says "stage it"
+      // instead of showing an empty diff.
+      if (target.side === "worktree" && !target.untracked && result.hunks.length === 0 && !result.binary) {
+        if (await this.#isUntracked(target)) this.#set({ target: { ...target, untracked: true } });
+      }
       const text = JSON.stringify(result);
       if (text === this.#seen && this.#state.phase === "ready") return;
       this.#seen = text;
@@ -171,6 +176,17 @@ export class DiffStore {
       });
     } catch (error) {
       this.#set({ phase: "failed", failure: problemOf(error) });
+    }
+  }
+
+  async #isUntracked(target: Target): Promise<boolean> {
+    try {
+      const status = await this.#sidecar.call("graft.status", { root: target.root });
+      return status.groups.some((g) =>
+        g.files.some((f) => f.untracked && (target.pathB64 ? f.pathB64 === target.pathB64 : f.path === target.path)),
+      );
+    } catch {
+      return false;
     }
   }
 
