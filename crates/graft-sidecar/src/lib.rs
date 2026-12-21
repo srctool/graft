@@ -19,6 +19,7 @@ pub use server::{serve, Server};
 pub const METHODS: &[&str] = &[
     "graft.open",
     "graft.close",
+    "graft.activate",
     "graft.snapshot",
     "graft.status",
     "graft.diff",

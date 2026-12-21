@@ -1329,7 +1329,7 @@ async fn the_first_push_of_a_branch_names_it_so_the_upstream_can_be_set() {
 
 // ------------------------------------------------------- Croft's UI and providers
 
-const BRANCH_ITEM: &str = "graft.branch:croft://local/p1/";
+const BRANCH_ITEM: &str = "graft.branch";
 
 #[tokio::test]
 async fn a_croft_root_gets_a_branch_item_and_a_badge_that_follow_the_repository_and_go_when_it_closes(
@@ -1381,6 +1381,88 @@ async fn a_croft_root_gets_a_branch_item_and_a_badge_that_follow_the_repository_
         .host_until(mark, "ui.badge", |p| p == &json!({}))
         .await;
     assert_eq!(badge, json!({}));
+}
+
+#[tokio::test]
+async fn the_item_and_the_badge_speak_for_the_active_project_only() {
+    const OTHER: &str = "croft://local/p2/";
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let one = sandbox.repo("active-one");
+    one.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(one.path().join("x1.txt"), "1\n").unwrap();
+    std::fs::write(one.path().join("x2.txt"), "2\n").unwrap();
+    let two = sandbox.repo("active-two");
+    two.commit("init", |t| t.file("b.txt", "b\n"));
+    two.git(&["checkout", "-q", "-b", "other"]);
+    std::fs::write(two.path().join("y1.txt"), "1\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&one));
+    client.places.insert(OTHER.to_owned(), root(&two));
+
+    // The first root opened is active until a view says otherwise; a second one open adds nothing to the bar.
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    client.host_until(0, "ui.badge", |p| p["count"] == 2).await;
+    let mark = client.host_calls.len();
+    client.ok("graft.open", json!({ "root": OTHER })).await;
+    // Let the other project's count settle, then check it was not shown.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let shown: Vec<_> = client.host_calls[mark..]
+        .iter()
+        .filter(|(m, p)| {
+            (m == "ui.statusItem" && p["text"] == "other") || (m == "ui.badge" && p["count"] == 1)
+        })
+        .collect();
+    assert!(shown.is_empty(), "{shown:?}");
+
+    // The selected tab is the other project: its branch and its count replace them.
+    let mark = client.host_calls.len();
+    client.ok("graft.activate", json!({ "root": OTHER })).await;
+    let item = client
+        .host_until(mark, "ui.statusItem", |p| p["text"] == "other")
+        .await;
+    assert_eq!(item["id"], BRANCH_ITEM);
+    client
+        .host_until(mark, "ui.badge", |p| p["count"] == 1)
+        .await;
+
+    // A project Graft has not opened has nothing to show: the item goes and the badge clears.
+    let mark = client.host_calls.len();
+    client
+        .ok("graft.activate", json!({ "root": "croft://local/p3/" }))
+        .await;
+    client
+        .host_until(mark, "ui.statusItem", |p| p["hidden"] == true)
+        .await;
+    client
+        .host_until(mark, "ui.badge", |p| p == &json!({}))
+        .await;
+
+    // Back to the first: its item and badge return.
+    let mark = client.host_calls.len();
+    client
+        .ok("graft.activate", json!({ "root": CROFT_ROOT }))
+        .await;
+    client
+        .host_until(mark, "ui.statusItem", |p| p["text"] == "main")
+        .await;
+    client
+        .host_until(mark, "ui.badge", |p| p["count"] == 2)
+        .await;
+
+    // Closing the other, which is not active, changes nothing on screen.
+    let mark = client.host_calls.len();
+    client.ok("graft.close", json!({ "root": OTHER })).await;
+    assert!(
+        !client.host_calls[mark..]
+            .iter()
+            .any(|(m, _)| m == "ui.statusItem" || m == "ui.badge"),
+        "{:?}",
+        &client.host_calls[mark..]
+    );
+    // A root that isn't a croft:// one is ignored.
+    client
+        .ok("graft.activate", json!({ "root": root(&one) }))
+        .await;
 }
 
 #[tokio::test]

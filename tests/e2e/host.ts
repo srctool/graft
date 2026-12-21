@@ -186,6 +186,8 @@ export interface Host {
   badge(): number | null;
   /** What Croft's file watcher does: tells the sidecar these paths (relative to the project) changed. */
   fsChanged(paths: string[]): void;
+  /** The user selects a tab of another project: the host's `project.activated`. */
+  projectActivated(id: string): void;
   close(): Promise<void>;
 }
 
@@ -407,6 +409,9 @@ export async function startHost(
       sidecar.notify("fs.changed", { watchId: "w1", root: PROJECT, paths: uris, kind: "modified" });
       // The views hear it too, as the host's own `fs.changed` topic.
       queued.push({ topic: "fs.changed", payload: { root: PROJECT, paths: uris, kind: "modified" } });
+    },
+    projectActivated: (id) => {
+      queued.push({ topic: "project.activated", payload: { id, name: id } });
     },
     failNext: (method) => failing.add(method),
     sidecarCall,

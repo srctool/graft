@@ -375,6 +375,7 @@ export interface DetailsResult {
 export interface GraftMethods {
   "graft.open": { params: RootParams; result: OpenResult };
   "graft.close": { params: RootParams; result: EmptyResult };
+  "graft.activate": { params: RootParams; result: EmptyResult };
   "graft.snapshot": { params: RootParams; result: Snapshot };
   "graft.status": { params: StatusParams; result: StatusResult };
   "graft.diff": { params: DiffParams; result: DiffResult };
@@ -407,6 +408,7 @@ export interface GraftEvents {
 export const METHODS = [
   "graft.open",
   "graft.close",
+  "graft.activate",
   "graft.snapshot",
   "graft.status",
   "graft.diff",

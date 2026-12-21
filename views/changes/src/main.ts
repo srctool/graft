@@ -2,10 +2,12 @@
 // Copyright (C) 2026 Graft contributors
 
 import {
+  activatedRoot,
   diffUri,
   hostSidecar,
   onHostEvent,
   opening,
+  PROJECT_ACTIVATED,
   parseReviewUri,
   rootOf,
   SNAPSHOT_CHANGED,
@@ -38,6 +40,14 @@ async function start(): Promise<void> {
   }
   const root = `croft://local/${project.id}/`;
   const sidecar = hostSidecar(host);
+  // The status item and the dock badge speak for the active project: this one now, and whichever the user selects next.
+  // The sidecar can't ask the host which project is active, so the view tells it. A failure leaves the old project's item.
+  const activate = (target: string) => void sidecar.call("graft.activate", { root: target }).catch(() => {});
+  activate(root);
+  onHostEvent(host, PROJECT_ACTIVATED, (payload) => {
+    const target = activatedRoot(payload);
+    if (target) activate(target);
+  });
   const store = new ChangesStore(sidecar, root);
   const bar = document.createElement("section");
   bar.className = "syncbar";

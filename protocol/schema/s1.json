@@ -8,6 +8,11 @@
       "params": "RootParams",
       "result": "OpenResult"
     },
+    "graft.activate": {
+      "description": "The selected tab is another project (Croft's project.activated, or projects.active at start): the status item and the dock badge speak for this croft:// root from now on. The first root opened is active until this says otherwise. Nothing else changes; a root that isn't a croft:// one is ignored.",
+      "params": "RootParams",
+      "result": "EmptyResult"
+    },
     "graft.close": {
       "params": "RootParams",
       "result": "EmptyResult"

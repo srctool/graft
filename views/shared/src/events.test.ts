@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { onHostEvent, rootOf } from "./events.ts";
+import { activatedRoot, onHostEvent, rootOf } from "./events.ts";
 import { type Transport, ViewHost } from "./host.ts";
 
 function channel() {
@@ -74,4 +74,12 @@ test("rootOf reads the root of a payload", () => {
   assert.equal(rootOf({ root: "r" }), "r");
   assert.equal(rootOf({}), null);
   assert.equal(rootOf(null), null);
+});
+
+test("a project.activated payload names the project's root", () => {
+  assert.equal(activatedRoot({ id: "p1", name: "demo" }), "croft://local/p1/");
+  assert.equal(activatedRoot({ id: "a b" }), "croft://local/a%20b/");
+  assert.equal(activatedRoot({ id: "" }), null);
+  assert.equal(activatedRoot({ name: "x" }), null);
+  assert.equal(activatedRoot(null), null);
 });
