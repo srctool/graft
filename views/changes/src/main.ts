@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { diffUri, hostSidecar, onHostEvent, rootOf, STATUS_CHANGED, ViewHost } from "@srctool/graft-shared";
+import {
+  diffUri,
+  hostSidecar,
+  onHostEvent,
+  opening,
+  rootOf,
+  SNAPSHOT_CHANGED,
+  STATUS_CHANGED,
+  ViewHost,
+} from "@srctool/graft-shared";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
 import { ChangesStore } from "./store.ts";
+import { ToolbarStore } from "./toolbar.ts";
+import { mountToolbar } from "./toolbar-view.ts";
 import { mountChanges } from "./view.ts";
 import "./styles.css";
 
@@ -26,14 +37,20 @@ async function start(): Promise<void> {
   const root = `croft://local/${project.id}/`;
   const sidecar = hostSidecar(host);
   const store = new ChangesStore(sidecar, root);
+  const bar = document.createElement("section");
+  bar.className = "syncbar";
+  bar.setAttribute("aria-label", "Branch and sync");
   const pane = document.createElement("section");
   pane.className = "pane";
   const box = document.createElement("section");
   box.className = "commit-box";
   box.setAttribute("aria-label", "Commit");
-  app.replaceChildren(pane, box);
+  app.replaceChildren(bar, pane, box);
   const commitStore = new CommitStore(sidecar, root, () => store.load());
   mountCommitBox(box, commitStore);
+  const toolbar = new ToolbarStore(opening(sidecar, root), root, () => store.load());
+  mountToolbar(bar, toolbar);
+  void toolbar.refresh();
   // The guards look at what is staged: check again whenever the list of staged files changes.
   let stagedKey = "";
   store.subscribe((state) => {
@@ -64,10 +81,15 @@ async function start(): Promise<void> {
   // A failure on screen stays until Retry: looking again behind the user's back would wipe it while they read it.
   const look = () => {
     if (store.state.phase === "ready") void store.load();
+    void toolbar.refresh();
   };
   // The sidecar says when the list of changed files moved: no need to wait for the view to come back.
   onHostEvent(host, STATUS_CHANGED, (payload) => {
     if (rootOf(payload) === root) look();
+  });
+  // HEAD, a ref or the ahead/behind counts moved (a commit or fetch in a terminal): the toolbar looks again.
+  onHostEvent(host, SNAPSHOT_CHANGED, (payload) => {
+    if (rootOf(payload) === root) void toolbar.refresh();
   });
   host.handle("lifecycle.shown", look);
   window.addEventListener("focus", look);
