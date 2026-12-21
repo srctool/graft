@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_commit",
+  "description": "Commits what is staged. The commit guard runs first: if it blocks, the findings come back and nothing is committed. It cannot amend, skip hooks, allow a finding or push.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": ["message"],
+  "additionalProperties": false
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_diff",
+  "description": "One file's changes as text: `worktree` (not yet staged), `index` (staged) or a commit id (against its first parent).",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Relative to the project."
+    },
+    "side": {
+      "type": "string",
+      "minLength": 1,
+      "description": "worktree (default), index, or a commit id."
+    }
+  },
+  "required": ["path"],
+  "additionalProperties": false
+}

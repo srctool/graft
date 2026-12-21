@@ -67,3 +67,35 @@ views = ["side:changes", "main:graph"]
 [[contributes.providers]]
 part = "graft"
 interface = "scm"
+
+# Graft's tools for agents, through Croft's one MCP server (S1-16): an agent sees them as graft_status, graft_diff,
+# graft_stage and graft_commit. `act` tools ask the user the first time in each session. None can push, force,
+# amend, skip the commit guard or change configuration (Threat Model, T11).
+[[contributes.mcpTools]]
+name = "status"
+part = "graft"
+title = "The branch and the changed files of a project"
+kind = "read"
+input = "protocol/mcp/status.json"
+
+[[contributes.mcpTools]]
+name = "diff"
+part = "graft"
+title = "One file's changes, unstaged, staged or in a commit"
+kind = "read"
+input = "protocol/mcp/diff.json"
+
+[[contributes.mcpTools]]
+name = "stage"
+part = "graft"
+title = "Stage or unstage whole files"
+kind = "act"
+input = "protocol/mcp/stage.json"
+
+[[contributes.mcpTools]]
+name = "commit"
+part = "graft"
+title = "Commit what is staged, after the commit guard"
+kind = "act"
+input = "protocol/mcp/commit.json"
+

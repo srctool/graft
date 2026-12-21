@@ -1460,3 +1460,254 @@ async fn the_scm_interface_answers_status_diff_and_branch_and_nothing_else() {
         .await;
     assert_eq!(unknown["code"], -32601);
 }
+
+// ------------------------------------------------------------- MCP tools
+
+fn manifest_tools() -> Vec<(String, String, String)> {
+    // `[[contributes.mcpTools]]` blocks: (name, kind, input).
+    let text =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sprout.toml"))
+            .unwrap();
+    let mut tools = Vec::new();
+    let mut current: Option<(String, String, String)> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            tools.extend(current.take());
+            if line == "[[contributes.mcpTools]]" {
+                current = Some(Default::default());
+            }
+        } else if let Some(tool) = current.as_mut() {
+            let value = |key: &str| {
+                line.strip_prefix(key)
+                    .and_then(|r| r.trim_start().strip_prefix('='))
+                    .map(|r| r.trim().trim_matches('"').to_owned())
+            };
+            if let Some(v) = value("name") {
+                tool.0 = v;
+            } else if let Some(v) = value("kind") {
+                tool.1 = v;
+            } else if let Some(v) = value("input") {
+                tool.2 = v;
+            }
+        }
+    }
+    tools.extend(current);
+    tools
+}
+
+#[test]
+fn the_manifest_the_sidecar_and_the_input_schemas_list_the_same_tools_and_reads_never_change_anything(
+) {
+    let tools = manifest_tools();
+    let names: Vec<&str> = tools.iter().map(|t| t.0.as_str()).collect();
+    assert_eq!(names, graft_sidecar::MCP_TOOLS);
+    for (name, kind, input) in &tools {
+        let expected = if name == "status" || name == "diff" {
+            "read"
+        } else {
+            "act"
+        };
+        assert_eq!(
+            kind, expected,
+            "{name}: only looking is `read`; stage and commit ask the user"
+        );
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(input);
+        let schema: Value = serde_json::from_slice(&std::fs::read(&path).unwrap())
+            .unwrap_or_else(|e| panic!("{input} is not JSON: {e}"));
+        assert_eq!(schema["title"], format!("graft_{name}"));
+        assert_eq!(
+            schema["additionalProperties"], false,
+            "{name} takes nothing it doesn't list"
+        );
+    }
+}
+
+fn tool_schema(name: &str) -> Value {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../protocol/mcp/{name}.json"));
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+impl Client {
+    /// An agent's tool call as the host forwards it; the input is checked against the tool's schema first.
+    async fn tool(&mut self, tool: &str, input: Value) -> Value {
+        let schema = tool_schema(tool);
+        let mut errors = Vec::new();
+        validate(&schema, &schema, &input, "input", &mut errors);
+        assert!(errors.is_empty(), "{tool} input: {errors:?}");
+        let answer = self
+            .ok("mcp.call", json!({ "tool": tool, "input": input }))
+            .await;
+        assert!(answer["output"].is_object(), "{answer:#}");
+        answer
+    }
+}
+
+#[tokio::test]
+async fn an_agent_reads_the_status_and_a_diff_stages_and_commits_with_the_guard_in_the_way() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("mcp");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    std::fs::write(repo.path().join("a.txt"), "a\nb\n").unwrap();
+    std::fs::write(repo.path().join("new.txt"), "n\n").unwrap();
+
+    // One project is open, so `root` can be left out.
+    let status = client.tool("status", json!({})).await;
+    let out = &status["output"];
+    assert_eq!(
+        (out["ok"].as_bool(), out["branch"].as_str()),
+        (Some(true), Some("main"))
+    );
+    let files: Vec<(&str, bool, bool)> = out["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["unstaged"] == "modified",
+                f["untracked"] == true,
+            )
+        })
+        .collect();
+    assert_eq!(files, [("a.txt", true, false), ("new.txt", false, true)]);
+
+    let diff = client.tool("diff", json!({ "path": "a.txt" })).await;
+    let text = diff["output"]["text"].as_str().unwrap();
+    assert!(text.starts_with("@@ ") && text.contains("+b"), "{text}");
+    assert_eq!(diff["output"]["truncated"], false);
+
+    let staged = client.tool("stage", json!({ "paths": ["a.txt"] })).await;
+    assert_eq!(staged["output"]["stagedFiles"], 1);
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]).trim(),
+        "a.txt"
+    );
+    let index = client
+        .tool("diff", json!({ "path": "a.txt", "side": "index" }))
+        .await;
+    assert!(index["output"]["text"].as_str().unwrap().contains("+b"));
+    let unstaged = client
+        .tool("stage", json!({ "paths": ["a.txt"], "unstage": true }))
+        .await;
+    assert_eq!(unstaged["output"]["stagedFiles"], 0);
+    client.tool("stage", json!({ "paths": ["a.txt"] })).await;
+
+    let done = client
+        .tool("commit", json!({ "message": "Agent commit" }))
+        .await;
+    assert_eq!(done["output"]["ok"], true);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]).trim(),
+        "Agent commit"
+    );
+    assert_eq!(
+        done["output"]["commit"].as_str().unwrap(),
+        repo.git(&["rev-parse", "HEAD"]).trim()
+    );
+}
+
+#[tokio::test]
+async fn a_blocked_commit_comes_back_as_findings_without_the_secret_and_nothing_can_allow_it() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("mcp-guard");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let token = format!("ghp_{}", "k".repeat(36));
+    std::fs::write(repo.path().join("config.txt"), format!("token = {token}\n")).unwrap();
+    client
+        .tool("stage", json!({ "paths": ["config.txt"] }))
+        .await;
+
+    let blocked = client
+        .tool("commit", json!({ "message": "Add config" }))
+        .await;
+    assert_eq!(blocked["isError"], true);
+    assert_eq!(blocked["output"]["code"], "GIT-C-COMMIT-GUARD");
+    assert_eq!(blocked["output"]["findings"][0]["rule"], "github-token");
+    assert!(
+        !blocked.to_string().contains(&token),
+        "the secret is in the tool's answer"
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]).trim(),
+        "init",
+        "nothing was committed"
+    );
+
+    // Extra input is not a way round the guard: the schema forbids it, and the tool ignores it anyway.
+    let sneaky = client
+        .ok(
+            "mcp.call",
+            json!({ "tool": "commit", "input": {
+                "message": "Add config",
+                "allow": [blocked["output"]["findings"][0]["fingerprint"]],
+                "noVerify": true, "amend": true
+            } }),
+        )
+        .await;
+    assert_eq!(sneaky["isError"], true, "{sneaky:#}");
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "init");
+}
+
+#[tokio::test]
+async fn tool_calls_that_cannot_work_say_why() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    // Nothing open.
+    let none = client.tool("status", json!({})).await;
+    assert_eq!(none["isError"], true);
+    assert!(none["output"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("No project is open"));
+
+    let one = sandbox.repo("one");
+    one.commit("init", |t| t.file("a.txt", "a\n"));
+    let two = sandbox.repo("two");
+    two.commit("init", |t| t.file("b.txt", "b\n"));
+    client.open(&one).await;
+    client.open(&two).await;
+    let many = client.tool("status", json!({})).await;
+    assert_eq!(many["isError"], true);
+    assert!(many["output"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("More than one project"));
+    let named = client.tool("status", json!({ "root": root(&two) })).await;
+    assert_eq!(named["output"]["ok"], true);
+
+    // Empty commit, an empty list, a missing path.
+    let empty = client
+        .tool(
+            "commit",
+            json!({ "root": root(&one), "message": "Nothing" }),
+        )
+        .await;
+    assert_eq!(empty["isError"], true);
+    let paths = client
+        .ok(
+            "mcp.call",
+            json!({ "tool": "stage", "input": { "root": root(&one), "paths": [] } }),
+        )
+        .await;
+    assert_eq!(paths["isError"], true);
+    let outside = client
+        .ok(
+            "mcp.call",
+            json!({ "tool": "stage", "input": { "root": root(&one), "paths": ["../x"] } }),
+        )
+        .await;
+    assert_eq!(outside["isError"], true);
+
+    let unknown = client
+        .err("mcp.call", json!({ "tool": "push", "input": {} }))
+        .await;
+    assert_eq!(unknown["code"], -32601);
+}
