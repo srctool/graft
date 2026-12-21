@@ -3,6 +3,8 @@ description: Hand a finished worktree to the project manager (commit, push, PR, 
 argument-hint: "#issue path"
 ---
 
+Usage: `/pm-handoff #207 .worktree/s1-12-commit-box`
+
 Ship `$ARGUMENTS`. The arguments are an issue and a worktree path, for example `#207 .worktree/s1-12-commit-box`.
 
 1. Split the arguments into the issue (`#<number>`) and the path. If either is missing, or the path is not a git worktree, say so and stop.
