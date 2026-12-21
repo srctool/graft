@@ -93,6 +93,11 @@ pub fn root_to_path(root: &str) -> Result<PathBuf, RpcError> {
     if !rest.starts_with('/') {
         return Err(RpcError::params("root is a file URI for another host"));
     }
+    Ok(percent_decode(rest))
+}
+
+/// `%20` and the like decoded; a stray `%` stays as it is. The bytes become a path as the platform reads them.
+pub fn percent_decode(rest: &str) -> PathBuf {
     let mut bytes = Vec::with_capacity(rest.len());
     let raw = rest.as_bytes();
     let mut i = 0;
@@ -108,7 +113,7 @@ pub fn root_to_path(root: &str) -> Result<PathBuf, RpcError> {
         bytes.push(raw[i]);
         i += 1;
     }
-    Ok(bytes_to_path(bytes))
+    bytes_to_path(bytes)
 }
 
 #[cfg(unix)]

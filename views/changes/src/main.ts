@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { diffUri, hostSidecar, ViewHost } from "@srctool/graft-shared";
+import { diffUri, hostSidecar, onHostEvent, rootOf, STATUS_CHANGED, ViewHost } from "@srctool/graft-shared";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
 import { ChangesStore } from "./store.ts";
@@ -59,12 +59,16 @@ async function start(): Promise<void> {
   });
   void store.load();
 
-  // The sidecar tells the host when files change (S1-15 wires that to this view); until then, look again when the
-  // view comes back or the window gets focus.
+  // Look again when the sidecar says the list moved, and as a fallback when the view comes back or the window gets
+  // focus (a host that doesn't deliver events).
   // A failure on screen stays until Retry: looking again behind the user's back would wipe it while they read it.
   const look = () => {
     if (store.state.phase === "ready") void store.load();
   };
+  // The sidecar says when the list of changed files moved: no need to wait for the view to come back.
+  onHostEvent(host, STATUS_CHANGED, (payload) => {
+    if (rootOf(payload) === root) look();
+  });
   host.handle("lifecycle.shown", look);
   window.addEventListener("focus", look);
   host.handle("lifecycle.saveState", () => ({ state: { cursor: store.state.cursor } }));

@@ -124,7 +124,7 @@ test("a staged file opens on the staged side, and Enter unstages the hunk", asyn
   const host = await open(page, repo);
   try {
     const { diff } = await openDiff(page, /^f\.txt, Modified/);
-    await expect(diff.getByText("Staged changes")).toBeVisible();
+    await expect(diff.getByText("Staged changes", { exact: true })).toBeVisible();
     await expect(diff.getByRole("button", { name: "Unstage hunk" })).toBeVisible();
     await diff.getByRole("option", { name: /^Hunk 1/ }).click();
     await page.keyboard.press("Enter");
@@ -184,7 +184,7 @@ test("a file git doesn't track yet says so, and Stage file shows it on the stage
     await expect(diff.getByText(/Git doesn't track this file yet/)).toBeVisible();
     await diff.getByRole("button", { name: "Stage file" }).click();
     await expect.poll(() => repo.git("diff", "--cached", "--name-only").trim()).toBe("new.txt");
-    await expect(diff.getByText("Staged changes")).toBeVisible();
+    await expect(diff.getByText("Staged changes", { exact: true })).toBeVisible();
     await expect(diff.getByRole("option", { name: "Added line 1: first" })).toBeVisible();
   } finally {
     await host.close();

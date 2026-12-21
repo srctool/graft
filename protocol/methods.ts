@@ -13,7 +13,10 @@
  * Requests give `path` or `pathB64`; `pathB64` wins.
  */
 
-/** A project root: a `file://` URI or a path. */
+/**
+ * A project root: a `croft://local/<project>/` URI (the sidecar asks the host for its folder with `fs.localPath`), a
+ * `file://` URI or a path. Events name the root the way `graft.open` was given it.
+ */
 export type Root = string;
 
 /** A path as it travels: `pathB64` appears only when the bytes are not UTF-8. */
@@ -388,12 +391,16 @@ export interface GraftMethods {
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
 }
 
-/** Notifications the sidecar sends. */
+/**
+ * What the sidecar sends. `srctool.graft.*` events leave as `events.publish { topic, payload }` requests to the
+ * host (Croft allows a sprout only topics that start with its id), which hands them to the sprout's views that
+ * subscribed to the topic as `events.event`; `$/progress` is a plain notification.
+ */
 export interface GraftEvents {
   /** HEAD, refs, the operation or the counts changed. */
-  "graft.snapshotChanged": Snapshot & { root: Root };
+  "srctool.graft.snapshotChanged": Snapshot & { root: Root };
   /** The list of changed files changed: read `graft.status` again. */
-  "graft.statusChanged": { root: Root; statusVersion: number };
+  "srctool.graft.statusChanged": { root: Root; statusVersion: number };
   "$/progress": { token: string | number; value: Progress };
 }
 
@@ -416,13 +423,15 @@ export const METHODS = [
   "graft.commit.details",
 ] as const satisfies readonly (keyof GraftMethods)[];
 
-export const EVENTS = ["graft.snapshotChanged", "graft.statusChanged"] as const satisfies readonly (keyof GraftEvents)[];
+export const EVENTS = ["srctool.graft.snapshotChanged", "srctool.graft.statusChanged"] as const satisfies readonly (keyof GraftEvents)[];
 
 /** JSON-RPC `error.code` values, with the `data.code` each carries (see `graft-sidecar/src/error.rs`). */
 export const ERRORS = {
   cancelled: -32001,
   notFound: -32002,
   conflict: -32003,
+  /** Croft could not place a `croft://` root (`GRAFT-S-ROOT-UNRESOLVED`). */
+  notAvailable: -32004,
   guardBlocked: -32010,
   pushRejected: -32011,
   dirtyWorktree: -32012,

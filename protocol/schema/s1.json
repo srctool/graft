@@ -69,15 +69,21 @@
       "result": "DetailsResult"
     }
   },
+  "x-host-requests": {
+    "fs.localPath": "Sidecar to host, once per croft:// root on graft.open: { uri } -> { path } (ADR-64, needs the fs.direct permission).",
+    "fs.watch": "Sidecar to host, after a croft:// root is open: { uri, recursive: true } -> { watchId }; best effort. The host then sends fs.changed { watchId, root, paths, kind } with croft:// URIs.",
+    "fs.unwatch": "Sidecar to host when the root is closed: { watchId }; best effort.",
+    "events.publish": "Sidecar to host, a request whose answer is dropped: { topic, payload }. Croft accepts only topics that start with the sprout id, so the names in x-events are srctool.graft.*."
+  },
   "x-events": {
-    "graft.snapshotChanged": "SnapshotChangedEvent",
-    "graft.statusChanged": "StatusChangedEvent",
+    "srctool.graft.snapshotChanged": "SnapshotChangedEvent",
+    "srctool.graft.statusChanged": "StatusChangedEvent",
     "$/progress": "Progress"
   },
   "$defs": {
     "Root": {
       "type": "string",
-      "description": "The project root: a file URI or a path."
+      "description": "The project root: a croft://local/<project>/ URI (the sidecar asks the host for its folder with fs.localPath), a file URI or a path."
     },
     "Snapshot": {
       "type": "object",

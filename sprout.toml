@@ -1,7 +1,7 @@
 id = "srctool.graft"
 name = "Graft"
 version = "0.1.0"
-api = "^0.1"                      # plugin API v0 until 1.0
+api = "^0.6"                      # plugin API v0 until 1.0
 license = "GPL-3.0-or-later"
 
 [updates]
@@ -11,7 +11,7 @@ source = "github:srctool/graft"
 id = "graft"
 required = true
 memory = { views = "40MB", sidecar = "30MB" }
-permissions = { fs = { read = ["project"] }, process = ["git"] }
+permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git"] }
 
 [interfaces]
 provides = []

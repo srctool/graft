@@ -34,4 +34,7 @@ pub const METHODS: &[&str] = &[
 ];
 
 /// The events it sends (notifications).
-pub const EVENTS: &[&str] = &["graft.snapshotChanged", "graft.statusChanged"];
+pub const EVENTS: &[&str] = &[
+    "srctool.graft.snapshotChanged",
+    "srctool.graft.statusChanged",
+];

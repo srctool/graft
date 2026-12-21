@@ -139,6 +139,12 @@ struct Client {
     next: i64,
     responses: HashMap<i64, Value>,
     notes: Vec<Value>,
+    /// What the fake host answers to `fs.localPath`: a `croft://` URI and the folder it names.
+    places: HashMap<String, String>,
+    /// Every request the sidecar sent to the host, in order.
+    host_calls: Vec<(String, Value)>,
+    /// The fake host refuses `fs.localPath`.
+    deny_places: bool,
 }
 
 impl Client {
@@ -155,6 +161,9 @@ impl Client {
             next: 0,
             responses: HashMap::new(),
             notes: Vec::new(),
+            places: HashMap::new(),
+            host_calls: Vec::new(),
+            deny_places: false,
         }
     }
 
@@ -172,6 +181,39 @@ impl Client {
             .unwrap()
             .expect("the sidecar is still there");
         let message: Value = serde_json::from_slice(&frame).unwrap();
+        // A request from the sidecar to the host: answer it as the host would. `events.publish` is one: its
+        // topic and payload are then read by the tests as an event of that name.
+        if let (Some(id), Some(method)) = (message.get("id").cloned(), message["method"].as_str()) {
+            let method = method.to_owned();
+            let params = message["params"].clone();
+            let answer = match method.as_str() {
+                "fs.localPath" if self.deny_places => {
+                    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "denied" } })
+                }
+                "fs.localPath" => match self.places.get(params["uri"].as_str().unwrap()) {
+                    Some(path) => json!({ "jsonrpc": "2.0", "id": id, "result": { "path": path } }),
+                    None => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32002, "message": "no such project" } })
+                    }
+                },
+                "fs.watch" => json!({ "jsonrpc": "2.0", "id": id, "result": { "watchId": "w1" } }),
+                _ => json!({ "jsonrpc": "2.0", "id": id, "result": null }),
+            };
+            self.host_calls.push((method.clone(), params.clone()));
+            self.raw(&answer).await;
+            if method == "events.publish" {
+                let topic = params["topic"].as_str().unwrap().to_owned();
+                assert!(
+                    topic.starts_with("srctool.graft."),
+                    "Croft only lets a sprout publish topics that start with its id: {topic}"
+                );
+                let note =
+                    json!({ "method": topic, "params": params["payload"].clone(), "wire": true });
+                self.validate_note(&note);
+                self.notes.push(note);
+            }
+            return;
+        }
         match message.get("id").and_then(Value::as_i64) {
             Some(id) if message.get("method").is_none() => {
                 self.responses.insert(id, message);
@@ -339,7 +381,7 @@ fn the_sidecar_the_schema_and_methods_ts_list_the_same_methods_and_events() {
         .as_object()
         .unwrap()
         .keys()
-        .filter(|k| k.starts_with("graft."))
+        .filter(|k| k.starts_with("srctool.graft."))
         .cloned()
         .collect();
     assert_eq!(schema_events, events, "schema x-events");
@@ -723,7 +765,9 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
         ["f4.txt", "f5.txt", "f6.txt", "f7.txt"]
     );
 
-    let note = client.note(|n| n["method"] == "graft.statusChanged").await;
+    let note = client
+        .note(|n| n["method"] == "srctool.graft.statusChanged")
+        .await;
     assert_eq!(note["params"]["root"], r);
     client
         .ok(
@@ -732,7 +776,7 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
         )
         .await;
     let note = client
-        .note(|n| n["method"] == "graft.snapshotChanged")
+        .note(|n| n["method"] == "srctool.graft.snapshotChanged")
         .await;
     assert_eq!(
         note["params"]["head"],
@@ -751,14 +795,16 @@ async fn a_change_the_host_reports_becomes_a_status_event_and_a_ref_change_a_sna
     let r = root(&repo);
     std::fs::write(repo.path().join("late.txt"), "l\n").unwrap();
     client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "root": r, "paths": [repo.path().join("late.txt").to_str().unwrap()], "kind": "create" } })).await;
-    let note = client.note(|n| n["method"] == "graft.statusChanged").await;
+    let note = client
+        .note(|n| n["method"] == "srctool.graft.statusChanged")
+        .await;
     let first = note["params"]["statusVersion"].as_u64().unwrap();
     assert!(first >= 1);
 
     repo.git(&["branch", "topic"]);
     client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "root": r, "paths": [repo.path().join(".git/refs/heads/topic").to_str().unwrap()] } })).await;
     let note = client
-        .note(|n| n["method"] == "graft.snapshotChanged")
+        .note(|n| n["method"] == "srctool.graft.snapshotChanged")
         .await;
     let refs = note["params"]["refsVersion"].as_u64().unwrap();
 
@@ -767,7 +813,7 @@ async fn a_change_the_host_reports_becomes_a_status_event_and_a_ref_change_a_sna
         .raw(&json!({ "jsonrpc": "2.0", "method": "lifecycle.shown", "params": {} }))
         .await;
     let note = client
-        .note(|n| n["method"] == "graft.snapshotChanged")
+        .note(|n| n["method"] == "srctool.graft.snapshotChanged")
         .await;
     assert!(note["params"]["refsVersion"].as_u64().unwrap() > refs);
 }
@@ -1035,7 +1081,7 @@ async fn the_graph_is_served_in_windows_with_refs_and_the_details_of_a_commit() 
         .raw(&json!({ "jsonrpc": "2.0", "method": "lifecycle.shown", "params": { "root": r } }))
         .await;
     client
-        .note(|n| n["method"] == "graft.snapshotChanged")
+        .note(|n| n["method"] == "srctool.graft.snapshotChanged")
         .await;
     let after = client
         .ok("graft.graph", json!({ "root": r, "from": 0, "count": 1 }))
@@ -1106,4 +1152,159 @@ async fn bad_requests_get_json_rpc_errors_and_secrets_are_redacted() {
     client
         .raw(&json!({ "jsonrpc": "2.0", "method": "exit" }))
         .await;
+}
+
+// ------------------------------------------------------- croft:// roots, host events
+
+const CROFT_ROOT: &str = "croft://local/p1/";
+
+#[tokio::test]
+async fn a_croft_root_is_placed_by_the_host_and_then_works_like_a_path() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("placed");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(repo.path().join("new.txt"), "n\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+
+    // Before graft.open nothing is known about the root, and nothing is asked of the host.
+    let error = client
+        .err("graft.status", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(code(&error), "GRAFT-S-SESSION-NOTOPEN");
+    assert!(client.host_calls.is_empty());
+
+    let opened = client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    assert_eq!(opened["isRepo"], true);
+    assert_eq!(opened["sessionId"], CROFT_ROOT);
+    let asked: Vec<(&str, &Value)> = client
+        .host_calls
+        .iter()
+        .map(|(m, p)| (m.as_str(), p))
+        .collect();
+    assert_eq!(asked[0], ("fs.localPath", &json!({ "uri": CROFT_ROOT })));
+    assert!(asked.contains(&("fs.watch", &json!({ "uri": CROFT_ROOT, "recursive": true }))));
+
+    let status = client
+        .ok("graft.status", json!({ "root": CROFT_ROOT }))
+        .await;
+    let names = serde_json::to_string(&status).unwrap();
+    assert!(names.contains("new.txt"), "{names}");
+
+    // Opening again does not ask the host again for the folder.
+    let before = client.host_calls.len();
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    assert_eq!(
+        client.host_calls[before..]
+            .iter()
+            .filter(|(m, _)| m == "fs.localPath")
+            .count(),
+        0
+    );
+
+    // Closing forgets the placement.
+    client
+        .ok("graft.close", json!({ "root": CROFT_ROOT }))
+        .await;
+    let error = client
+        .err("graft.status", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(code(&error), "GRAFT-S-SESSION-NOTOPEN");
+}
+
+#[tokio::test]
+async fn events_name_a_croft_root_the_way_the_client_did_and_leave_as_events_publish() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("named");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    std::fs::write(repo.path().join("late.txt"), "l\n").unwrap();
+    client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "watchId": "w1", "root": CROFT_ROOT, "paths": [format!("{CROFT_ROOT}late.txt")], "kind": "created" } })).await;
+    let note = client
+        .note(|n| n["method"] == "srctool.graft.statusChanged")
+        .await;
+    assert_eq!(note["params"]["root"], CROFT_ROOT);
+    assert_eq!(note["wire"], true, "it came as events.publish");
+
+    repo.git(&["branch", "topic"]);
+    client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "watchId": "w1", "root": CROFT_ROOT, "paths": [format!("{CROFT_ROOT}.git/refs/heads/topic")], "kind": "created" } })).await;
+    let note = client
+        .note(|n| n["method"] == "srctool.graft.snapshotChanged")
+        .await;
+    assert_eq!(note["params"]["root"], CROFT_ROOT);
+}
+
+#[tokio::test]
+async fn a_host_that_refuses_or_does_not_know_the_root_gives_a_clear_error() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    // Unknown to the host.
+    let error = client
+        .err("graft.open", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(
+        (error["code"].as_i64(), code(&error)),
+        (Some(-32004), "GRAFT-S-ROOT-UNRESOLVED")
+    );
+    // Refused (no fs.direct permission).
+    client.deny_places = true;
+    let error = client
+        .err("graft.open", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(code(&error), "GRAFT-S-ROOT-UNRESOLVED");
+    // Plain paths and file URIs never ask the host.
+    let repo = sandbox.repo("plain");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.deny_places = false;
+    client.open(&repo).await;
+    client
+        .ok("graft.open", json!({ "root": file_uri(repo.path()) }))
+        .await;
+    assert_eq!(
+        client
+            .host_calls
+            .iter()
+            .filter(|(m, _)| m == "fs.localPath")
+            .count(),
+        2,
+        "only the two croft attempts asked"
+    );
+}
+
+#[tokio::test]
+async fn the_first_push_of_a_branch_names_it_so_the_upstream_can_be_set() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.work_dir();
+    sandbox.git(
+        &work,
+        &[
+            "init",
+            "--bare",
+            "--quiet",
+            "--initial-branch=main",
+            "origin.git",
+        ],
+    );
+    let origin = work.join("origin.git");
+    let a = sandbox.repo("fresh");
+    a.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+    a.commit("one", |t| t.file("one.txt", "1\n"));
+    a.git(&["push", "--quiet", "-u", "origin", "main"]);
+    a.git(&["switch", "--quiet", "-c", "topic"]);
+    a.commit("two", |t| t.file("two.txt", "2\n"));
+
+    let mut client = Client::start(&sandbox, quick()).await;
+    client.open(&a).await;
+    let r = root(&a);
+    let result = client
+        .ok("graft.push", json!({ "root": r, "setUpstream": true }))
+        .await;
+    assert_eq!(result["pushed"], true);
+    assert_eq!(a.git(&["config", "branch.topic.remote"]).trim(), "origin");
+    assert!(sandbox
+        .git(&origin, &["branch", "--list", "topic"])
+        .contains("topic"));
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Graft contributors
 
 export * from "./dom.ts";
+export * from "./events.ts";
 export * from "./host.ts";
 export * from "./sidecar.ts";
 export * from "./target.ts";
