@@ -23,7 +23,7 @@ permissions:
 
 env:
   # The Croft CLI that validates the packed folder; moves with the `api` in sprout.toml.
-  CROFT_TAG: v0.6.0
+  CROFT_TAG: v0.7.0
 
 jobs:
   pack:
