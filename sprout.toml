@@ -14,7 +14,7 @@ memory = { views = "40MB", sidecar = "30MB" }
 permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git"] }
 
 [interfaces]
-provides = []
+provides = ["scm"]
 recommends = []
 
 [sidecar]
@@ -53,3 +53,17 @@ id = "graph"
 part = "graft"
 view = "graph"
 title = "History"
+
+# Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
+# the dock shows it; the diff view type opens in the main area beside the history.
+[[contributes.workbench.layouts]]
+id = "graft"
+part = "graft"
+title = "Graft"
+views = ["side:changes", "main:graph"]
+
+# The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
+# Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.
+[[contributes.providers]]
+part = "graft"
+interface = "scm"

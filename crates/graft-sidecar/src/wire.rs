@@ -144,6 +144,16 @@ pub fn changed_path(raw: &str) -> PathBuf {
 
 // --------------------------------------------------------------- requests
 
+/// The host's `providers.call`: another sprout's call to an interface this sprout provides.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvideParams {
+    pub interface: String,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RootParams {

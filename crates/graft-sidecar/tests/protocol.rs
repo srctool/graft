@@ -308,6 +308,24 @@ impl Client {
         }
     }
 
+    /// Waits for a request to the host, sent after `from` of them, that `wanted` accepts; returns its parameters.
+    async fn host_until(
+        &mut self,
+        from: usize,
+        method: &str,
+        wanted: impl Fn(&Value) -> bool,
+    ) -> Value {
+        loop {
+            if let Some((_, params)) = self.host_calls[from..]
+                .iter()
+                .find(|(m, p)| m == method && wanted(p))
+            {
+                return params.clone();
+            }
+            self.pump().await;
+        }
+    }
+
     async fn open(&mut self, repo: &Repo<'_>) -> Value {
         self.ok(
             "graft.open",
@@ -1307,4 +1325,138 @@ async fn the_first_push_of_a_branch_names_it_so_the_upstream_can_be_set() {
     assert!(sandbox
         .git(&origin, &["branch", "--list", "topic"])
         .contains("topic"));
+}
+
+// ------------------------------------------------------- Croft's UI and providers
+
+const BRANCH_ITEM: &str = "graft.branch:croft://local/p1/";
+
+#[tokio::test]
+async fn a_croft_root_gets_a_branch_item_and_a_badge_that_follow_the_repository_and_go_when_it_closes(
+) {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("ui");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(repo.path().join("one.txt"), "1\n").unwrap();
+    std::fs::write(repo.path().join("two.txt"), "2\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    // Opened: the branch, and the two untracked files as the badge.
+    let item = client
+        .host_until(0, "ui.statusItem", |p| p["id"] == BRANCH_ITEM)
+        .await;
+    assert_eq!(item["text"], "main");
+    assert!(item["tooltip"]
+        .as_str()
+        .unwrap()
+        .starts_with("On branch main"));
+    let badge = client.host_until(0, "ui.badge", |p| p["count"] == 2).await;
+    assert_eq!(badge, json!({ "count": 2 }));
+
+    // A new branch and a third file, as the host's watcher reports them.
+    let mark = client.host_calls.len();
+    repo.git(&["checkout", "-q", "-b", "topic"]);
+    std::fs::write(repo.path().join("three.txt"), "3\n").unwrap();
+    client.raw(&json!({ "jsonrpc": "2.0", "method": "fs.changed", "params": { "watchId": "w1", "root": CROFT_ROOT, "paths": [format!("{CROFT_ROOT}.git/HEAD"), format!("{CROFT_ROOT}three.txt")], "kind": "modified" } })).await;
+    let item = client
+        .host_until(mark, "ui.statusItem", |p| p["text"] == "topic")
+        .await;
+    assert_eq!(item["id"], BRANCH_ITEM);
+    client
+        .host_until(mark, "ui.badge", |p| p["count"] == 3)
+        .await;
+
+    // Closed: the item is hidden and the badge cleared.
+    let mark = client.host_calls.len();
+    client
+        .ok("graft.close", json!({ "root": CROFT_ROOT }))
+        .await;
+    let item = client
+        .host_until(mark, "ui.statusItem", |p| p["hidden"] == true)
+        .await;
+    assert_eq!(item["id"], BRANCH_ITEM);
+    let badge = client
+        .host_until(mark, "ui.badge", |p| p == &json!({}))
+        .await;
+    assert_eq!(badge, json!({}));
+}
+
+#[tokio::test]
+async fn a_root_that_is_not_a_croft_root_adds_nothing_to_croft_s_ui() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("plain-ui");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(repo.path().join("b.txt"), "b\n").unwrap();
+    client.open(&repo).await;
+    client
+        .ok(
+            "graft.close",
+            json!({ "root": repo.path().to_str().unwrap() }),
+        )
+        .await;
+    assert!(
+        !client
+            .host_calls
+            .iter()
+            .any(|(m, _)| m == "ui.statusItem" || m == "ui.badge"),
+        "{:?}",
+        client.host_calls
+    );
+}
+
+#[tokio::test]
+async fn the_scm_interface_answers_status_diff_and_branch_and_nothing_else() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("scm");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(repo.path().join("a.txt"), "a\nb\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let call = |method: &str, params: Value| json!({ "interface": "scm", "method": method, "params": params });
+    let status = client
+        .ok(
+            "providers.call",
+            call("status", json!({ "root": CROFT_ROOT })),
+        )
+        .await;
+    check(&client.schema, "StatusResult", &status, "scm status");
+    assert_eq!(status["groups"][0]["files"][0]["path"], "a.txt");
+    let diff = client
+        .ok(
+            "providers.call",
+            call(
+                "diff",
+                json!({ "root": CROFT_ROOT, "path": "a.txt", "side": "worktree" }),
+            ),
+        )
+        .await;
+    check(&client.schema, "DiffResult", &diff, "scm diff");
+    assert_eq!(diff["hunks"].as_array().unwrap().len(), 1);
+    let branch = client
+        .ok(
+            "providers.call",
+            call("branch", json!({ "root": CROFT_ROOT })),
+        )
+        .await;
+    assert_eq!(branch["branch"], "main");
+
+    let other = client
+        .err(
+            "providers.call",
+            json!({ "interface": "hosting", "method": "list", "params": {} }),
+        )
+        .await;
+    assert_eq!(other["code"], -32601);
+    let unknown = client
+        .err(
+            "providers.call",
+            call("blame", json!({ "root": CROFT_ROOT })),
+        )
+        .await;
+    assert_eq!(unknown["code"], -32601);
 }

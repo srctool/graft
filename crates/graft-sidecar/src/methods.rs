@@ -163,7 +163,32 @@ impl Server {
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
+            "providers.call" => self.provide(parse(params)?, &ctx).await,
             other => Err(RpcError::method_not_found(other)),
+        }
+    }
+
+    // ---------------------------------------------------------- providers
+
+    /// `providers.call`: the host forwards another sprout's call to an interface Graft provides. Only `scm`,
+    /// with `status`, `diff` and `branch`, which answer as `graft.status`, `graft.diff` and `graft.snapshot` do
+    /// (the same parameters, `root` included, and the same results). Croft has no schema for `scm` yet, so the
+    /// shape is Graft's own until it does.
+    async fn provide(self: &Arc<Self>, p: ProvideParams, ctx: &Context) -> Result<Value, RpcError> {
+        if p.interface != "scm" {
+            return Err(RpcError::method_not_found(&format!(
+                "{}/{}",
+                p.interface, p.method
+            )));
+        }
+        match p.method.as_str() {
+            "status" => self.status(parse(p.params)?, ctx).await,
+            "diff" => self.diff(parse(p.params)?, ctx).await,
+            "branch" => {
+                let q: RootParams = parse(p.params)?;
+                Ok(snapshot_json(&self.session(&q.root)?.snapshot()))
+            }
+            other => Err(RpcError::method_not_found(&format!("scm/{other}"))),
         }
     }
 
@@ -173,8 +198,11 @@ impl Server {
         let path = self.resolve_root(&p.root).await?;
         let this = Arc::clone(self);
         let opened = blocking(move || this.sessions.open(&path)).await??;
-        if p.root.starts_with("croft://") && opened.session.is_some() {
-            self.watch_root(&p.root).await;
+        if p.root.starts_with("croft://") {
+            if let Some(session) = &opened.session {
+                self.watch_root(&p.root).await;
+                self.contribute_open(&p.root, &session.snapshot()).await;
+            }
         }
         let snapshot = opened
             .session
@@ -194,6 +222,7 @@ impl Server {
             return Ok(json!({}));
         };
         self.unwatch_root(&p.root).await;
+        self.hide_root(&p.root);
         self.forget_root(&p.root);
         let this = Arc::clone(self);
         blocking(move || {

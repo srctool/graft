@@ -4,6 +4,7 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod contrib;
 pub mod error;
 pub mod frame;
 mod methods;

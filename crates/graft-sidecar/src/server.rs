@@ -44,11 +44,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use graft_core::git::{CancelToken, GitRunner};
-use graft_core::session::{Event, Session, SessionConfig, Sessions};
+use graft_core::session::{Event, Session, SessionConfig, Sessions, Snapshot};
+use graft_core::status::{read_status, StatusOptions};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::contrib::{branch_item, change_count};
 use crate::error::{RpcError, INVALID_REQUEST, PARSE_ERROR};
 use crate::frame::{read_frame, write_frame};
 use crate::methods::GraphData;
@@ -98,6 +100,9 @@ pub struct Server {
     /// Requests to the host that wait for an answer, by id.
     host_pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
     host_next: AtomicU64,
+    /// Changed files per placed `croft://` root, for the dock badge (the sum).
+    counts: Mutex<HashMap<String, usize>>,
+    ui_next: AtomicU64,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -145,18 +150,133 @@ impl Server {
                 }),
             );
         });
-        Arc::new(Self {
-            sessions: Sessions::new(runner, sink, config),
-            graphs: Mutex::new(HashMap::new()),
-            inflight: Mutex::new(HashMap::new()),
-            roots: Mutex::new(HashMap::new()),
-            names,
-            watches: Mutex::new(HashMap::new()),
-            host_pending: Mutex::new(HashMap::new()),
-            host_next: AtomicU64::new(1),
-            out,
-            outbox: Mutex::new(Some(rx)),
+        Arc::new_cyclic(|weak: &std::sync::Weak<Server>| {
+            let weak = weak.clone();
+            let runtime = tokio::runtime::Handle::try_current().ok();
+            let sink: graft_core::session::EventSink = {
+                let publish = sink;
+                Arc::new(move |event: Event| {
+                    publish(event.clone());
+                    // Croft's own UI (the status item, the dock badge) follows the same events.
+                    if let (Some(runtime), Some(server)) = (&runtime, weak.upgrade()) {
+                        runtime.spawn(async move { server.contribute(event).await });
+                    }
+                })
+            };
+            Self {
+                sessions: Sessions::new(runner, sink, config),
+                graphs: Mutex::new(HashMap::new()),
+                inflight: Mutex::new(HashMap::new()),
+                roots: Mutex::new(HashMap::new()),
+                names,
+                watches: Mutex::new(HashMap::new()),
+                host_pending: Mutex::new(HashMap::new()),
+                host_next: AtomicU64::new(1),
+                counts: Mutex::new(HashMap::new()),
+                ui_next: AtomicU64::new(1),
+                out,
+                outbox: Mutex::new(Some(rx)),
+            }
         })
+    }
+
+    /// A request to the host whose answer isn't waited for (`ui.*`): the host's reply is dropped on arrival.
+    fn ui(&self, method: &str, params: Value) {
+        let id = format!("graft-ui-{}", self.ui_next.fetch_add(1, Ordering::Relaxed));
+        send(
+            &self.out,
+            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+        );
+    }
+
+    /// The status bar item for a placed root: the branch and its ahead and behind counts. One item per root,
+    /// named by it, because one sidecar serves every open project.
+    pub(crate) fn show_branch(&self, root: &str, snapshot: &Snapshot) {
+        let (text, tooltip) = branch_item(snapshot);
+        self.ui(
+            "ui.statusItem",
+            json!({ "id": format!("graft.branch:{root}"), "text": text, "tooltip": tooltip }),
+        );
+    }
+
+    /// Counts the changed files of a placed root and shows the sum over every root as the dock badge.
+    pub(crate) async fn count_changes(self: &Arc<Self>, root: &str) {
+        let Some(path) = self.roots.lock().unwrap().get(root).cloned() else {
+            return;
+        };
+        let Some(session) = self.sessions.get(&path) else {
+            return;
+        };
+        let counted = tokio::task::spawn_blocking(move || {
+            session.read_with(&CancelToken::new(), |r| {
+                read_status(
+                    r.runner(),
+                    r.cwd(),
+                    StatusOptions::default(),
+                    true,
+                    r.cancel_token(),
+                )
+                .map(|tree| change_count(&tree))
+            })
+        })
+        .await;
+        // A repository that can't be read keeps the badge it had.
+        let Ok(Ok(count)) = counted else {
+            return;
+        };
+        // The root may have been closed while git ran.
+        if !self.roots.lock().unwrap().contains_key(root) {
+            return;
+        }
+        self.counts.lock().unwrap().insert(root.to_owned(), count);
+        self.show_badge();
+    }
+
+    fn show_badge(&self) {
+        let total: usize = self.counts.lock().unwrap().values().sum();
+        self.ui(
+            "ui.badge",
+            if total == 0 {
+                json!({})
+            } else {
+                json!({ "count": total })
+            },
+        );
+    }
+
+    /// Takes a root's item off the status bar and its files off the badge.
+    pub(crate) fn hide_root(&self, root: &str) {
+        if !root.starts_with(HOST_SCHEME) {
+            return;
+        }
+        self.ui(
+            "ui.statusItem",
+            json!({ "id": format!("graft.branch:{root}"), "hidden": true }),
+        );
+        if self.counts.lock().unwrap().remove(root).is_some() {
+            self.show_badge();
+        }
+    }
+
+    /// Fills the status item and the badge for a root that has just been opened.
+    pub(crate) async fn contribute_open(self: &Arc<Self>, root: &str, snapshot: &Snapshot) {
+        self.show_branch(root, snapshot);
+        self.count_changes(root).await;
+    }
+
+    /// What a session event changes in Croft's UI. Only `croft://` roots have a place there.
+    async fn contribute(self: Arc<Self>, event: Event) {
+        let path = match &event {
+            Event::SnapshotChanged { root, .. } | Event::StatusChanged { root, .. } => root.clone(),
+        };
+        let name = self.names.lock().unwrap().get(&path).cloned();
+        let Some(name) = name.filter(|n| n.starts_with(HOST_SCHEME)) else {
+            return;
+        };
+        match event {
+            Event::SnapshotChanged { snapshot, .. } => self.show_branch(&name, &snapshot),
+            Event::StatusChanged { .. } => self.count_changes(&name).await,
+        }
     }
 
     /// The folder a root names, when it needs no question to the host: a `croft://` root must have been
