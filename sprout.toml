@@ -40,3 +40,16 @@ id = "diff"
 part = "graft"
 view = "diff"
 title = "Diff"
+
+# The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
+[[contributes.views]]
+id = "graph"
+part = "graft"
+area = "main"
+entry = "views/graph/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "graph"
+part = "graft"
+view = "graph"
+title = "History"
