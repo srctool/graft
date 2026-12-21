@@ -3,8 +3,19 @@
 
 //! Graft's Git engine. Git is only ever reached through [`git::GitRunner`] (ADR-2).
 
+pub mod branch;
+pub mod commit;
+pub mod diff;
 pub mod git;
 pub mod graph;
+pub mod guard;
+pub mod log;
+pub mod queue;
+pub mod session;
+pub mod stage;
+pub mod status;
+pub mod sync;
+pub mod text;
 
 /// Sandboxed git environment and repository builder for tests (Testing Strategy, Threat Model).
 #[cfg(feature = "testing")]

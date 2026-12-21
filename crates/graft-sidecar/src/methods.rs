@@ -1,0 +1,742 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! The S1 methods. Each parses its parameters, finds the session and runs the work in `spawn_blocking`:
+//! reads in parallel (`Session::read_with`), mutations through the write queue (`Session::write_with`).
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::sync::Arc;
+
+use graft_core::branch::{
+    checkout, create_branch, list_branches, list_tags, recent_branches, BranchKind, CheckoutTarget,
+    CreateBranch,
+};
+use graft_core::commit::{commit, CommitRequest};
+use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
+use graft_core::git::{GitCommand, GitError};
+use graft_core::graph::{Kind, LaneLayout};
+use graft_core::guard::{check_staged, GuardConfig, Severity};
+use graft_core::log::{lay_out, read_details, read_log, CommitRow, LogScope, People};
+use graft_core::session::{detect_operation, Session, Writer};
+use graft_core::stage::{apply_selection, Direction, Selection};
+use graft_core::status::{read_status, StatusOptions};
+use graft_core::sync::{
+    fetch, pull, push, FetchRequest, Progress, PullMode, PullRequest, PushRequest, PushTarget,
+    SyncError,
+};
+use graft_core::text::GitPath;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+
+use crate::error::{findings_json, guard_blocked, RpcError};
+use crate::server::{Context, Server};
+use crate::wire::*;
+
+/// The graph as of one `refs_version` and filter: read and laid out once, then served in windows.
+pub struct GraphData {
+    key: String,
+    rows: Vec<CommitRow>,
+    layout: LaneLayout<u32>,
+    people: People,
+    /// Branch and tag names by the commit they point at.
+    labels: HashMap<String, Vec<Value>>,
+}
+
+fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
+    serde_json::from_value(params).map_err(|e| RpcError::params(e.to_string()))
+}
+
+async fn blocking<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, RpcError> {
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|_| RpcError::internal("a blocking task failed"))
+}
+
+/// A read: runs on a blocking thread, beside other reads.
+async fn read<T: Send + 'static>(
+    session: Arc<Session>,
+    ctx: &Context,
+    job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
+) -> Result<T, RpcError> {
+    let cancel = ctx.cancel.clone();
+    blocking(move || session.read_with(&cancel, job)).await?
+}
+
+/// A mutation: queued behind the repository's earlier ones; the session refreshes before this returns.
+async fn write<T: Send + 'static>(
+    session: Arc<Session>,
+    ctx: &Context,
+    job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
+) -> Result<T, RpcError> {
+    let cancel = ctx.cancel.clone();
+    blocking(move || session.write_with(&cancel, job).wait())
+        .await?
+        .map_err(RpcError::from)?
+}
+
+/// A commit name or ref from a request: never something git could read as an option.
+fn plain_name(name: &str) -> Result<String, RpcError> {
+    if name.is_empty() || name.starts_with('-') || name.contains(['\0', '\n', ' ']) {
+        return Err(RpcError::params("not a commit or ref name"));
+    }
+    Ok(name.to_owned())
+}
+
+fn literal_pathspec(path: &GitPath) -> OsString {
+    let mut spec = OsString::from(":(literal)");
+    spec.push(path.to_os_string());
+    spec
+}
+
+fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
+    list.iter()
+        .map(|hex| DiffId::from_hex(hex).ok_or_else(|| RpcError::params("not a hunk or line id")))
+        .collect()
+}
+
+fn progress_json(p: &Progress) -> Value {
+    json!({
+        "phase": p.phase,
+        "remote": p.remote,
+        "percent": p.percent,
+        "done": p.done,
+        "total": p.total,
+        "detail": p.detail,
+        "finished": p.finished,
+    })
+}
+
+fn refs_listing(w: &Writer<'_>) -> Result<HashMap<String, String>, GitError> {
+    let out = w.run(&GitCommand::read([
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)",
+    ]))?;
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.split_once('\0'))
+        .map(|(name, id)| (name.to_owned(), id.to_owned()))
+        .collect())
+}
+
+fn head_id(w: &Writer<'_>) -> Option<String> {
+    let out = w
+        .run(&GitCommand::read([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "HEAD",
+        ]))
+        .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+impl Server {
+    pub(crate) async fn dispatch(
+        self: &Arc<Self>,
+        method: &str,
+        params: Value,
+        ctx: Context,
+    ) -> Result<Value, RpcError> {
+        match method {
+            "initialize" => {
+                Ok(json!({ "capabilities": { "graft": "s1", "methods": crate::METHODS } }))
+            }
+            "graft.open" => self.open(parse(params)?).await,
+            "graft.close" => self.close(parse(params)?).await,
+            "graft.snapshot" => {
+                let p: RootParams = parse(params)?;
+                Ok(snapshot_json(&self.session(&p.root)?.snapshot()))
+            }
+            "graft.status" => self.status(parse(params)?, &ctx).await,
+            "graft.diff" => self.diff(parse(params)?, &ctx).await,
+            "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
+            "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
+            "graft.commit" => self.commit(parse(params)?, &ctx).await,
+            "graft.guardCheck" => self.guard_check(parse(params)?, &ctx).await,
+            "graft.fetch" => self.fetch(parse(params)?, &ctx).await,
+            "graft.pull" => self.pull(parse(params)?, &ctx).await,
+            "graft.push" => self.push(parse(params)?, &ctx).await,
+            "graft.branches" => self.branches(parse(params)?, &ctx).await,
+            "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
+            "graft.graph" => self.graph(parse(params)?, &ctx).await,
+            "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
+            "providers.call" => self.provide(parse(params)?, &ctx).await,
+            "mcp.call" => self.mcp_call(parse(params)?, &ctx).await,
+            other => Err(RpcError::method_not_found(other)),
+        }
+    }
+
+    // ---------------------------------------------------------- providers
+
+    /// `providers.call`: the host forwards another sprout's call to an interface Graft provides. Only `scm`,
+    /// with `status`, `diff` and `branch`, which answer as `graft.status`, `graft.diff` and `graft.snapshot` do
+    /// (the same parameters, `root` included, and the same results). Croft has no schema for `scm` yet, so the
+    /// shape is Graft's own until it does.
+    async fn provide(self: &Arc<Self>, p: ProvideParams, ctx: &Context) -> Result<Value, RpcError> {
+        if p.interface != "scm" {
+            return Err(RpcError::method_not_found(&format!(
+                "{}/{}",
+                p.interface, p.method
+            )));
+        }
+        match p.method.as_str() {
+            "status" => self.status(parse(p.params)?, ctx).await,
+            "diff" => self.diff(parse(p.params)?, ctx).await,
+            "branch" => {
+                let q: RootParams = parse(p.params)?;
+                Ok(snapshot_json(&self.session(&q.root)?.snapshot()))
+            }
+            other => Err(RpcError::method_not_found(&format!("scm/{other}"))),
+        }
+    }
+
+    // ---------------------------------------------------------- session
+
+    async fn open(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        let path = self.resolve_root(&p.root).await?;
+        let this = Arc::clone(self);
+        let opened = blocking(move || this.sessions.open(&path)).await??;
+        if p.root.starts_with("croft://") {
+            if let Some(session) = &opened.session {
+                self.watch_root(&p.root).await;
+                self.contribute_open(&p.root, &session.snapshot()).await;
+            }
+        }
+        let snapshot = opened
+            .session
+            .as_ref()
+            .map(|s| snapshot_json(&s.snapshot()));
+        Ok(json!({
+            "sessionId": p.root,
+            "isRepo": opened.session.is_some(),
+            "gitVersion": opened.git_version,
+            "snapshot": snapshot,
+        }))
+    }
+
+    async fn close(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        // A root the host never placed has nothing to close.
+        let Ok(path) = self.path_of(&p.root) else {
+            return Ok(json!({}));
+        };
+        self.unwatch_root(&p.root).await;
+        self.hide_root(&p.root);
+        self.forget_root(&p.root);
+        let this = Arc::clone(self);
+        blocking(move || {
+            this.graphs.lock().unwrap().remove(&path);
+            this.sessions.close(&path);
+        })
+        .await?;
+        Ok(json!({}))
+    }
+
+    // ---------------------------------------------------------- changes
+
+    async fn status(self: &Arc<Self>, p: StatusParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let version = session.snapshot().status_version;
+        let tree = read(session, ctx, move |r| {
+            Ok(read_status(
+                r.runner(),
+                r.cwd(),
+                StatusOptions::default(),
+                p.include_submodules,
+                r.cancel_token(),
+            )?)
+        })
+        .await?;
+        Ok(status_json(&tree, version))
+    }
+
+    async fn diff(self: &Arc<Self>, p: DiffParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let path = p.path.resolve()?;
+        let target = match p.side {
+            Side::Name(name) if name == "index" => DiffTarget::Staged,
+            Side::Name(name) if name == "worktree" => DiffTarget::Unstaged,
+            Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
+            Side::Commit { commit } => DiffTarget::Commit(plain_name(&commit)?),
+        };
+        let options = DiffOptions {
+            context_lines: p.context,
+            ..DiffOptions::default()
+        };
+        read(session, ctx, move |r| {
+            let diff = read_diff(
+                r.runner(),
+                r.cwd(),
+                &target,
+                options,
+                std::slice::from_ref(&path),
+                r.cancel_token(),
+            )?;
+            let file = diff.files.iter().find(|f| f.file.path == path);
+            Ok(diff_json(file))
+        })
+        .await
+    }
+
+    async fn stage(
+        self: &Arc<Self>,
+        p: StageParams,
+        direction: Direction,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        // Resolve everything first, so a bad request changes nothing.
+        let mut items = Vec::new();
+        for item in &p.selection {
+            let path = item.path.resolve()?;
+            let selection = match (&item.hunks, &item.lines) {
+                (None, None) => None,
+                (hunks, lines) => Some(Selection {
+                    hunks: ids(hunks.as_deref().unwrap_or(&[]))?,
+                    lines: ids(lines.as_deref().unwrap_or(&[]))?,
+                }),
+            };
+            items.push((path, selection));
+        }
+        let context = p.context;
+        let observed = Arc::clone(&session);
+        write(session, ctx, move |w| {
+            let has_head = head_id(w).is_some();
+            for (path, selection) in items {
+                match selection {
+                    Some(selection) => {
+                        let target = match direction {
+                            Direction::Stage => DiffTarget::Unstaged,
+                            Direction::Unstage => DiffTarget::Staged,
+                        };
+                        let options = DiffOptions {
+                            context_lines: context,
+                            ..DiffOptions::default()
+                        };
+                        let diff = read_diff(
+                            w.runner(),
+                            w.cwd(),
+                            &target,
+                            options,
+                            std::slice::from_ref(&path),
+                            w.cancel_token(),
+                        )?;
+                        let Some(file) = diff.files.iter().find(|f| f.file.path == path) else {
+                            return Err(RpcError::params("that file has no such change"));
+                        };
+                        apply_selection(
+                            w.runner(),
+                            w.cwd(),
+                            file,
+                            &selection,
+                            direction,
+                            w.cancel_token(),
+                        )?;
+                    }
+                    None => {
+                        let spec = literal_pathspec(&path);
+                        let args: Vec<OsString> = match (direction, has_head) {
+                            (Direction::Stage, _) => ["add", "-A", "--"].map(OsString::from).into(),
+                            (Direction::Unstage, true) => {
+                                ["restore", "--staged", "--"].map(OsString::from).into()
+                            }
+                            // Before the first commit there is no HEAD to restore from.
+                            (Direction::Unstage, false) => {
+                                ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch", "--"]
+                                    .map(OsString::from)
+                                    .into()
+                            }
+                        };
+                        let mut args = args;
+                        args.push(spec);
+                        w.run(&GitCommand::write(args))?;
+                    }
+                }
+            }
+            Ok(())
+        })
+        .await?;
+        Ok(json!({ "statusVersion": observed.snapshot().status_version }))
+    }
+
+    async fn commit(self: &Arc<Self>, p: CommitParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let allowed: HashSet<String> = p.allow.into_iter().collect();
+        let request = CommitRequest {
+            message: if p.message.is_empty() {
+                None
+            } else {
+                Some(p.message)
+            },
+            amend: p.amend,
+            sign_off: p.signoff,
+            no_verify: p.no_verify,
+        };
+        let id = write(session, ctx, move |w| {
+            let report = check_staged(
+                w.runner(),
+                w.cwd(),
+                &GuardConfig::default(),
+                &allowed,
+                w.cancel_token(),
+            )?;
+            if report.blocks() {
+                let blocking: Vec<_> = report
+                    .findings
+                    .iter()
+                    .filter(|f| f.severity == Severity::Block)
+                    .cloned()
+                    .collect();
+                return Err(guard_blocked(&blocking));
+            }
+            Ok(commit(w.runner(), w.cwd(), &request, w.cancel_token())?)
+        })
+        .await?;
+        Ok(json!({ "commit": id }))
+    }
+
+    async fn guard_check(
+        self: &Arc<Self>,
+        p: GuardParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        if p.scope != "staged" {
+            return Err(RpcError::params(
+                "scope is staged (push waits for the sync guards)",
+            ));
+        }
+        let session = self.session(&p.root)?;
+        let allowed: HashSet<String> = p.allow.into_iter().collect();
+        read(session, ctx, move |r| {
+            let report = check_staged(
+                r.runner(),
+                r.cwd(),
+                &GuardConfig::default(),
+                &allowed,
+                r.cancel_token(),
+            )?;
+            Ok(json!({ "findings": findings_json(&report.findings), "blocks": report.blocks() }))
+        })
+        .await
+    }
+
+    // ------------------------------------------------------ sync, branches
+
+    async fn fetch(self: &Arc<Self>, p: FetchParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let request = FetchRequest {
+            remote: p.remote,
+            submodules: p.submodules,
+        };
+        let (token, notifier) = (p.progress_token, ctx.clone());
+        write(session, ctx, move |w| {
+            let before = refs_listing(w)?;
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = {
+                let (token, notifier) = (token.clone(), notifier.clone());
+                Arc::new(move |p| notifier.progress(&token, progress_json(&p)))
+            };
+            fetch(
+                w.runner(),
+                w.cwd(),
+                &request,
+                w.cancel_token(),
+                Some(on_progress),
+            )?;
+            let after = refs_listing(w)?;
+            let mut updated: Vec<&String> = after
+                .iter()
+                .filter(|(name, id)| before.get(*name) != Some(id))
+                .map(|(name, _)| name)
+                .chain(before.keys().filter(|name| !after.contains_key(*name)))
+                .collect();
+            updated.sort();
+            Ok(json!({ "updated": updated }))
+        })
+        .await
+    }
+
+    async fn pull(self: &Arc<Self>, p: PullParams, ctx: &Context) -> Result<Value, RpcError> {
+        let mode = match p.mode.as_str() {
+            "ffOnly" => PullMode::FastForwardOnly,
+            "rebase" => PullMode::Rebase,
+            "merge" => PullMode::Merge,
+            _ => return Err(RpcError::params("mode is merge, rebase or ffOnly")),
+        };
+        let session = self.session(&p.root)?;
+        let git_dir = session.paths().git_dir.clone();
+        let mut request = PullRequest::new(mode);
+        request.auto_stash = p.auto_stash;
+        let (token, notifier) = (p.progress_token, ctx.clone());
+        write(session, ctx, move |w| {
+            let before = head_id(w);
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
+                Arc::new(move |p| notifier.progress(&token, progress_json(&p)));
+            if let Err(error) = pull(
+                w.runner(),
+                w.cwd(),
+                &request,
+                w.cancel_token(),
+                Some(on_progress),
+            ) {
+                // A merge or rebase that stops on conflicts is a result, not a failure: the banner shows it.
+                if matches!(error, SyncError::Git(GitError::Failed { .. }))
+                    && detect_operation(&git_dir).is_some()
+                {
+                    return Ok(json!({ "result": "conflicts" }));
+                }
+                return Err(error.into());
+            }
+            let after = head_id(w);
+            let result = match (&before, &after) {
+                (a, b) if a == b => "upToDate",
+                (Some(old), Some(new)) => {
+                    let ancestor = w
+                        .run(&GitCommand::read(["merge-base", "--is-ancestor", old, new]))
+                        .is_ok();
+                    // A merge commit made now has the old head as its first parent, so "the old head is an
+                    // ancestor" alone does not tell a fast-forward from a merge.
+                    let made_merge = w
+                        .run(&GitCommand::read(["rev-list", "--parents", "-n", "1", new]))
+                        .map(|out| {
+                            String::from_utf8_lossy(&out.stdout)
+                                .split_whitespace()
+                                .count()
+                                > 2
+                        })
+                        .unwrap_or(false);
+                    if ancestor && !made_merge {
+                        "fastForward"
+                    } else if mode == PullMode::Rebase {
+                        "rebased"
+                    } else {
+                        "merged"
+                    }
+                }
+                _ => "fastForward",
+            };
+            Ok(json!({ "result": result }))
+        })
+        .await
+    }
+
+    async fn push(self: &Arc<Self>, p: PushParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let current = session.snapshot().branch;
+        let (token, notifier) = (p.progress_token.clone(), ctx.clone());
+        write(session, ctx, move |w| {
+            let remote = match p.remote {
+                Some(remote) => remote,
+                None => {
+                    // The branch's own remote, else `origin`.
+                    let configured = current.as_ref().and_then(|branch| {
+                        let key = format!("branch.{branch}.remote");
+                        let out = w.run(&GitCommand::read(["config", "--get", &key])).ok()?;
+                        let value = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+                        (!value.is_empty() && value != ".").then_some(value)
+                    });
+                    configured.unwrap_or_else(|| "origin".to_owned())
+                }
+            };
+            let mut request = PushRequest::branch(remote.clone());
+            // `git push -u <remote>` with no branch is refused by git ("the current branch has no upstream"), so a
+            // first push names the current branch.
+            let branch = p
+                .branch
+                .or_else(|| p.set_upstream.then(|| current.clone()).flatten());
+            request.target = PushTarget::Branch(branch);
+            request.set_upstream = p.set_upstream;
+            request.force_with_lease = p.force_with_lease;
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
+                Arc::new(move |p| notifier.progress(&token, progress_json(&p)));
+            push(
+                w.runner(),
+                w.cwd(),
+                &request,
+                w.cancel_token(),
+                Some(on_progress),
+            )?;
+            Ok(json!({ "pushed": true, "remote": remote }))
+        })
+        .await
+    }
+
+    async fn branches(self: &Arc<Self>, p: RootParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        read(session, ctx, |r| {
+            let branches = list_branches(r.runner(), r.cwd(), r.cancel_token())?;
+            let recent = recent_branches(r.runner(), r.cwd(), 10, r.cancel_token())?;
+            Ok(branches_json(&branches, &recent))
+        })
+        .await
+    }
+
+    async fn checkout(
+        self: &Arc<Self>,
+        p: CheckoutParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let observed = Arc::clone(&session);
+        write(session, ctx, move |w| {
+            if let Some(start) = &p.create_from {
+                let mut request = CreateBranch::new(p.reference.clone());
+                request.start = Some(start.clone());
+                request.checkout = true;
+                create_branch(w.runner(), w.cwd(), &request, w.cancel_token())?;
+                return Ok(());
+            }
+            let branches = list_branches(w.runner(), w.cwd(), w.cancel_token())?;
+            let target = if branches
+                .iter()
+                .any(|b| b.kind == BranchKind::Local && b.name == p.reference)
+            {
+                CheckoutTarget::Local(p.reference.clone())
+            } else if branches
+                .iter()
+                .any(|b| b.kind == BranchKind::Remote && b.name == p.reference)
+            {
+                CheckoutTarget::Remote(p.reference.clone())
+            } else {
+                return Err(RpcError::new(
+                    crate::error::NOT_FOUND,
+                    "GIT-R-REF-NOTFOUND",
+                    format!("There is no branch named {}.", p.reference),
+                ));
+            };
+            Ok(checkout(w.runner(), w.cwd(), &target, w.cancel_token())?)
+        })
+        .await?;
+        Ok(json!({ "snapshot": snapshot_json(&observed.snapshot()) }))
+    }
+
+    // ------------------------------------------------------------ graph
+
+    async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let path = self.path_of(&p.root)?;
+        let filter = p.filter.unwrap_or_default();
+        let scope = if filter.refs.is_empty() {
+            LogScope::All {
+                hidden: filter.hidden,
+            }
+        } else {
+            LogScope::Only { refs: filter.refs }
+        };
+        let key = format!("{}|{:?}", session.snapshot().refs_version, scope);
+        let cached = self
+            .graphs
+            .lock()
+            .unwrap()
+            .get(&path)
+            .filter(|g| g.key == key)
+            .cloned();
+        let data = match cached {
+            Some(data) => data,
+            None => {
+                let built_key = key.clone();
+                let data = Arc::new(
+                    read(Arc::clone(&session), ctx, move |r| {
+                        let mut people = People::default();
+                        let rows = read_log(
+                            r.runner(),
+                            r.cwd(),
+                            &scope,
+                            None,
+                            &mut people,
+                            r.cancel_token(),
+                        )?;
+                        let layout = lay_out(&rows);
+                        let mut labels: HashMap<String, Vec<Value>> = HashMap::new();
+                        for b in list_branches(r.runner(), r.cwd(), r.cancel_token())? {
+                            let kind = if b.kind == BranchKind::Local {
+                                "local"
+                            } else {
+                                "remote"
+                            };
+                            labels.entry(b.id.clone()).or_default().push(
+                                json!({ "name": b.name, "kind": kind, "current": b.current }),
+                            );
+                        }
+                        for t in list_tags(r.runner(), r.cwd(), r.cancel_token())? {
+                            labels
+                                .entry(t.commit)
+                                .or_default()
+                                .push(json!({ "name": t.name, "kind": "tag", "current": false }));
+                        }
+                        Ok(GraphData {
+                            key: built_key,
+                            rows,
+                            layout,
+                            people,
+                            labels,
+                        })
+                    })
+                    .await?,
+                );
+                self.graphs.lock().unwrap().insert(path, Arc::clone(&data));
+                data
+            }
+        };
+        let total = data.rows.len();
+        if p.from >= total || p.count == 0 {
+            return Ok(json!({ "rows": [], "runs": [], "total": total, "complete": true }));
+        }
+        let last = (p.from + p.count - 1).min(total - 1);
+        let window = data.layout.window(p.from, last);
+        let rows: Vec<Value> = window
+            .rows
+            .iter()
+            .map(|row| {
+                let commit = &data.rows[row.index];
+                let author = data.people.get(commit.author);
+                let committer = data.people.get(commit.committer);
+                json!({
+                    "index": row.index,
+                    "hash": commit.id,
+                    "parents": commit.parents,
+                    "lane": row.lane,
+                    "color": row.color,
+                    "width": row.width,
+                    "edges": row.edges.iter().map(|e| json!({
+                        "kind": if e.kind() == Kind::Top { "top" } else { "bottom" },
+                        "from": e.from(),
+                        "to": e.to(),
+                        "color": e.color(),
+                    })).collect::<Vec<_>>(),
+                    "refs": data.labels.get(&commit.id).cloned().unwrap_or_default(),
+                    "subject": commit.subject,
+                    "author": {
+                        "name": author.name,
+                        "email": author.email,
+                        "type": author_type_name(commit.author_type),
+                    },
+                    "authorTime": commit.author_time,
+                    "committer": committer.name,
+                    "committerTime": commit.committer_time,
+                })
+            })
+            .collect();
+        let runs: Vec<Value> = window
+            .runs
+            .iter()
+            .map(|r| json!({ "lane": r.lane, "first": r.first, "last": r.last, "color": r.color }))
+            .collect();
+        Ok(json!({ "rows": rows, "runs": runs, "total": total, "complete": true }))
+    }
+
+    async fn commit_details(
+        self: &Arc<Self>,
+        p: DetailsParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let hash = plain_name(&p.hash)?;
+        read(session, ctx, move |r| {
+            let details = read_details(r.runner(), r.cwd(), &hash, r.cancel_token())?;
+            Ok(details_json(&details))
+        })
+        .await
+    }
+}

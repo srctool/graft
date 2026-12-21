@@ -1,0 +1,1558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://srctool.dev/graft/protocol/s1.json",
+  "title": "Graft sidecar protocol, milestone S1",
+  "description": "Source of truth for the S1 methods and events (protocol/methods.ts mirrors it; a test and scripts/check.py keep them in step).",
+  "x-methods": {
+    "graft.open": {
+      "params": "RootParams",
+      "result": "OpenResult"
+    },
+    "graft.close": {
+      "params": "RootParams",
+      "result": "EmptyResult"
+    },
+    "graft.snapshot": {
+      "params": "RootParams",
+      "result": "Snapshot"
+    },
+    "graft.status": {
+      "params": "StatusParams",
+      "result": "StatusResult"
+    },
+    "graft.diff": {
+      "params": "DiffParams",
+      "result": "DiffResult"
+    },
+    "graft.stage": {
+      "params": "StageParams",
+      "result": "StageResult"
+    },
+    "graft.unstage": {
+      "params": "StageParams",
+      "result": "StageResult"
+    },
+    "graft.commit": {
+      "params": "CommitParams",
+      "result": "CommitResult"
+    },
+    "graft.guardCheck": {
+      "params": "GuardParams",
+      "result": "GuardResult"
+    },
+    "graft.fetch": {
+      "params": "FetchParams",
+      "result": "FetchResult"
+    },
+    "graft.pull": {
+      "params": "PullParams",
+      "result": "PullResult"
+    },
+    "graft.push": {
+      "params": "PushParams",
+      "result": "PushResult"
+    },
+    "graft.branches": {
+      "params": "RootParams",
+      "result": "BranchesResult"
+    },
+    "graft.checkout": {
+      "params": "CheckoutParams",
+      "result": "CheckoutResult"
+    },
+    "graft.graph": {
+      "params": "GraphParams",
+      "result": "GraphResult"
+    },
+    "graft.commit.details": {
+      "params": "DetailsParams",
+      "result": "DetailsResult"
+    }
+  },
+  "x-host-requests": {
+    "fs.localPath": "Sidecar to host, once per croft:// root on graft.open: { uri } -> { path } (ADR-64, needs the fs.direct permission).",
+    "fs.watch": "Sidecar to host, after a croft:// root is open: { uri, recursive: true } -> { watchId }; best effort. The host then sends fs.changed { watchId, root, paths, kind } with croft:// URIs.",
+    "fs.unwatch": "Sidecar to host when the root is closed: { watchId }; best effort.",
+    "events.publish": "Sidecar to host, a request whose answer is dropped: { topic, payload }. Croft accepts only topics that start with the sprout id, so the names in x-events are srctool.graft.*."
+  },
+  "x-provides": {
+    "scm": {
+      "status": "providers.call { interface: \"scm\", method: \"status\", params: { root } } answers as graft.status (StatusResult).",
+      "diff": "providers.call { interface: \"scm\", method: \"diff\", params: { root, path, side } } answers as graft.diff (DiffResult).",
+      "branch": "providers.call { interface: \"scm\", method: \"branch\", params: { root } } answers as graft.snapshot (Snapshot). Croft has no schema for scm yet: these shapes are Graft's own until it does."
+    }
+  },
+  "x-openers": {
+    "diff": "openers.handle { uris: [croft://local/<id>/<path>?side=worktree|index|<hash>[&pathB64=][&folder=][&untracked=1]], openerId: \"diff\" } to the diff view. A bare file URI (no query) is the working tree side; the view finds out whether git tracks the file.",
+    "review": "openers.handle { uris: [croft://local/<id>/?review=<path>&review=<path>…], openerId: \"review\" } to the changes view: the list narrows to those files (a submodule's file includes its folder), the first one's diff opens, and Show all changes undoes it. Croft's openers.open takes one URI, so a chat's files travel in the query. Both openers answer handled: false for a URI that is not theirs."
+  },
+  "x-ui": {
+    "ui.statusItem": "Sidecar to host, per croft:// root: { id: \"graft.branch:<root>\", text, tooltip } on open and when HEAD, a ref or the counts change; { id, hidden: true } on close. Text: the branch, then ↑ahead and ↓behind, then (merging) and the like.",
+    "ui.badge": "Sidecar to host: { count } is the changed files over every open croft:// root (submodules included, ignored files not); {} clears it."
+  },
+  "x-events": {
+    "srctool.graft.snapshotChanged": "SnapshotChangedEvent",
+    "srctool.graft.statusChanged": "StatusChangedEvent",
+    "$/progress": "Progress"
+  },
+  "$defs": {
+    "Root": {
+      "type": "string",
+      "description": "The project root: a croft://local/<project>/ URI (the sidecar asks the host for its folder with fs.localPath), a file URI or a path."
+    },
+    "Snapshot": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "upstreamGone": {
+          "type": "boolean"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "merge",
+            "rebase",
+            "cherryPick",
+            "revert",
+            "bisect",
+            null
+          ]
+        },
+        "refsVersion": {
+          "type": "integer"
+        },
+        "statusVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "head",
+        "branch",
+        "upstream",
+        "ahead",
+        "behind",
+        "upstreamGone",
+        "operation",
+        "refsVersion",
+        "statusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotChangedEvent": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "upstreamGone": {
+          "type": "boolean"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "merge",
+            "rebase",
+            "cherryPick",
+            "revert",
+            "bisect",
+            null
+          ]
+        },
+        "refsVersion": {
+          "type": "integer"
+        },
+        "statusVersion": {
+          "type": "integer"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "head",
+        "branch",
+        "upstream",
+        "ahead",
+        "behind",
+        "upstreamGone",
+        "operation",
+        "refsVersion",
+        "statusVersion",
+        "root"
+      ],
+      "additionalProperties": false
+    },
+    "StatusChangedEvent": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "statusVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "root",
+        "statusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "RootParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        }
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "EmptyResult": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "OpenResult": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "isRepo": {
+          "type": "boolean"
+        },
+        "gitVersion": {
+          "type": "string"
+        },
+        "snapshot": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Snapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sessionId",
+        "isRepo",
+        "gitVersion",
+        "snapshot"
+      ],
+      "additionalProperties": false
+    },
+    "StatusParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "includeSubmodules": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "FileChange": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "renamedFrom": {
+          "type": "string"
+        },
+        "renamedFromB64": {
+          "type": "string"
+        },
+        "index": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "modified",
+            "typeChanged",
+            "added",
+            "deleted",
+            "renamed",
+            "copied",
+            null
+          ]
+        },
+        "worktree": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "modified",
+            "typeChanged",
+            "added",
+            "deleted",
+            "renamed",
+            "copied",
+            null
+          ]
+        },
+        "untracked": {
+          "type": "boolean"
+        },
+        "conflict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "bothModified",
+            "bothAdded",
+            "bothDeleted",
+            "addedByUs",
+            "addedByThem",
+            "deletedByUs",
+            "deletedByThem",
+            null
+          ]
+        },
+        "submodule": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "commitChanged": {
+                  "type": "boolean"
+                },
+                "trackedModified": {
+                  "type": "boolean"
+                },
+                "untracked": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "commitChanged",
+                "trackedModified",
+                "untracked"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "index",
+        "worktree",
+        "untracked",
+        "conflict",
+        "submodule"
+      ],
+      "additionalProperties": false
+    },
+    "StatusGroup": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "rootB64": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileChange"
+          }
+        }
+      },
+      "required": [
+        "root",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "StatusResult": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatusGroup"
+          }
+        },
+        "statusVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "groups",
+        "statusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "PathRef": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "DiffParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "side": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "index",
+                "worktree"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "context": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "root",
+        "side"
+      ]
+    },
+    "DiffLine": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "context",
+            "added",
+            "removed"
+          ]
+        },
+        "oldNo": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "newNo": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "noNewline": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "oldNo",
+        "newNo",
+        "text",
+        "noNewline"
+      ],
+      "additionalProperties": false
+    },
+    "Hunk": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "header": {
+          "type": "string"
+        },
+        "oldStart": {
+          "type": "integer"
+        },
+        "oldCount": {
+          "type": "integer"
+        },
+        "newStart": {
+          "type": "integer"
+        },
+        "newCount": {
+          "type": "integer"
+        },
+        "section": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiffLine"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "header",
+        "oldStart",
+        "oldCount",
+        "newStart",
+        "newCount",
+        "section",
+        "lines"
+      ],
+      "additionalProperties": false
+    },
+    "DiffResult": {
+      "type": "object",
+      "properties": {
+        "hunks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hunk"
+          }
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "tooLarge": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hunks",
+        "binary",
+        "tooLarge"
+      ],
+      "additionalProperties": false
+    },
+    "SelectionItem": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "hunks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": []
+    },
+    "StageParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "root",
+        "selection"
+      ]
+    },
+    "StageResult": {
+      "type": "object",
+      "properties": {
+        "statusVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "statusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "CommitParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "message": {
+          "type": "string"
+        },
+        "amend": {
+          "type": "boolean"
+        },
+        "signoff": {
+          "type": "boolean"
+        },
+        "noVerify": {
+          "type": "boolean"
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "CommitResult": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "check": {
+          "type": "string",
+          "enum": [
+            "secrets",
+            "sensitiveFiles",
+            "largeFiles",
+            "conflictMarkers",
+            "caseCollisions"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "warn",
+            "block"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "masked": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "check",
+        "severity",
+        "path",
+        "line",
+        "masked",
+        "message",
+        "fingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "GuardParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "staged"
+          ]
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "GuardResult": {
+      "type": "object",
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "blocks": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "findings",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "boolean"
+        },
+        "percent": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "done": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "finished": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phase",
+        "remote",
+        "percent",
+        "done",
+        "total",
+        "detail",
+        "finished"
+      ],
+      "additionalProperties": false
+    },
+    "FetchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "submodules": {
+          "type": "boolean"
+        },
+        "progressToken": {}
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "FetchResult": {
+      "type": "object",
+      "properties": {
+        "updated": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "updated"
+      ],
+      "additionalProperties": false
+    },
+    "PullParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "rebase",
+            "ffOnly"
+          ]
+        },
+        "autoStash": {
+          "type": "boolean"
+        },
+        "progressToken": {}
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "PullResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "upToDate",
+            "fastForward",
+            "merged",
+            "rebased",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "PushParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "setUpstream": {
+          "type": "boolean"
+        },
+        "forceWithLease": {
+          "type": "boolean"
+        },
+        "progressToken": {}
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "PushResult": {
+      "type": "object",
+      "properties": {
+        "pushed": {
+          "type": "boolean"
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pushed",
+        "remote"
+      ],
+      "additionalProperties": false
+    },
+    "Branch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fullRef": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "upstreamGone": {
+          "type": "boolean"
+        },
+        "tipTime": {
+          "type": "integer"
+        },
+        "worktree": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "fullRef",
+        "id",
+        "current",
+        "upstream",
+        "ahead",
+        "behind",
+        "upstreamGone",
+        "tipTime",
+        "worktree"
+      ],
+      "additionalProperties": false
+    },
+    "BranchesResult": {
+      "type": "object",
+      "properties": {
+        "recent": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "local": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Branch"
+          }
+        },
+        "remote": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Branch"
+          }
+        }
+      },
+      "required": [
+        "recent",
+        "local",
+        "remote"
+      ],
+      "additionalProperties": false
+    },
+    "CheckoutParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "createFrom": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "ref"
+      ]
+    },
+    "CheckoutResult": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        }
+      },
+      "required": [
+        "snapshot"
+      ],
+      "additionalProperties": false
+    },
+    "GraphParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": []
+        }
+      },
+      "required": [
+        "root",
+        "count"
+      ]
+    },
+    "RefLabel": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "local",
+            "remote",
+            "tag"
+          ]
+        },
+        "current": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "current"
+      ],
+      "additionalProperties": false
+    },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "top",
+            "bottom"
+          ]
+        },
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "lane": {
+          "type": "integer"
+        },
+        "first": {
+          "type": "integer"
+        },
+        "last": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lane",
+        "first",
+        "last",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "GraphRow": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "parents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lane": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          }
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefLabel"
+          }
+        },
+        "subject": {
+          "type": "string"
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "person",
+                "aiAssisted",
+                "bot"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "email",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "authorTime": {
+          "type": "integer"
+        },
+        "committer": {
+          "type": "string"
+        },
+        "committerTime": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index",
+        "hash",
+        "parents",
+        "lane",
+        "color",
+        "width",
+        "edges",
+        "refs",
+        "subject",
+        "author",
+        "authorTime",
+        "committer",
+        "committerTime"
+      ],
+      "additionalProperties": false
+    },
+    "GraphResult": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphRow"
+          }
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Run"
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rows",
+        "runs",
+        "total",
+        "complete"
+      ],
+      "additionalProperties": false
+    },
+    "DetailsParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "hash"
+      ]
+    },
+    "Signature": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        },
+        "offsetMinutes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "email",
+        "time",
+        "offsetMinutes"
+      ],
+      "additionalProperties": false
+    },
+    "CommitFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "oldPath": {
+          "type": "string"
+        },
+        "oldPathB64": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "added",
+            "copied",
+            "deleted",
+            "modified",
+            "renamed",
+            "typeChanged",
+            "unmerged",
+            "unknown"
+          ]
+        },
+        "additions": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "deletions": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "submodule": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "status",
+        "additions",
+        "deletions",
+        "binary",
+        "submodule"
+      ],
+      "additionalProperties": false
+    },
+    "DetailsResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "author": {
+          "$ref": "#/$defs/Signature"
+        },
+        "committer": {
+          "$ref": "#/$defs/Signature"
+        },
+        "signature": {
+          "type": "string",
+          "enum": [
+            "none",
+            "good",
+            "goodUnknownValidity",
+            "expiredSignature",
+            "expiredKey",
+            "revokedKey",
+            "bad",
+            "cannotCheck"
+          ]
+        },
+        "trailers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "subject": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommitFile"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "parents",
+        "author",
+        "committer",
+        "signature",
+        "trailers",
+        "subject",
+        "message",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorData": {
+      "type": "object",
+      "description": "error.data",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "detail": {},
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "rejections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "localRef": {
+                "type": "string"
+              },
+              "remoteRef": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "nonFastForward",
+                  "staleLease",
+                  "remoteUpdated",
+                  "tagExists",
+                  "remoteRejected",
+                  "other"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "localRef",
+              "remoteRef",
+              "kind",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
+  }
+}

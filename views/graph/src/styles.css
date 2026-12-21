@@ -1,0 +1,217 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Colors and sizes come from the host's theme variables when it sets them; the fallbacks are Atom One. */
+:root {
+  color-scheme: light dark;
+  --g-bg: var(--croft-surface, #fafafa);
+  --g-fg: var(--croft-on-surface, #383a42);
+  --g-dim: var(--croft-on-surface-variant, #696c77);
+  --g-line: var(--croft-outline-variant, #dbdbdc);
+  --g-active: var(--croft-surface-container-high, #e5e5e6);
+  --g-focus: var(--croft-primary, #4078f2);
+  --g-add: #50a14f;
+  --g-mod: #c18401;
+  --g-del: #e45649;
+  --g-new: #0184bc;
+  --g-conflict: #a626a4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-bg: var(--croft-surface, #21252b);
+    --g-fg: var(--croft-on-surface, #abb2bf);
+    --g-dim: var(--croft-on-surface-variant, #7f848e);
+    --g-line: var(--croft-outline-variant, #3a3f4b);
+    --g-active: var(--croft-surface-container-high, #2c313a);
+    --g-add: #98c379;
+    --g-mod: #e5c07b;
+    --g-del: #e06c75;
+    --g-new: #56b6c2;
+    --g-conflict: #c678dd;
+  }
+}
+body {
+  margin: 0;
+  background: var(--g-bg);
+  color: var(--g-fg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+}
+.graph {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  height: 100vh;
+}
+@media (max-width: 760px) {
+  .graph {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 40%);
+  }
+  .details {
+    border-left: 0;
+    border-top: 1px solid var(--g-line);
+  }
+}
+.history {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.status {
+  padding: 12px;
+  color: var(--g-dim);
+}
+.status[hidden] {
+  display: none;
+}
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The list over the canvas: it scrolls, takes focus and the pointer; its text is the canvas's text, unseen. */
+.scroller {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.scroller:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.spacer {
+  position: relative;
+}
+.option {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24px;
+  line-height: 24px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent;
+  cursor: default;
+}
+.details {
+  border-left: 1px solid var(--g-line);
+  overflow: auto;
+  padding: 8px 12px;
+  min-height: 0;
+}
+.hint {
+  color: var(--g-dim);
+}
+.subject {
+  font-size: 15px;
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.message {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0 0 8px;
+}
+.facts dt {
+  color: var(--g-dim);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.block h3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--g-dim);
+}
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.files .path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files .counts {
+  color: var(--g-dim);
+  white-space: nowrap;
+}
+.letter {
+  width: 14px;
+  text-align: center;
+  font:
+    600 11px / 1 ui-monospace,
+    monospace;
+}
+.s-modified,
+.s-typeChanged {
+  color: var(--g-mod);
+}
+.s-added,
+.s-copied {
+  color: var(--g-add);
+}
+.s-deleted {
+  color: var(--g-del);
+}
+.s-renamed {
+  color: var(--g-new);
+}
+.s-unmerged {
+  color: var(--g-conflict);
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: 1px;
+}
+.problem {
+  padding: 8px;
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  margin: 8px;
+}
+.problem p {
+  margin: 0 0 6px;
+}
+.problem .code {
+  color: var(--g-dim);
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.problem pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

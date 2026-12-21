@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_stage",
+  "description": "Stages whole files, or unstages them with `unstage`. Not hunks or lines.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Relative to the project."
+    },
+    "unstage": {
+      "type": "boolean"
+    }
+  },
+  "required": ["paths"],
+  "additionalProperties": false
+}

@@ -12,6 +12,7 @@ testing = ["dep:tempfile"]
 
 [dependencies]
 thiserror = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "perf"] }
 tempfile = { version = "3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
