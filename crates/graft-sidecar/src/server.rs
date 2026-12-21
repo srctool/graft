@@ -32,6 +32,9 @@
 pub const TOPIC_PREFIX: &str = "srctool.graft.";
 
 /// The scheme of a root only the host can resolve.
+/// The one status bar item Graft shows.
+const BRANCH_ITEM: &str = "graft.branch";
+
 const HOST_SCHEME: &str = "croft://";
 
 /// How long the host has to answer a request of ours.
@@ -102,6 +105,12 @@ pub struct Server {
     host_next: AtomicU64,
     /// Changed files per placed `croft://` root, for the dock badge (the sum).
     counts: Mutex<HashMap<String, usize>>,
+    /// The `croft://` root of the active project (the one of the selected tab): the only one the status item and the
+    /// badge speak for. The first root opened is active until a view says otherwise (`graft.activate`).
+    active: Mutex<Option<String>>,
+    /// What the host's status bar and dock show now: whether the item is up and the badge's count. A change is sent
+    /// only when it differs, so activating a project with nothing to show says nothing.
+    bar: Mutex<(bool, usize)>,
     ui_next: AtomicU64,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
@@ -173,6 +182,8 @@ impl Server {
                 host_pending: Mutex::new(HashMap::new()),
                 host_next: AtomicU64::new(1),
                 counts: Mutex::new(HashMap::new()),
+                active: Mutex::new(None),
+                bar: Mutex::new((false, 0)),
                 ui_next: AtomicU64::new(1),
                 out,
                 outbox: Mutex::new(Some(rx)),
@@ -207,17 +218,36 @@ impl Server {
         );
     }
 
-    /// The status bar item for a placed root: the branch and its ahead and behind counts. One item per root,
-    /// named by it, because one sidecar serves every open project.
+    fn is_active(&self, root: &str) -> bool {
+        self.active.lock().unwrap().as_deref() == Some(root)
+    }
+
+    /// The status bar item: the active project's branch and its ahead and behind counts. There is one item, because
+    /// the status bar speaks for the project the user is looking at.
     pub(crate) fn show_branch(&self, root: &str, snapshot: &Snapshot) {
+        if !self.is_active(root) {
+            return;
+        }
         let (text, tooltip) = branch_item(snapshot);
+        self.bar.lock().unwrap().0 = true;
         self.ui(
             "ui.statusItem",
-            json!({ "id": format!("graft.branch:{root}"), "text": text, "tooltip": tooltip }),
+            json!({ "id": BRANCH_ITEM, "text": text, "tooltip": tooltip }),
         );
     }
 
-    /// Counts the changed files of a placed root and shows the sum over every root as the dock badge.
+    fn hide_branch(&self) {
+        if !std::mem::take(&mut self.bar.lock().unwrap().0) {
+            return;
+        }
+        self.ui(
+            "ui.statusItem",
+            json!({ "id": BRANCH_ITEM, "hidden": true }),
+        );
+    }
+
+    /// Counts the changed files of a placed root. Every open root is counted, so a switch of project has its number
+    /// ready; only the active root's count is shown as the dock badge.
     pub(crate) async fn count_changes(self: &Arc<Self>, root: &str) {
         let Some(path) = self.roots.lock().unwrap().get(root).cloned() else {
             return;
@@ -247,37 +277,78 @@ impl Server {
             return;
         }
         self.counts.lock().unwrap().insert(root.to_owned(), count);
-        self.show_badge();
-    }
-
-    fn show_badge(&self) {
-        let total: usize = self.counts.lock().unwrap().values().sum();
-        self.ui(
-            "ui.badge",
-            if total == 0 {
-                json!({})
-            } else {
-                json!({ "count": total })
-            },
-        );
-    }
-
-    /// Takes a root's item off the status bar and its files off the badge.
-    pub(crate) fn hide_root(&self, root: &str) {
-        if !root.starts_with(HOST_SCHEME) {
-            return;
-        }
-        self.ui(
-            "ui.statusItem",
-            json!({ "id": format!("graft.branch:{root}"), "hidden": true }),
-        );
-        if self.counts.lock().unwrap().remove(root).is_some() {
+        if self.is_active(root) {
             self.show_badge();
         }
     }
 
-    /// Fills the status item and the badge for a root that has just been opened.
+    /// The dock badge: the active project's changed files, or none.
+    fn show_badge(&self) {
+        let count = {
+            let active = self.active.lock().unwrap();
+            active
+                .as_ref()
+                .and_then(|root| self.counts.lock().unwrap().get(root).copied())
+                .unwrap_or(0)
+        };
+        if std::mem::replace(&mut self.bar.lock().unwrap().1, count) == count {
+            return;
+        }
+        self.ui(
+            "ui.badge",
+            if count == 0 {
+                json!({})
+            } else {
+                json!({ "count": count })
+            },
+        );
+    }
+
+    /// Shows the active project's item and badge, or clears both when it has no repository open yet.
+    fn show_active(&self) {
+        let root = self.active.lock().unwrap().clone();
+        let snapshot = root.as_ref().and_then(|root| {
+            let path = self.roots.lock().unwrap().get(root).cloned()?;
+            self.sessions.get(&path).map(|s| s.snapshot())
+        });
+        match (root, snapshot) {
+            (Some(root), Some(snapshot)) => self.show_branch(&root, &snapshot),
+            _ => self.hide_branch(),
+        }
+        self.show_badge();
+    }
+
+    /// `graft.activate`: the selected tab is another project. Only `croft://` roots have a place in Croft's UI.
+    pub(crate) fn activate(&self, root: &str) {
+        if !root.starts_with(HOST_SCHEME) {
+            return;
+        }
+        *self.active.lock().unwrap() = Some(root.to_owned());
+        self.show_active();
+    }
+
+    /// Takes a root's files off the badge, and its item off the status bar when it was the active one.
+    pub(crate) fn hide_root(&self, root: &str) {
+        if !root.starts_with(HOST_SCHEME) {
+            return;
+        }
+        self.counts.lock().unwrap().remove(root);
+        if self.is_active(root) {
+            *self.active.lock().unwrap() = None;
+            self.hide_branch();
+            self.show_badge();
+        }
+    }
+
+    /// Fills the status item and the badge for a root that has just been opened. With no active project yet, this
+    /// root is it.
     pub(crate) async fn contribute_open(self: &Arc<Self>, root: &str, snapshot: &Snapshot) {
+        {
+            let mut active = self.active.lock().unwrap();
+            if active.is_none() {
+                *active = Some(root.to_owned());
+            }
+        }
         self.show_branch(root, snapshot);
         self.count_changes(root).await;
     }

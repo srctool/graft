@@ -146,6 +146,11 @@ impl Server {
             }
             "graft.open" => self.open(parse(params)?).await,
             "graft.close" => self.close(parse(params)?).await,
+            "graft.activate" => {
+                let p: RootParams = parse(params)?;
+                self.activate(&p.root);
+                Ok(json!({}))
+            }
             "graft.snapshot" => {
                 let p: RootParams = parse(params)?;
                 Ok(snapshot_json(&self.session(&p.root)?.snapshot()))

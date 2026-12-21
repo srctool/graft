@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { makeRepo, startHost } from "./host.ts";
 
-const ITEM = "graft.branch:croft://local/p/";
+const ITEM = "graft.branch";
 
 test("the status bar shows the branch, the dock badge counts the changed files, and both follow the repository", async ({
   page,
@@ -34,6 +34,30 @@ test("the status bar shows the branch, the dock badge counts the changed files, 
     host.fsChanged([".git/refs/heads/topic", "one.txt"]);
     await expect.poll(() => host.badge()).toBeNull();
     expect(Object.keys(host.statusItems())).toEqual([ITEM]);
+  } finally {
+    await host.close();
+  }
+});
+
+test("the status item and the badge follow the project of the selected tab", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "a\n" });
+  repo.write("one.txt", "1\n");
+  const host = await startHost(repo);
+  try {
+    await page.exposeFunction("sidecarCall", host.sidecarCall);
+    await page.goto(host.url);
+    await expect.poll(() => host.statusItems()[ITEM]?.text).toBe("main");
+    await expect.poll(() => host.badge()).toBe(1);
+
+    // The user selects a tab of another project, one Graft has not opened: nothing of this one is on the bar.
+    host.projectActivated("other");
+    await expect.poll(() => host.statusItems()[ITEM]).toBeUndefined();
+    await expect.poll(() => host.badge()).toBeNull();
+
+    // And back.
+    host.projectActivated("p");
+    await expect.poll(() => host.statusItems()[ITEM]?.text).toBe("main");
+    await expect.poll(() => host.badge()).toBe(1);
   } finally {
     await host.close();
   }
