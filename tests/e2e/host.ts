@@ -23,6 +23,7 @@ export const REPO_ROOT = resolve(HERE, "../..");
 const VIEWS: Record<string, string> = {
   "/view/": join(REPO_ROOT, "views/changes/dist"),
   "/diff/": join(REPO_ROOT, "views/diff/dist"),
+  "/graph/": join(REPO_ROOT, "views/graph/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -169,6 +170,8 @@ class SidecarProcess {
 
 export interface Host {
   url: string;
+  /** A page with the graph view alone, in a frame that is 1000 by 600. */
+  graphUrl: string;
   /** Makes the next call of `method` fail with a git error, once. */
   failNext(method: string): void;
   /** Every method the view called on the sidecar, in order. */
@@ -252,6 +255,44 @@ const PAGE = `<!doctype html>
   }
 </script>`;
 
+// The graph view alone, with the host calls it makes: the active project, event subscription and the sidecar.
+const GRAPH_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>Graft test host: graph</title>
+<style>html,body{margin:0;height:100%} iframe{border:0;width:1000px;height:600px}</style>
+<iframe id="graph" title="graph" sandbox="allow-scripts" src="/graph/index.html"></iframe>
+<script>
+  const graph = document.getElementById("graph");
+  const send = (message) => graph.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const topics = new Set();
+  window.addEventListener("message", async (event) => {
+    if (event.source !== graph.contentWindow) return;
+    const { id, method, params } = event.data;
+    if (typeof method !== "string" || id === undefined) return;
+    if (method === "projects.active") return send({ id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "events.subscribe") {
+      await window.sidecarCall("host.subscribe", { topic: params.topic });
+      topics.add(params.topic);
+      return send({ id, result: null });
+    }
+    if (method === "sidecar.call") {
+      const reply = await window.sidecarCall(params.method, params.params);
+      return send(reply.ok ? { id, result: reply.result } : { id, error: reply.error });
+    }
+    send({ id, error: { code: -32601, message: "Method not found: " + method } });
+  });
+  setInterval(async () => {
+    const reply = await window.sidecarCall("host.events");
+    for (const { topic, payload } of reply.result || []) {
+      if (topics.has(topic)) send({ method: "events.event", params: { topic, payload } });
+    }
+  }, 100);
+  graph.addEventListener("load", () => {
+    send({ id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
+    send({ method: "initialized" });
+  });
+</script>`;
+
 export async function startHost(
   repo: Repo,
 ): Promise<Host & { sidecarCall(method: string, params: unknown): Promise<Reply> }> {
@@ -313,9 +354,9 @@ export async function startHost(
     const url = new URL(req.url ?? "/", "http://localhost");
     // The frame is sandboxed, so its origin is opaque and every script and style it loads needs CORS.
     res.setHeader("Access-Control-Allow-Origin", "*");
-    if (url.pathname === "/") {
+    if (url.pathname === "/" || url.pathname === "/graph-host") {
       res.setHeader("Content-Type", "text/html");
-      res.end(PAGE);
+      res.end(url.pathname === "/" ? PAGE : GRAPH_PAGE);
       return;
     }
     const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
@@ -335,6 +376,7 @@ export async function startHost(
 
   return {
     url: `http://127.0.0.1:${port}/`,
+    graphUrl: `http://127.0.0.1:${port}/graph-host`,
     calls,
     replies,
     hostCalls,
