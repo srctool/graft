@@ -180,6 +180,10 @@ export interface Host {
   replies: string[];
   /** Every request or notification the sidecar sent the host, in order. */
   hostCalls: string[];
+  /** The status bar items the sidecar shows by `ui.statusItem`, by id (a hidden one is gone). */
+  statusItems(): Record<string, { text: string; tooltip: string }>;
+  /** The dock badge the sidecar sets by `ui.badge`: the count, or null when it is clear. */
+  badge(): number | null;
   /** What Croft's file watcher does: tells the sidecar these paths (relative to the project) changed. */
   fsChanged(paths: string[]): void;
   close(): Promise<void>;
@@ -307,6 +311,8 @@ export async function startHost(
   const hostCalls: string[] = [];
   const queued: { topic: string; payload: unknown }[] = [];
   const subscribed = new Set<string>();
+  const items: Record<string, { text: string; tooltip: string }> = {};
+  let badge: number | null = null;
   sidecar.onFromSidecar = (message) => {
     const method = message.method as string;
     const params = (message.params ?? {}) as Record<string, unknown>;
@@ -317,6 +323,12 @@ export async function startHost(
         : { error: { code: -32002, message: "No such project." } };
     }
     if (method === "fs.watch") return { result: { watchId: "w1" } };
+    if (method === "ui.statusItem") {
+      const id = String(params.id);
+      if (params.hidden === true) delete items[id];
+      else items[id] = { text: String(params.text ?? ""), tooltip: String(params.tooltip ?? "") };
+    }
+    if (method === "ui.badge") badge = typeof params.count === "number" ? params.count : null;
     if (method === "events.publish") {
       // Croft lets a sprout publish only topics that start with its id.
       if (!String(params.topic).startsWith("srctool.graft.")) {
@@ -380,6 +392,8 @@ export async function startHost(
     calls,
     replies,
     hostCalls,
+    statusItems: () => ({ ...items }),
+    badge: () => badge,
     fsChanged: (paths) => {
       const uris = paths.map((p) => PROJECT + p);
       sidecar.notify("fs.changed", { watchId: "w1", root: PROJECT, paths: uris, kind: "modified" });

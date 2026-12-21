@@ -75,6 +75,17 @@
     "fs.unwatch": "Sidecar to host when the root is closed: { watchId }; best effort.",
     "events.publish": "Sidecar to host, a request whose answer is dropped: { topic, payload }. Croft accepts only topics that start with the sprout id, so the names in x-events are srctool.graft.*."
   },
+  "x-provides": {
+    "scm": {
+      "status": "providers.call { interface: \"scm\", method: \"status\", params: { root } } answers as graft.status (StatusResult).",
+      "diff": "providers.call { interface: \"scm\", method: \"diff\", params: { root, path, side } } answers as graft.diff (DiffResult).",
+      "branch": "providers.call { interface: \"scm\", method: \"branch\", params: { root } } answers as graft.snapshot (Snapshot). Croft has no schema for scm yet: these shapes are Graft's own until it does."
+    }
+  },
+  "x-ui": {
+    "ui.statusItem": "Sidecar to host, per croft:// root: { id: \"graft.branch:<root>\", text, tooltip } on open and when HEAD, a ref or the counts change; { id, hidden: true } on close. Text: the branch, then ↑ahead and ↓behind, then (merging) and the like.",
+    "ui.badge": "Sidecar to host: { count } is the changed files over every open croft:// root (submodules included, ignored files not); {} clears it."
+  },
   "x-events": {
     "srctool.graft.snapshotChanged": "SnapshotChangedEvent",
     "srctool.graft.statusChanged": "StatusChangedEvent",
