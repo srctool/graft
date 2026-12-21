@@ -82,6 +82,10 @@
       "branch": "providers.call { interface: \"scm\", method: \"branch\", params: { root } } answers as graft.snapshot (Snapshot). Croft has no schema for scm yet: these shapes are Graft's own until it does."
     }
   },
+  "x-openers": {
+    "diff": "openers.handle { uris: [croft://local/<id>/<path>?side=worktree|index|<hash>[&pathB64=][&folder=][&untracked=1]], openerId: \"diff\" } to the diff view. A bare file URI (no query) is the working tree side; the view finds out whether git tracks the file.",
+    "review": "openers.handle { uris: [croft://local/<id>/?review=<path>&review=<path>…], openerId: \"review\" } to the changes view: the list narrows to those files (a submodule's file includes its folder), the first one's diff opens, and Show all changes undoes it. Croft's openers.open takes one URI, so a chat's files travel in the query. Both openers answer handled: false for a URI that is not theirs."
+  },
   "x-ui": {
     "ui.statusItem": "Sidecar to host, per croft:// root: { id: \"graft.branch:<root>\", text, tooltip } on open and when HEAD, a ref or the counts change; { id, hidden: true } on close. Text: the branch, then ↑ahead and ↓behind, then (merging) and the like.",
     "ui.badge": "Sidecar to host: { count } is the changed files over every open croft:// root (submodules included, ignored files not); {} clears it."

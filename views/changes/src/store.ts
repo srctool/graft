@@ -30,6 +30,8 @@ export interface State {
   actionError: Problem | null;
   /** A short sentence for the screen reader and the status line. */
   notice: string | null;
+  /** Set while the list is narrowed to the files of a review (S1-17): how many were asked for and how many are shown. */
+  review: { asked: number; shown: number } | null;
 }
 
 export function problemOf(error: unknown): Problem {
@@ -66,7 +68,10 @@ export class ChangesStore {
     failure: null,
     actionError: null,
     notice: null,
+    review: null,
   };
+  /** The project-relative paths a review narrows the list to. */
+  #review: Set<string> | null = null;
 
   constructor(sidecar: Sidecar, root: string) {
     this.#sidecar = sidecar;
@@ -132,15 +137,41 @@ export class ChangesStore {
       const text = JSON.stringify(status.groups);
       const same = text === this.#seen && this.#state.phase === "ready";
       this.#seen = text;
-      const groups = same ? this.#state.groups : groupsOf(status);
+      const groups = same ? this.#state.groups : this.#narrow(groupsOf(status));
       const rows = same ? this.#state.rows : flatten(groups);
       const wanted = prefer ?? this.#state.cursor;
       const cursor = rows.some((r) => r.key === wanted) ? wanted : (rows[0]?.key ?? null);
-      this.#set({ phase: "ready", groups, rows, cursor, failure: null });
+      this.#set({ phase: "ready", groups, rows, cursor, failure: null, review: this.#reviewState(rows) });
     } catch (error) {
       if (this.#state.phase === "ready") this.#set({ actionError: problemOf(error) });
       else this.#set({ phase: "failed", failure: problemOf(error) });
     }
+  }
+
+  /** The rows of the files in the review only, or all of them when there is none. */
+  #narrow(groups: Group[]): Group[] {
+    const wanted = this.#review;
+    if (!wanted) return groups;
+    const keep = (g: Group) => (r: Row) => wanted.has(g.root === "" ? r.file.path : `${g.root}/${r.file.path}`);
+    return groups
+      .map((g) => ({ ...g, staged: g.staged.filter(keep(g)), unstaged: g.unstaged.filter(keep(g)) }))
+      .filter((g) => g.staged.length + g.unstaged.length > 0);
+  }
+
+  #reviewState(rows: Row[]): State["review"] {
+    if (!this.#review) return null;
+    return { asked: this.#review.size, shown: new Set(rows.map((r) => `${r.groupKey}\0${r.file.path}`)).size };
+  }
+
+  /**
+   * Narrows the list to a chat's files (Farmhand's "Review in Graft"), or back to all changes with `null`. Returns
+   * the first row to show, so the caller can open its diff.
+   */
+  async review(paths: readonly string[] | null): Promise<Row | null> {
+    this.#review = paths && paths.length > 0 ? new Set(paths) : null;
+    this.#seen = "";
+    await this.load();
+    return this.#state.rows[0] ?? null;
   }
 
   setCursor(key: string | null): void {

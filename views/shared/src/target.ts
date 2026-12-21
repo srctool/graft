@@ -89,3 +89,38 @@ export function parseDiffUri(uri: string): Target | null {
     ...(url.searchParams.get("untracked") === "1" ? { untracked: true } : {}),
   };
 }
+
+/**
+ * What "Review in Graft" hands over (S1-17): all of a chat's changes as one resource,
+ *
+ *     croft://local/<projectId>/?review=<path>&review=<path>…
+ *
+ * with each path relative to the project root (a file in a submodule includes the submodule's folder). Croft's
+ * `openers.open` takes one URI, so the set travels in the query. The changes view narrows its list to these files.
+ */
+export interface Review {
+  root: string;
+  paths: string[];
+}
+
+export function reviewUri(root: string, paths: readonly string[]): string {
+  const base = root.endsWith("/") ? root : `${root}/`;
+  const query = new URLSearchParams();
+  for (const path of paths) query.append("review", path);
+  return `${base}?${query}`;
+}
+
+/** The review a URI names, or `null` when it is not one (a diff of a file has a path; this has none). */
+export function parseReviewUri(uri: string): Review | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "croft:") return null;
+  const [id, ...rest] = url.pathname.split("/").filter((part) => part !== "");
+  const paths = url.searchParams.getAll("review").filter((path) => path !== "");
+  if (!id || rest.length > 0 || paths.length === 0) return null;
+  return { root: `${url.protocol}//${url.host}/${id}/`, paths };
+}

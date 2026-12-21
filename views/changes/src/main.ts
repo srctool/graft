@@ -6,6 +6,7 @@ import {
   hostSidecar,
   onHostEvent,
   opening,
+  parseReviewUri,
   rootOf,
   SNAPSHOT_CHANGED,
   STATUS_CHANGED,
@@ -13,6 +14,7 @@ import {
 } from "@srctool/graft-shared";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
+import type { Row } from "./model.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
 import { mountToolbar } from "./toolbar-view.ts";
@@ -62,7 +64,7 @@ async function start(): Promise<void> {
     void commitStore.staged(staged.length);
   });
   // Enter or a double click opens the file's diff in the host's diff view: the staged side for a staged row.
-  mountChanges(pane, store, (row) => {
+  const openDiff = (row: Row): void => {
     const group = store.state.groups.find((g) => g.key === row.groupKey);
     if (!group || group.rootIsBytes) return;
     const uri = diffUri(
@@ -73,8 +75,20 @@ async function start(): Promise<void> {
       row.letter === "?",
     );
     void host.request("openers.open", { uri }).catch(() => {});
-  });
+  };
+  mountChanges(pane, store, openDiff);
   void store.load();
+
+  // Farmhand's "Review in Graft": the host hands over one URI with the chat's files. The list narrows to them and the
+  // first one's diff opens. A URI that is not a review of this project is not ours: the host tries the next opener.
+  host.handle("openers.handle", async (params) => {
+    const { uris } = params as { uris?: string[] };
+    const review = (uris ?? []).map(parseReviewUri).find((r) => r !== null);
+    if (!review || review.root !== root) return { handled: false };
+    const first = await store.review(review.paths);
+    if (first) openDiff(first);
+    return { handled: true };
+  });
 
   // Look again when the sidecar says the list moved, and as a fallback when the view comes back or the window gets
   // focus (a host that doesn't deliver events).
