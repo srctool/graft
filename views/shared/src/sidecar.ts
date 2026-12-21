@@ -16,3 +16,18 @@ export function hostSidecar(host: ViewHost): Sidecar {
     call: (method, params) => host.request("sidecar.call", { method, params }),
   };
 }
+
+/** A sidecar that opens the session (`graft.open`) once, before its first call: a part of a view may be used before the list has loaded. */
+export function opening(sidecar: Sidecar, root: string): Sidecar {
+  let opened: Promise<unknown> | null = null;
+  return {
+    async call(method, params) {
+      opened ??= sidecar.call("graft.open", { root }).catch((error) => {
+        opened = null;
+        throw error;
+      });
+      await opened;
+      return sidecar.call(method, params);
+    },
+  };
+}

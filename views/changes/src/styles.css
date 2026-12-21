@@ -331,3 +331,115 @@ button:focus-visible,
 .commit-row .why {
   color: var(--g-dim);
 }
+
+/* The toolbar */
+.syncbar {
+  border-bottom: 1px solid var(--g-line);
+  padding: 4px 8px;
+  position: relative;
+}
+.syncbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.syncbar-row .grow {
+  flex: 1;
+}
+.branch-button {
+  font-weight: 600;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.counts {
+  color: var(--g-dim);
+}
+.syncbar button.more {
+  padding: 0 4px;
+  margin-left: -4px;
+}
+.syncbar .menu {
+  position: absolute;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--g-bg, Canvas);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 2px;
+}
+.syncbar .menu[hidden],
+.syncbar .popup[hidden] {
+  display: none;
+}
+.syncbar .popup {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  background: var(--g-bg, Canvas);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 4px;
+  margin-top: 2px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+.syncbar .filter {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.syncbar .filter:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.branch-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+.branch-list .option {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: default;
+}
+.branch-list .option.active {
+  background: var(--g-active);
+}
+.branch-list .option.disabled {
+  color: var(--g-dim);
+}
+.branch-list .option.current .name {
+  font-weight: 600;
+}
+.branch-list .detail,
+.branch-list .empty {
+  color: var(--g-dim);
+}
+.syncbar-status {
+  color: var(--g-dim);
+  min-height: 0;
+}
+.syncbar-problem .problem {
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-top: 4px;
+}
+.syncbar-problem pre {
+  white-space: pre-wrap;
+  margin: 4px 0;
+}
