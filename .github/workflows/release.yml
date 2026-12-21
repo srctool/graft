@@ -1,0 +1,109 @@
+# Releases (#288): a tag `v<semver>` packs one unsigned `.sprout` per target, validates it and
+# attaches it, with SHA256SUMS, to a draft GitHub release that is published by hand. A manual run
+# (workflow_dispatch) and a pull request that touches the packing do everything except the release and
+# leave the files as workflow artifacts, so the packing is tried before a tag is.
+#
+# Unsigned for now: Croft's `sprout` CLI has `dev` and `validate` but no `pack` or `sign`, so
+# scripts/pack-sprout.py packs in Croft's layout and the release notes say the files are unsigned.
+# Graft's own release plan (signed files, `graft-cli` archives, SBOM) starts when `sprout sign` exists and the CLI does (S3).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/pack-sprout.py"
+      - "sprout.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The Croft CLI that validates the packed folder; moves with the `api` in sprout.toml.
+  CROFT_TAG: v0.6.0
+
+jobs:
+  pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, triple: aarch64-apple-darwin }
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc }
+          - { os: ubuntu-latest, triple: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # The compiler comes from rust-toolchain.toml, as in CI.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install && rustup target add ${{ matrix.triple }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: cargo build --release -p graft-sidecar --target ${{ matrix.triple }}
+      - name: Pack
+        shell: bash
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          ext=""; [ "${{ runner.os }}" = "Windows" ] && ext=".exe"
+          python3 scripts/pack-sprout.py pack \
+            --triple "${{ matrix.triple }}" \
+            --sidecar "target/${{ matrix.triple }}/release/graft-sidecar$ext" \
+            --out dist-sprout ${TAG:+--tag "$TAG"}
+      - name: Check the package and validate the unpacked sprout
+        shell: bash
+        run: |
+          cargo install --locked --git https://github.com/srctool/croft --tag "$CROFT_TAG" sprout-cli
+          python3 scripts/pack-sprout.py check dist-sprout/*.sprout --unpack unpacked
+          sprout validate unpacked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sprout-${{ matrix.triple }}
+          path: dist-sprout/*.sprout
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          pattern: sprout-*
+          merge-multiple: true
+      - name: Checksums and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd files && sha256sum *.sprout > SHA256SUMS)
+          version="${TAG#v}"
+          # The changelog section of this version; a release without one is not ready.
+          awk -v v="$version" '$0 ~ "^## \\[?"v"\\]?( |$)" {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "CHANGELOG.md has no section for $version"; exit 1; fi
+          {
+            echo
+            echo "**These files are unsigned.** Croft installs an unsigned sprout after a warning and asks you to confirm it. Check the download against \`SHA256SUMS\`. Signed releases follow when Croft ships \`sprout sign\`."
+          } >> notes.md
+          cat notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""; case "$TAG" in *-*) flags="--prerelease" ;; esac
+          gh release create "$TAG" files/* --draft $flags --title "Graft $TAG" --notes-file notes.md --verify-tag
