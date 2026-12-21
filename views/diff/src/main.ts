@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { hostSidecar, parseDiffUri, ViewHost } from "@srctool/graft-shared";
+import { hostSidecar, onHostEvent, parseDiffUri, rootOf, STATUS_CHANGED, ViewHost } from "@srctool/graft-shared";
 import type { Mode } from "./rows.ts";
 import { DiffStore } from "./store.ts";
 
@@ -28,6 +28,14 @@ host.handle("openers.handle", async (params) => {
 const look = () => {
   if (store.state.phase === "ready") void store.reload();
 };
+// The file may have changed under the open diff. The sidecar's `graft.statusChanged` only says the *list* of changed
+// files moved, which an edit inside an already changed file doesn't do, so the view also listens to the host's own
+// `fs.changed` for its root.
+for (const topic of [STATUS_CHANGED, "fs.changed"]) {
+  onHostEvent(host, topic, (payload) => {
+    if (rootOf(payload) === store.state.target?.root) look();
+  });
+}
 host.handle("lifecycle.shown", look);
 window.addEventListener("focus", look);
 

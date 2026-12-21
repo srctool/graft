@@ -73,7 +73,7 @@ def check_protocol(errors: list[str]) -> None:
         return set(re.findall(r'"([^"]+)"', text[start + len(marker) : end]))
 
     methods = set(schema.get("x-methods", {}))
-    events = {name for name in schema.get("x-events", {}) if name.startswith("graft.")}
+    events = {name for name in schema.get("x-events", {}) if name.startswith("srctool.graft.")}
     for label, found in (
         ("methods.ts METHODS", listed(source, "export const METHODS = [")),
         ("sidecar METHODS", listed(sidecar, "pub const METHODS: &[&str] = &[")),

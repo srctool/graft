@@ -105,6 +105,8 @@ class SidecarProcess {
   readonly #pending = new Map<number, (message: Record<string, unknown>) => void>();
   #buffer = Buffer.alloc(0);
   #next = 1;
+  /** What the sidecar asks of the host (`fs.localPath`, `events.subscribe`) and tells it (`events.publish`). */
+  onFromSidecar: (message: Record<string, unknown>) => unknown = () => null;
 
   constructor(env: NodeJS.ProcessEnv) {
     if (!existsSync(SIDECAR))
@@ -112,6 +114,8 @@ class SidecarProcess {
     this.#child = spawn(SIDECAR, [], { env, stdio: ["pipe", "pipe", "pipe"] });
     this.#child.stdout.on("data", (chunk: Buffer) => this.#read(chunk));
     this.#child.stderr.on("data", () => {});
+    // The test may end (and kill the sidecar) while it is still answering a request of ours.
+    this.#child.stdin.on("error", () => {});
   }
 
   #read(chunk: Buffer): void {
@@ -126,6 +130,11 @@ class SidecarProcess {
       const body = this.#buffer.subarray(start, start + length).toString("utf8");
       this.#buffer = this.#buffer.subarray(start + length);
       const message = JSON.parse(body) as Record<string, unknown>;
+      if (typeof message.method === "string") {
+        const result = this.onFromSidecar(message);
+        if (message.id !== undefined) this.#write({ jsonrpc: "2.0", id: message.id, ...(result as object) });
+        continue;
+      }
       const waiting = typeof message.id === "number" ? this.#pending.get(message.id) : undefined;
       if (waiting && typeof message.id === "number") {
         this.#pending.delete(message.id);
@@ -136,12 +145,21 @@ class SidecarProcess {
 
   request(method: string, params: unknown): Promise<Record<string, unknown>> {
     const id = this.#next++;
-    const body = Buffer.from(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
     return new Promise((resolveReply) => {
       this.#pending.set(id, resolveReply);
-      this.#child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
-      this.#child.stdin.write(body);
+      this.#write({ jsonrpc: "2.0", id, method, params });
     });
+  }
+
+  /** A notification to the sidecar. */
+  notify(method: string, params: unknown): void {
+    this.#write({ jsonrpc: "2.0", method, params });
+  }
+
+  #write(message: unknown): void {
+    const body = Buffer.from(JSON.stringify(message));
+    this.#child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
+    this.#child.stdin.write(body);
   }
 
   stop(): void {
@@ -157,6 +175,10 @@ export interface Host {
   calls: string[];
   /** Every answer the sidecar gave, as text: a test checks that no secret is in any of them. */
   replies: string[];
+  /** Every request or notification the sidecar sent the host, in order. */
+  hostCalls: string[];
+  /** What Croft's file watcher does: tells the sidecar these paths (relative to the project) changed. */
+  fsChanged(paths: string[]): void;
   close(): Promise<void>;
 }
 
@@ -200,12 +222,26 @@ const PAGE = `<!doctype html>
     if (typeof method !== "string" || id === undefined) return;
     if (method === "projects.active") return send(frame, { id, result: { project: { id: "p", name: "demo" } } });
     if (method === "openers.open") { openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
+    if (method === "events.subscribe") {
+      await window.sidecarCall("host.subscribe", { topic: params.topic });
+      (frame.topics ||= new Set()).add(params.topic);
+      return send(frame, { id, result: null });
+    }
     if (method === "sidecar.call") {
       const reply = await window.sidecarCall(params.method, params.params);
       return send(frame, reply.ok ? { id, result: reply.result } : { id, error: reply.error });
     }
     send(frame, { id, error: { code: -32601, message: "Method not found: " + method } });
   });
+  // The host delivers a published event to every frame that subscribed to its topic.
+  setInterval(async () => {
+    const reply = await window.sidecarCall("host.events");
+    for (const { topic, payload } of reply.result || []) {
+      for (const frame of [changes, diff]) {
+        if (frame.topics && frame.topics.has(topic)) send(frame, { method: "events.event", params: { topic, payload } });
+      }
+    }
+  }, 100);
   for (const frame of [changes, diff]) {
     frame.addEventListener("load", () => {
       if (!frame.src) return;
@@ -225,12 +261,38 @@ export async function startHost(
   const calls: string[] = [];
   const replies: string[] = [];
 
-  const toFolder = (root: unknown): unknown =>
-    typeof root === "string" && root.startsWith(PROJECT)
-      ? join(repo.dir, decodeURIComponent(root.slice(PROJECT.length)))
-      : root;
+  // What Croft does for a sidecar: place the project's folder (`fs.localPath`), accept a watch, and hand the
+  // events the sidecar publishes to the views that subscribed.
+  const hostCalls: string[] = [];
+  const queued: { topic: string; payload: unknown }[] = [];
+  const subscribed = new Set<string>();
+  sidecar.onFromSidecar = (message) => {
+    const method = message.method as string;
+    const params = (message.params ?? {}) as Record<string, unknown>;
+    hostCalls.push(method);
+    if (method === "fs.localPath") {
+      return params.uri === PROJECT
+        ? { result: { path: repo.dir } }
+        : { error: { code: -32002, message: "No such project." } };
+    }
+    if (method === "fs.watch") return { result: { watchId: "w1" } };
+    if (method === "events.publish") {
+      // Croft lets a sprout publish only topics that start with its id.
+      if (!String(params.topic).startsWith("srctool.graft.")) {
+        return { error: { code: -32000, message: 'Topics of srctool.graft start with "srctool.graft.".' } };
+      }
+      queued.push({ topic: String(params.topic), payload: params.payload });
+    }
+    return { result: null };
+  };
 
   const sidecarCall = async (method: string, params: unknown): Promise<Reply> => {
+    // The page asks for the events that arrived since it last asked, and delivers them to its frames.
+    if (method === "host.events") return { ok: true, result: queued.splice(0) };
+    if (method === "host.subscribe") {
+      subscribed.add(String((params as { topic: string }).topic));
+      return { ok: true, result: null };
+    }
     calls.push(method);
     if (failing.delete(method)) {
       return {
@@ -242,8 +304,7 @@ export async function startHost(
         },
       };
     }
-    const mapped = { ...(params as Record<string, unknown>), root: toFolder((params as { root?: unknown }).root) };
-    const reply = await sidecar.request(method, mapped);
+    const reply = await sidecar.request(method, params);
     replies.push(JSON.stringify(reply));
     return reply.error ? { ok: false, error: reply.error as Reply["error"] } : { ok: true, result: reply.result };
   };
@@ -276,6 +337,13 @@ export async function startHost(
     url: `http://127.0.0.1:${port}/`,
     calls,
     replies,
+    hostCalls,
+    fsChanged: (paths) => {
+      const uris = paths.map((p) => PROJECT + p);
+      sidecar.notify("fs.changed", { watchId: "w1", root: PROJECT, paths: uris, kind: "modified" });
+      // The views hear it too, as the host's own `fs.changed` topic.
+      queued.push({ topic: "fs.changed", payload: { root: PROJECT, paths: uris, kind: "modified" } });
+    },
     failNext: (method) => failing.add(method),
     sidecarCall,
     close: () =>

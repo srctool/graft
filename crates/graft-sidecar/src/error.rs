@@ -9,6 +9,7 @@
 //! | -32001 | cancelled | `GRAFT-S-REQUEST-CANCELLED` |
 //! | -32002 | not found: no session for the root, no such branch | `GRAFT-S-SESSION-NOTOPEN`, `GIT-R-REF-NOTFOUND` |
 //! | -32003 | conflict: the branch exists, the selection is stale | `GIT-R-BRANCH-EXISTS`, `GIT-S-STAGE-STALE` |
+//! | -32004 | the host could not place a `croft://` root, or did not answer | `GRAFT-S-ROOT-UNRESOLVED` |
 //! | -32010 | a commit guard blocks | `GIT-C-COMMIT-GUARD` (`data.findings`) |
 //! | -32011 | a push was rejected | `GIT-R-PUSH-REJ` (`data.rejections`) |
 //! | -32012 | local changes are in the way | `GIT-R-WORKTREE-DIRTY` |

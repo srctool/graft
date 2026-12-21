@@ -16,21 +16,43 @@
 //! | `fs.changed` | `{ root, paths, kind? }` | refresh as the Architecture note says |
 //! | `fs.rescan` | `{ root }` | refresh everything |
 //! | `lifecycle.shown` | `{ root? }` | refresh everything stale (one root, or every open one) |
+//!
+//! Requests the sidecar sends to the host (answers come back as responses on the same stream):
+//!
+//! | Method | Params | Why |
+//! |---|---|---|
+//! | `fs.localPath` | `{ uri }` | a `croft://` root names a folder only the host can place (ADR-64) |
+//! | `fs.watch` | `{ uri, recursive: true }` | `fs.changed` under that root (best effort); answers `{ watchId }` |
+//! | `fs.unwatch` | `{ watchId }` | when the root is closed (best effort) |
+//! | `events.publish` | `{ topic, payload }` | `srctool.graft.statusChanged` and `srctool.graft.snapshotChanged` (the answer is dropped) |
+//!
+//! Croft only lets a sprout publish topics that start with its id, so ours are `srctool.graft.*`.
+
+/// The sprout's id: every topic it publishes starts with it (Croft's `events.publish` namespace rule).
+pub const TOPIC_PREFIX: &str = "srctool.graft.";
+
+/// The scheme of a root only the host can resolve.
+const HOST_SCHEME: &str = "croft://";
+
+/// How long the host has to answer a request of ours.
+const HOST_TIMEOUT: Duration = Duration::from_secs(10);
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use graft_core::git::{CancelToken, GitRunner};
 use graft_core::session::{Event, Session, SessionConfig, Sessions};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::error::{RpcError, INVALID_REQUEST, PARSE_ERROR};
 use crate::frame::{read_frame, write_frame};
 use crate::methods::GraphData;
-use crate::wire::{changed_path, root_to_path, snapshot_json};
+use crate::wire::{changed_path, percent_decode, root_to_path, snapshot_json};
 
 /// What handlers know about the request they serve.
 #[derive(Clone)]
@@ -67,6 +89,15 @@ pub struct Server {
     pub(crate) sessions: Sessions,
     pub(crate) graphs: Mutex<HashMap<PathBuf, Arc<GraphData>>>,
     inflight: Mutex<HashMap<String, CancelToken>>,
+    /// `croft://` roots the host has placed, by the root as the client wrote it.
+    roots: Mutex<HashMap<String, PathBuf>>,
+    /// The same, the other way round, for the events.
+    names: Arc<Mutex<HashMap<PathBuf, String>>>,
+    /// The host's watch on each placed root, by the root, to stop it on close.
+    watches: Mutex<HashMap<String, String>>,
+    /// Requests to the host that wait for an answer, by id.
+    host_pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+    host_next: AtomicU64,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -75,37 +106,189 @@ impl Server {
     pub fn new(runner: GitRunner, config: SessionConfig) -> Arc<Self> {
         let (out, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let events = out.clone();
+        let names: Arc<Mutex<HashMap<PathBuf, String>>> = Arc::default();
+        let named = Arc::clone(&names);
+        // An event names its root the way the client did: a `croft://` root stays one, so a view can match it.
+        let root_name = move |root: &PathBuf| -> String {
+            named
+                .lock()
+                .unwrap()
+                .get(root)
+                .cloned()
+                .unwrap_or_else(|| root.to_string_lossy().into_owned())
+        };
+        let published = AtomicU64::new(1);
         let sink: graft_core::session::EventSink = Arc::new(move |event| {
-            let (method, params) = match event {
+            let (topic, payload) = match event {
                 Event::SnapshotChanged { root, snapshot } => {
-                    let mut params = snapshot_json(&snapshot);
-                    params["root"] = json!(root.to_string_lossy());
-                    ("graft.snapshotChanged", params)
+                    let mut payload = snapshot_json(&snapshot);
+                    payload["root"] = json!(root_name(&root));
+                    ("snapshotChanged", payload)
                 }
                 Event::StatusChanged {
                     root,
                     status_version,
                 } => (
-                    "graft.statusChanged",
-                    json!({ "root": root.to_string_lossy(), "statusVersion": status_version }),
+                    "statusChanged",
+                    json!({ "root": root_name(&root), "statusVersion": status_version }),
                 ),
             };
+            // `events.publish` is a request in Croft's API; its answer (null) is dropped on arrival.
+            let id = format!("graft-pub-{}", published.fetch_add(1, Ordering::Relaxed));
             send(
                 &events,
-                &json!({ "jsonrpc": "2.0", "method": method, "params": params }),
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "method": "events.publish",
+                    "params": { "topic": format!("{TOPIC_PREFIX}{topic}"), "payload": payload },
+                }),
             );
         });
         Arc::new(Self {
             sessions: Sessions::new(runner, sink, config),
             graphs: Mutex::new(HashMap::new()),
             inflight: Mutex::new(HashMap::new()),
+            roots: Mutex::new(HashMap::new()),
+            names,
+            watches: Mutex::new(HashMap::new()),
+            host_pending: Mutex::new(HashMap::new()),
+            host_next: AtomicU64::new(1),
             out,
             outbox: Mutex::new(Some(rx)),
         })
     }
 
+    /// The folder a root names, when it needs no question to the host: a `croft://` root must have been
+    /// placed by `graft.open` first.
+    pub(crate) fn path_of(&self, root: &str) -> Result<PathBuf, RpcError> {
+        if root.starts_with(HOST_SCHEME) {
+            return self
+                .roots
+                .lock()
+                .unwrap()
+                .get(root)
+                .cloned()
+                .ok_or_else(|| RpcError::not_open(root));
+        }
+        root_to_path(root)
+    }
+
+    /// Like [`Server::path_of`], but asks the host (`fs.localPath`) to place a `croft://` root it hasn't yet.
+    pub(crate) async fn resolve_root(&self, root: &str) -> Result<PathBuf, RpcError> {
+        if !root.starts_with(HOST_SCHEME) {
+            return root_to_path(root);
+        }
+        if let Some(path) = self.roots.lock().unwrap().get(root) {
+            return Ok(path.clone());
+        }
+        let answer = self
+            .host_call("fs.localPath", json!({ "uri": root }))
+            .await?;
+        let path = answer
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| unresolved(root, "the host's answer has no path"))?;
+        let path = PathBuf::from(path);
+        self.roots
+            .lock()
+            .unwrap()
+            .insert(root.to_owned(), path.clone());
+        self.names
+            .lock()
+            .unwrap()
+            .insert(path.clone(), root.to_owned());
+        Ok(path)
+    }
+
+    /// Forgets a placed root.
+    pub(crate) fn forget_root(&self, root: &str) {
+        if let Some(path) = self.roots.lock().unwrap().remove(root) {
+            self.names.lock().unwrap().remove(&path);
+        }
+    }
+
+    /// A request to the host: its result, or the error it answered with. Ends with an error if the host stays
+    /// silent for [`HOST_TIMEOUT`] or the connection closes.
+    pub(crate) async fn host_call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        let id = format!("graft-{}", self.host_next.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = oneshot::channel();
+        self.host_pending.lock().unwrap().insert(id.clone(), tx);
+        send(
+            &self.out,
+            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+        );
+        let reply = tokio::time::timeout(HOST_TIMEOUT, rx).await;
+        self.host_pending.lock().unwrap().remove(&id);
+        let reply = match reply {
+            Ok(Ok(reply)) => reply,
+            _ => return Err(unresolved(method, "the host did not answer")),
+        };
+        match reply.get("error") {
+            Some(error) => Err(unresolved(
+                method,
+                error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("the host refused"),
+            )),
+            None => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
+        }
+    }
+
+    /// Hands a response from the host to the call waiting for it.
+    fn host_reply(&self, message: &Value) {
+        if let Some(id) = message.get("id").and_then(Value::as_str) {
+            if let Some(tx) = self.host_pending.lock().unwrap().remove(id) {
+                let _ = tx.send(message.clone());
+            }
+        }
+    }
+
+    /// After a `croft://` root is open: ask the host to report changes under it (`fs.watch`, then `fs.changed`
+    /// arrives as a notification). Best effort: a host that can't (or won't) leaves the views to
+    /// `lifecycle.shown` and focus.
+    pub(crate) async fn watch_root(&self, root: &str) {
+        if self.watches.lock().unwrap().contains_key(root) {
+            return;
+        }
+        let Ok(answer) = self
+            .host_call("fs.watch", json!({ "uri": root, "recursive": true }))
+            .await
+        else {
+            return;
+        };
+        if let Some(id) = answer.get("watchId").and_then(Value::as_str) {
+            self.watches
+                .lock()
+                .unwrap()
+                .insert(root.to_owned(), id.to_owned());
+        }
+    }
+
+    /// Stops the host's watch on a root being closed (best effort).
+    pub(crate) async fn unwatch_root(&self, root: &str) {
+        let id = self.watches.lock().unwrap().remove(root);
+        if let Some(id) = id {
+            let _ = self.host_call("fs.unwatch", json!({ "watchId": id })).await;
+        }
+    }
+
+    /// The folder path a changed path from the host names under `root`: a `croft://` URI inside the root, a
+    /// `file://` URI or a path.
+    fn changed_under(&self, root: &str, raw: &str) -> PathBuf {
+        if raw.starts_with(HOST_SCHEME) {
+            let base = self.roots.lock().unwrap().get(root).cloned();
+            if let (Some(base), Some(rest)) = (base, raw.strip_prefix(root)) {
+                return base.join(percent_decode(rest.trim_start_matches('/')));
+            }
+        }
+        changed_path(raw)
+    }
+
     pub(crate) fn session(&self, root: &str) -> Result<Arc<Session>, RpcError> {
-        let path = root_to_path(root)?;
+        let path = self.path_of(root)?;
         self.sessions
             .get(&path)
             .ok_or_else(|| RpcError::not_open(root))
@@ -128,13 +311,14 @@ impl Server {
                 else {
                     return;
                 };
+                let root = params.get("root").and_then(Value::as_str).unwrap_or("");
                 let paths: Vec<PathBuf> = params
                     .get("paths")
                     .and_then(Value::as_array)
                     .map(|list| {
                         list.iter()
                             .filter_map(Value::as_str)
-                            .map(changed_path)
+                            .map(|raw| self.changed_under(root, raw))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -217,6 +401,15 @@ impl Server {
     }
 }
 
+fn unresolved(what: &str, why: &str) -> RpcError {
+    RpcError::new(
+        -32004,
+        "GRAFT-S-ROOT-UNRESOLVED",
+        "Graft could not get this folder from Croft.",
+    )
+    .with("detail", json!({ "request": what, "reason": why }))
+}
+
 /// Runs the loop until the input ends or the host sends `exit`.
 pub async fn serve<R, W>(server: Arc<Server>, mut input: R, mut output: W) -> std::io::Result<()>
 where
@@ -265,11 +458,10 @@ where
             .and_then(Value::as_str)
             .map(str::to_owned)
         else {
-            // A response to a request we never send, or garbage.
-            if message.get("id").is_some()
-                && message.get("result").is_none()
-                && message.get("error").is_none()
-            {
+            // The host's answer to one of our requests, or garbage.
+            if message.get("result").is_some() || message.get("error").is_some() {
+                server.host_reply(&message);
+            } else if message.get("id").is_some() {
                 let error = RpcError::new(
                     INVALID_REQUEST,
                     "GRAFT-S-REQUEST-INVALID",

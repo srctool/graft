@@ -170,9 +170,12 @@ impl Server {
     // ---------------------------------------------------------- session
 
     async fn open(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
-        let path = root_to_path(&p.root)?;
+        let path = self.resolve_root(&p.root).await?;
         let this = Arc::clone(self);
         let opened = blocking(move || this.sessions.open(&path)).await??;
+        if p.root.starts_with("croft://") && opened.session.is_some() {
+            self.watch_root(&p.root).await;
+        }
         let snapshot = opened
             .session
             .as_ref()
@@ -186,7 +189,12 @@ impl Server {
     }
 
     async fn close(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
-        let path = root_to_path(&p.root)?;
+        // A root the host never placed has nothing to close.
+        let Ok(path) = self.path_of(&p.root) else {
+            return Ok(json!({}));
+        };
+        self.unwatch_root(&p.root).await;
+        self.forget_root(&p.root);
         let this = Arc::clone(self);
         blocking(move || {
             this.graphs.lock().unwrap().remove(&path);
@@ -502,7 +510,12 @@ impl Server {
                 }
             };
             let mut request = PushRequest::branch(remote.clone());
-            request.target = PushTarget::Branch(p.branch);
+            // `git push -u <remote>` with no branch is refused by git ("the current branch has no upstream"), so a
+            // first push names the current branch.
+            let branch = p
+                .branch
+                .or_else(|| p.set_upstream.then(|| current.clone()).flatten());
+            request.target = PushTarget::Branch(branch);
             request.set_upstream = p.set_upstream;
             request.force_with_lease = p.force_with_lease;
             let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
@@ -572,7 +585,7 @@ impl Server {
 
     async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
-        let path = root_to_path(&p.root)?;
+        let path = self.path_of(&p.root)?;
         let filter = p.filter.unwrap_or_default();
         let scope = if filter.refs.is_empty() {
             LogScope::All {
