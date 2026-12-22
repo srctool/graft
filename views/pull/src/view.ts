@@ -7,7 +7,7 @@
  * `textContent`; Markdown goes through the shared renderer, which makes no markup from text and loads no image.
  */
 
-import type { ChangedFile, Commit, Person, PullDetailResult, TimelineItem } from "@srctool/graft-protocol";
+import type { Commit, Person, PullDetailResult, TimelineItem } from "@srctool/graft-protocol";
 import {
   button,
   checksLabel,
@@ -21,7 +21,8 @@ import {
   signInForm,
   stateLabel,
 } from "@srctool/graft-shared";
-import { eventText, headline, isGithubUrl, mergeText, plural, reviewVerdict, statusLetter } from "./format.ts";
+import { fileRow, filesPanel } from "./files.ts";
+import { eventText, headline, isGithubUrl, mergeText, plural, reviewVerdict } from "./format.ts";
 import type { PageState, PullStore, State, Tab } from "./store.ts";
 
 export interface PullHooks {
@@ -201,14 +202,6 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
       el("code", { class: "sha", text: commit.sha.slice(0, 7), attrs: { title: commit.sha } }),
     ]);
 
-  const fileRow = (file: ChangedFile) =>
-    el("li", {}, [
-      el("span", { class: `letter ${file.status}`, text: statusLetter(file.status), attrs: { title: file.status } }),
-      el("span", { class: "name path", text: file.previousPath ? `${file.previousPath} → ${file.path}` : file.path }),
-      el("span", { class: "added", text: `+${file.additions}` }),
-      el("span", { class: "removed", text: `−${file.deletions}` }),
-    ]);
-
   function checksPanel(s: State): Node[] {
     if (!s.checks) {
       if (s.checksProblem) {
@@ -350,6 +343,13 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
       return;
     }
     const detail = s.detail;
+    // The panel is drawn anew, so the control that had the focus (a file, a toggle) is found again and given it back.
+    const focused = panel.contains(document.activeElement) ? document.activeElement : null;
+    const key = focused?.getAttribute("data-path")
+      ? `[data-path="${CSS.escape(focused.getAttribute("data-path") ?? "")}"]`
+      : focused?.getAttribute("aria-label")
+        ? `[aria-label="${CSS.escape(focused.getAttribute("aria-label") ?? "")}"]`
+        : null;
     header.replaceChildren(...headerNodes(detail));
     switch (s.tab) {
       case "conversation":
@@ -362,9 +362,16 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
         panel.replaceChildren(...checksPanel(s));
         break;
       case "files":
-        panel.replaceChildren(...paged(s.files, "files", "files", fileRow));
+        panel.replaceChildren(
+          ...filesPanel(s, {
+            store,
+            onLink: openLink,
+            list: () => paged(s.files, "files", "files", fileRow(s, store)),
+          }),
+        );
         break;
     }
+    if (key) panel.querySelector<HTMLElement>(key)?.focus();
     side.hidden = s.tab !== "conversation";
     columns.classList.toggle("wide", s.tab !== "conversation");
     side.replaceChildren(...sidebar(detail));

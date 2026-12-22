@@ -314,3 +314,8 @@ function readInline(tokens: Token[], from: number): [Inline[], number] {
   }
   return [out, i];
 }
+
+/** A file offered as rendered Markdown, by its name. */
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown|mdx)$/i.test(path);
+}

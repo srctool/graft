@@ -15,7 +15,7 @@ import type {
   Paged,
   PullDetailResult,
 } from "@srctool/graft-protocol";
-import { type Problem, problemOf, type Sidecar } from "@srctool/graft-shared";
+import { isMarkdownPath, type Mode, type Problem, problemOf, RpcFailure, type Sidecar } from "@srctool/graft-shared";
 
 export type Tab = "conversation" | "commits" | "checks" | "files";
 
@@ -38,6 +38,24 @@ const emptyPage = <T>(): PageState<T> => ({
   problem: null,
 });
 
+/** `diff` is the line diff; `preview` is the file rendered, for the Markdown files that offer it. */
+export type FileView = "diff" | "preview";
+
+/** The selected Markdown file as it is at the pull request's head. */
+export interface Preview {
+  /** The path and the commit the text is for; null before anything is read. */
+  key: string | null;
+  phase: "idle" | "loading" | "ready" | "unavailable" | "failed";
+  text: string;
+  note: string | null;
+  problem: Problem | null;
+}
+
+const NO_PREVIEW: Preview = { key: null, phase: "idle", text: "", note: null, problem: null };
+
+/** Codes of `graft.hosting.file` that mean the file has no text to show, not that reading failed. */
+const NO_TEXT = new Set(["GRAFT-S-HOSTING-NOTTEXT", "GRAFT-S-HOSTING-TOOLARGE"]);
+
 export interface State {
   phase: "loading" | "signedOut" | "noRemote" | "ready" | "failed";
   repo: HostedRepo | null;
@@ -49,6 +67,11 @@ export interface State {
   checksProblem: Problem | null;
   commits: PageState<Commit>;
   files: PageState<ChangedFile>;
+  /** The path picked in Files changed; null (or a path no longer listed) means the first file. */
+  selected: string | null;
+  fileView: FileView;
+  layout: Mode;
+  preview: Preview;
   refreshing: boolean;
   problem: Problem | null;
   ghAvailable: boolean;
@@ -79,6 +102,10 @@ export class PullStore {
       checksProblem: null,
       commits: emptyPage(),
       files: emptyPage(),
+      selected: null,
+      fileView: "diff",
+      layout: "unified",
+      preview: NO_PREVIEW,
       refreshing: false,
       problem: null,
       ghAvailable: false,
@@ -105,6 +132,54 @@ export class PullStore {
     for (const listener of this.#listeners) listener(this.#state);
   }
 
+  get selectedFile(): ChangedFile | null {
+    const { files, selected } = this.#state;
+    return files.items.find((f) => f.path === selected) ?? files.items[0] ?? null;
+  }
+
+  async selectFile(path: string): Promise<void> {
+    this.#set({ selected: path });
+    await this.#readPreview();
+  }
+
+  /** Diff or Preview, kept for every Markdown file of this repository the view shows. */
+  async setFileView(fileView: FileView): Promise<void> {
+    this.#set({ fileView });
+    await this.#readPreview();
+  }
+
+  setLayout(layout: Mode): void {
+    this.#set({ layout });
+  }
+
+  /** The selected Markdown file's text at the head; a removed one as the base branch has it. */
+  async #readPreview(): Promise<void> {
+    const { repo, detail, fileView } = this.#state;
+    const file = this.selectedFile;
+    if (fileView !== "preview" || !repo || !detail || !file || !isMarkdownPath(file.path)) return;
+    const removed = file.status === "removed";
+    const ref = removed ? detail.request.baseRef : detail.request.headSha;
+    const key = `${ref}:${file.path}`;
+    if (this.#state.preview.key === key && this.#state.preview.phase !== "failed") return;
+    if (!ref) {
+      const problem = { message: "GitHub no longer has this pull request's head.", code: "", resetsAt: null };
+      this.#set({ preview: { ...NO_PREVIEW, key, phase: "unavailable", problem } });
+      return;
+    }
+    this.#set({ preview: { ...NO_PREVIEW, key, phase: "loading" } });
+    try {
+      const read = await this.#sidecar.call("graft.hosting.file", { repo, path: file.path, ref });
+      if (this.#state.preview.key !== key) return;
+      const note = removed ? "This pull request removes the file; the version on the base branch is shown." : null;
+      this.#set({ preview: { key, phase: "ready", text: read.text, note, problem: null } });
+    } catch (error) {
+      if (this.#state.preview.key !== key) return;
+      const noText = error instanceof RpcFailure && NO_TEXT.has(error.code);
+      const phase = noText ? "unavailable" : "failed";
+      this.#set({ preview: { key, phase, text: "", note: null, problem: problemOf(error) } });
+    }
+  }
+
   /** Account, repository, then the pull request and its checks. */
   async load(): Promise<void> {
     const generation = ++this.#generation;
@@ -116,6 +191,7 @@ export class PullStore {
       checksProblem: null,
       commits: emptyPage(),
       files: emptyPage(),
+      preview: NO_PREVIEW,
       refreshing: false,
     });
     try {
@@ -136,7 +212,9 @@ export class PullStore {
       if (generation === this.#generation) this.#fail(error);
       return;
     }
-    await this.#readDetail(generation, false);
+    if (!(await this.#readDetail(generation, false))) return;
+    // A tab picked (or restored) while this was loading has read nothing yet.
+    await this.setTab(this.#state.tab);
   }
 
   /** The pull request and the open tab again, keeping what is on screen until the new answer is there. */
@@ -153,7 +231,10 @@ export class PullStore {
     const read = await this.#readDetail(generation, true);
     if (generation !== this.#generation || !read) return;
     if (tab === "commits") await this.#readPage(generation, "commits", "graft.pulls.commits", true);
-    if (tab === "files") await this.#readPage(generation, "files", "graft.pulls.files", true);
+    if (tab === "files") {
+      await this.#readPage(generation, "files", "graft.pulls.files", true);
+      await this.#readPreview();
+    }
     if (generation === this.#generation) this.#set({ refreshing: false });
   }
 
@@ -192,6 +273,7 @@ export class PullStore {
     if (tab === "files" && this.#state.files.phase === "idle") {
       await this.#readPage(generation, "files", "graft.pulls.files", false);
     }
+    if (tab === "files") await this.#readPreview();
   }
 
   #patchPage(key: PageKey, patch: Partial<PageState<unknown>>): void {
@@ -246,7 +328,14 @@ export class PullStore {
   async retryTab(): Promise<void> {
     const { tab } = this.#state;
     if (tab === "commits") await this.#readPage(this.#generation, "commits", "graft.pulls.commits", false);
-    if (tab === "files") await this.#readPage(this.#generation, "files", "graft.pulls.files", false);
+    if (tab === "files") {
+      await this.#readPage(this.#generation, "files", "graft.pulls.files", false);
+      await this.#readPreview();
+    }
+  }
+
+  async retryPreview(): Promise<void> {
+    await this.#readPreview();
   }
 
   async signIn(token: string): Promise<void> {

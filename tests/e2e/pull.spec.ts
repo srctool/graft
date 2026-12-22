@@ -117,7 +117,7 @@ const commits = json("/commits?per_page", [
 ]);
 
 const files = json("/files?per_page", [
-  { filename: "README.md", status: "modified", additions: 10, deletions: 3, patch: "@@ -1 +1 @@\n-a\n+b" },
+  { filename: "README.md", status: "modified", additions: 10, deletions: 3, patch: "@@ -1 +1,2 @@\n-a\n+b\n+c" },
   { filename: "docs/new.md", status: "added", additions: 30, deletions: 0 },
 ]);
 
@@ -179,7 +179,7 @@ test("the Commits, Checks and Files changed tabs read their lists when first loo
   await expect(panel).toContainText("2 tests failed");
 
   await view.getByRole("tab", { name: "Files changed" }).click();
-  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.locator(".files-list").getByRole("listitem")).toHaveCount(2);
   await expect(panel).toContainText("README.md");
   await expect(panel).toContainText("+30");
 
@@ -198,7 +198,7 @@ test("no control writes to GitHub", async ({ page }) => {
       .locator("button, input, textarea, select")
       .evaluateAll((all) => all.filter((el) => (el as HTMLElement).offsetParent).map((el) => el.textContent ?? ""));
     for (const name of names) {
-      expect(name).not.toMatch(/merge|comment|approve|review|close|reopen|submit|edit/i);
+      expect(name).not.toMatch(/\b(merge|comment|approve|review|close|reopen|submit|edit)/i);
     }
   }
   expect(host.github.requests.every((r) => !r.includes("mutation"))).toBe(true);
@@ -258,5 +258,59 @@ test("a URI that is not a pull request is left to another opener", async ({ page
   const { host, view } = await open(page, () => {}, "croft://local/p/a.txt");
   await expect(view.getByText("Open a pull request from the Pull requests view.")).toBeVisible();
   expect(host.github.requests).toEqual([]);
+  await host.close();
+});
+
+const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
+/** The contents API, asked for the raw file, answers with the text itself. */
+const content = (needle: string, text: string): GithubRoute => json(needle, text);
+
+test("a changed README switches between its diff and the rendered file at the pull request's head", async ({
+  page,
+}) => {
+  const readme = content("/contents/README.md", "# Graft\n\nReads **pull requests**.\n");
+  const { host, view } = await open(page, (h) => h.github.routes.push(...routes(), readme));
+  await view.getByRole("tab", { name: "Files changed" }).click();
+  const pane = view.getByRole("region", { name: "README.md" });
+  await expect(pane.locator(".cell.added")).toContainText(["b", "c"]);
+  await expect(pane.locator(".cell.removed")).toContainText("a");
+  await expect(pane.locator(".cell.added").first()).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await pane.getByRole("button", { name: "Side by side view" }).click();
+  await expect(pane.locator(".difftext.split")).toBeVisible();
+  for (const row of await pane.locator(".row.line").all()) expect((await row.boundingBox())?.height).toBeLessThan(30);
+  expect(host.github.requests.some((r) => r.includes("/contents/"))).toBe(false);
+
+  const preview = pane.getByRole("button", { name: "Show the file rendered" });
+  // From the keyboard: the focus stays on the toggle although the pane is drawn anew.
+  await preview.press("Enter");
+  await expect(pane.getByRole("heading", { name: "Graft" })).toBeVisible();
+  await expect(pane.locator(".preview-page strong")).toHaveText("pull requests");
+  await expect(preview).toBeFocused();
+  expect(host.github.requests.some((r) => r.includes("/contents/README.md") && r.includes(HEAD))).toBe(true);
+
+  await preview.press("ControlOrMeta+Alt+m");
+  await expect(pane.locator(".cell.added")).toContainText(["b", "c"]);
+  await host.close();
+});
+
+test("a patch GitHub left out or cut short says so and links to GitHub", async ({ page }) => {
+  const big = json("/files?per_page", [
+    { filename: "big.txt", status: "modified", additions: 9000, deletions: 0 },
+    { filename: "cut.txt", status: "modified", additions: 5, deletions: 0, patch: "@@ -0,0 +1 @@\n+one" },
+    { filename: "logo.png", status: "added", additions: 0, deletions: 0 },
+  ]);
+  const { host, view } = await open(page, (h) => h.github.routes.push(detail(), checks, commits, big));
+  await view.getByRole("tab", { name: "Files changed" }).click();
+  const panel = view.getByRole("tabpanel");
+  await expect(panel).toContainText("too large for GitHub to send.");
+  await panel.getByRole("link", { name: "Open the files on GitHub" }).click();
+  await expect(view.getByRole("alertdialog")).toContainText("https://github.com/srctool/graft/pull/12/files");
+  await view.getByRole("button", { name: /^Cancel/ }).click();
+  await panel.getByRole("button", { name: /cut\.txt/ }).click();
+  await expect(panel).toContainText("too large for GitHub to send whole.");
+  await expect(panel.locator(".cell.added")).toContainText("one");
+  await panel.getByRole("button", { name: /logo\.png/ }).click();
+  await expect(panel).toContainText("binary");
   await host.close();
 });
