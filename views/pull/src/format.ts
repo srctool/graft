@@ -3,11 +3,10 @@
 
 /** The words of the pull request page. */
 
-import type { ChangedFile, ChangeRequest, PullDetailResult, TimelineItem } from "@srctool/graft-protocol";
+import type { ChangedFile, ChangeRequest, PullDetailResult } from "@srctool/graft-protocol";
+import { plural } from "@srctool/graft-shared";
 
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
+export { eventText, isGithubUrl, plural, reviewVerdict } from "@srctool/graft-shared";
 
 const who = (person: { login: string } | null) => person?.login ?? "Someone";
 
@@ -34,47 +33,7 @@ export function mergeText(detail: PullDetailResult): string {
   return "GitHub is still checking whether it can be merged.";
 }
 
-export function reviewVerdict(verdict: Extract<TimelineItem, { kind: "review" }>["verdict"]): string {
-  switch (verdict) {
-    case "approved":
-      return "approved these changes";
-    case "changesRequested":
-      return "requested changes";
-    case "dismissed":
-      return "had their review dismissed";
-    case "pending":
-      return "has a review pending";
-    default:
-      return "reviewed";
-  }
-}
-
-export function eventText(item: Extract<TimelineItem, { kind: "event" }>): string {
-  const actor = who(item.actor);
-  switch (item.event) {
-    case "closed":
-      return `${actor} closed this`;
-    case "merged":
-      return `${actor} merged this`;
-    case "reopened":
-      return `${actor} reopened this`;
-    case "readyForReview":
-      return `${actor} marked this ready for review`;
-    case "convertedToDraft":
-      return `${actor} converted this to a draft`;
-    case "labeled":
-      return `${actor} added the label ${item.detail ?? ""}`.trim();
-    case "unlabeled":
-      return `${actor} removed the label ${item.detail ?? ""}`.trim();
-  }
-}
-
 /** A, M, D, R or C, as git writes them. */
 export function statusLetter(status: ChangedFile["status"]): string {
   return { added: "A", modified: "M", removed: "D", renamed: "R", copied: "C" }[status];
-}
-
-/** Only a github.com page may be opened from a URL that came with the data. */
-export function isGithubUrl(url: string): boolean {
-  return url.startsWith("https://github.com/");
 }

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-.pulls {
+/* A hosted list: pull requests and issues. */
+.pulls,
+.issues {
   display: flex;
   flex-direction: column;
   height: 100vh;

@@ -7,7 +7,9 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./conversation.css": "./src/conversation.css",
     "./diff.css": "./src/diff.css",
+    "./list.css": "./src/list.css",
     "./markdown.css": "./src/markdown.css",
     "./hosting.css": "./src/hosting.css"
   },
