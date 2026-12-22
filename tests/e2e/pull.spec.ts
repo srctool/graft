@@ -138,6 +138,7 @@ async function open(page: Page, setup: (host: Host) => void, uri = "croft://loca
 test("the header, the sidebar, the description, the timeline and the status box", async ({ page }) => {
   const { host, view } = await open(page, (h) => h.github.routes.push(...routes()));
   await expect(view.getByRole("heading", { level: 1 })).toContainText("Add Markdown preview #12");
+  await expect(view.locator(".required-left")).toHaveText("Required and not passed: test (ubuntu)");
   await expect(view.locator(".sub")).toContainText("Open");
   await expect(view.locator(".sub")).toContainText("wiki wants to merge 2 commits from feat/preview into main");
   await expect(view.locator(".sub")).toContainText("+40 −3 in 2 files");
@@ -177,6 +178,13 @@ test("the Commits, Checks and Files changed tabs read their lists when first loo
   await expect(panel.getByRole("listitem")).toHaveCount(2);
   await expect(panel).toContainText("test (ubuntu)");
   await expect(panel).toContainText("2 tests failed");
+  const failed = panel.getByRole("listitem").filter({ hasText: "test (ubuntu)" });
+  await expect(failed.locator(".required")).toHaveText("Required");
+  await expect(failed.locator(".duration")).toHaveText("0 s");
+  await expect(panel.getByRole("listitem").filter({ hasText: "dco" }).locator(".required")).toHaveCount(0);
+  await failed.getByRole("button", { name: /^Details/ }).click();
+  await expect(view.getByRole("alertdialog")).toContainText("https://github.com/x");
+  await view.getByRole("button", { name: /^Cancel/ }).click();
 
   await view.getByRole("tab", { name: "Files changed" }).click();
   await expect(panel.locator(".files-list").getByRole("listitem")).toHaveCount(2);
