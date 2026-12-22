@@ -10,8 +10,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::model::{
-    ChangeRequest, ChangeState, Check, CheckState, ChecksSummary, HostedRepo, Issue, IssueState,
-    Label, Person, ReviewState,
+    ChangeDetail, ChangeRequest, ChangeState, Check, CheckState, ChecksSummary, Commit, EventKind,
+    HostedRepo, Issue, IssueDetail, IssueRef, IssueState, Label, Mergeability, Person, ReviewState,
+    ReviewVerdict, TimelineItem,
 };
 
 /// The host this provider speaks to. GitHub Enterprise Server is not matched in S1b.
@@ -396,6 +397,208 @@ pub fn account(json: &Value) -> Result<Person, MapError> {
         login: login.to_owned(),
         avatar_url: json
             .get("avatar_url")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    })
+}
+
+// ------------------------------------------------------------------------------------------- details
+
+fn text(node: &Value, key: &str) -> String {
+    node.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn count(node: &Value, key: &str) -> u32 {
+    node.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+/// An `Actor` or `User` object: `None` for `null` (a deleted account).
+fn actor(node: Option<&Value>) -> Option<Person> {
+    let node = node?;
+    Some(Person {
+        login: node.get("login")?.as_str()?.to_owned(),
+        avatar_url: node
+            .get("avatarUrl")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    })
+}
+
+fn people(connection: Option<&Value>, inner: Option<&str>) -> Vec<Person> {
+    connection
+        .and_then(|c| c.get("nodes"))
+        .and_then(Value::as_array)
+        .map(|nodes| {
+            nodes
+                .iter()
+                .filter_map(|n| actor(inner.map_or(Some(n), |key| n.get(key))))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The `timelineItems` connection of a pull request or issue: comments, reviews and the events a conversation
+/// shows. An entry of a kind this code does not know is left out. The second value says whether GitHub has
+/// more than it sent.
+pub fn timeline(connection: &Value) -> (Vec<TimelineItem>, bool) {
+    let nodes = connection
+        .get("nodes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let total = connection
+        .get("totalCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let truncated = total > nodes.len() as u64;
+    let mut out = Vec::new();
+    for node in &nodes {
+        let created_at = text(node, "createdAt");
+        let by = actor(node.get("author"));
+        let event = |kind: EventKind, detail: Option<String>| TimelineItem::Event {
+            actor: actor(node.get("actor")),
+            event: kind,
+            detail,
+            created_at: created_at.clone(),
+        };
+        let item = match node.get("__typename").and_then(Value::as_str) {
+            Some("IssueComment") => TimelineItem::Comment {
+                author: by,
+                body: text(node, "body"),
+                created_at: created_at.clone(),
+            },
+            Some("PullRequestReview") => TimelineItem::Review {
+                author: by,
+                verdict: match node.get("state").and_then(Value::as_str) {
+                    Some("APPROVED") => ReviewVerdict::Approved,
+                    Some("CHANGES_REQUESTED") => ReviewVerdict::ChangesRequested,
+                    Some("DISMISSED") => ReviewVerdict::Dismissed,
+                    Some("PENDING") => ReviewVerdict::Pending,
+                    _ => ReviewVerdict::Commented,
+                },
+                body: text(node, "body"),
+                created_at: created_at.clone(),
+            },
+            Some("ClosedEvent") => event(EventKind::Closed, None),
+            Some("MergedEvent") => event(EventKind::Merged, None),
+            Some("ReopenedEvent") => event(EventKind::Reopened, None),
+            Some("ReadyForReviewEvent") => event(EventKind::ReadyForReview, None),
+            Some("ConvertToDraftEvent") => event(EventKind::ConvertedToDraft, None),
+            Some("LabeledEvent") => event(
+                EventKind::Labeled,
+                node.pointer("/label/name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            ),
+            Some("UnlabeledEvent") => event(
+                EventKind::Unlabeled,
+                node.pointer("/label/name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            ),
+            _ => continue,
+        };
+        out.push(item);
+    }
+    (out, truncated)
+}
+
+/// A `PullRequest` node of the detail query: the row fields and the rest.
+pub fn change_detail(node: &Value) -> Result<ChangeDetail, MapError> {
+    let request = change_request(node)?;
+    let mergeable = match node.get("mergeable").and_then(Value::as_str) {
+        Some("MERGEABLE") => Mergeability::Mergeable,
+        Some("CONFLICTING") => Mergeability::Conflicting,
+        _ => Mergeability::Unknown,
+    };
+    let (timeline, timeline_truncated) =
+        node.get("timelineItems").map(timeline).unwrap_or_default();
+    Ok(ChangeDetail {
+        request,
+        body: text(node, "body"),
+        mergeable,
+        reviewers: people(node.get("reviewRequests"), Some("requestedReviewer")),
+        assignees: people(node.get("assignees"), None),
+        milestone: node
+            .pointer("/milestone/title")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        additions: count(node, "additions"),
+        deletions: count(node, "deletions"),
+        changed_files: count(node, "changedFiles"),
+        commits: node
+            .pointer("/commitCount/totalCount")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
+        closing_issues: node
+            .pointer("/closingIssuesReferences/nodes")
+            .and_then(Value::as_array)
+            .map(|nodes| {
+                nodes
+                    .iter()
+                    .filter_map(|n| {
+                        Some(IssueRef {
+                            number: n.get("number")?.as_u64()?,
+                            title: text(n, "title"),
+                            url: text(n, "url"),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        timeline,
+        timeline_truncated,
+    })
+}
+
+/// An `Issue` node of the detail query.
+pub fn issue_detail(node: &Value) -> Result<IssueDetail, MapError> {
+    let (timeline, timeline_truncated) =
+        node.get("timelineItems").map(timeline).unwrap_or_default();
+    Ok(IssueDetail {
+        issue: issue(node)?,
+        body: text(node, "body"),
+        milestone: node
+            .pointer("/milestone/title")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        timeline,
+        timeline_truncated,
+    })
+}
+
+/// One entry of the REST `GET /pulls/{n}/commits`.
+pub fn commit(node: &Value) -> Result<Commit, MapError> {
+    let sha = node
+        .get("sha")
+        .and_then(Value::as_str)
+        .ok_or_else(|| MapError("a commit with no sha".to_owned()))?;
+    let message = node
+        .pointer("/commit/message")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let author = node.get("author").filter(|a| !a.is_null()).and_then(|a| {
+        Some(Person {
+            login: a.get("login")?.as_str()?.to_owned(),
+            avatar_url: a
+                .get("avatar_url")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        })
+    });
+    Ok(Commit {
+        sha: sha.to_owned(),
+        headline: message.lines().next().unwrap_or_default().to_owned(),
+        author,
+        authored_at: node
+            .pointer("/commit/author/date")
             .and_then(Value::as_str)
             .map(str::to_owned),
     })

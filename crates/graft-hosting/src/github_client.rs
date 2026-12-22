@@ -22,8 +22,8 @@ use crate::error::HostError;
 use crate::github::{self, MapError};
 use crate::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::model::{
-    ChangeRequest, ChangedFile, Check, ChecksSummary, FileStatus, HostedRepo, Issue, Page,
-    RateLimit,
+    ChangeDetail, ChangeRequest, ChangedFile, Check, ChecksSummary, Commit, FileStatus, HostedRepo,
+    Issue, IssueDetail, Page, RateLimit,
 };
 
 const API: &str = "https://api.github.com";
@@ -89,6 +89,73 @@ impl Listing {
     }
 }
 
+/// Whose items a list shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    #[default]
+    All,
+    /// Opened by the signed-in account.
+    Author,
+    /// Pull requests that ask the signed-in account for a review.
+    ReviewRequested,
+    /// Issues assigned to the signed-in account.
+    Assigned,
+}
+
+/// What a list asks for: which state, whose, and where to continue.
+#[derive(Clone, Copy, Debug)]
+pub struct ListOptions<'a> {
+    pub listing: Listing,
+    pub filter: Filter,
+    /// The signed-in account's login, for the filters that name it.
+    pub login: Option<&'a str>,
+    /// The `next` of the page before.
+    pub after: Option<&'a str>,
+}
+
+impl<'a> ListOptions<'a> {
+    pub fn new(listing: Listing) -> Self {
+        Self {
+            listing,
+            filter: Filter::All,
+            login: None,
+            after: None,
+        }
+    }
+
+    /// The search words for a filtered list, or `None` for the plain connection.
+    fn search(&self, repo: &HostedRepo, kind: &str) -> Result<Option<String>, HostError> {
+        let qualifier = match self.filter {
+            Filter::All => return Ok(None),
+            Filter::Author => "author",
+            Filter::ReviewRequested => "review-requested",
+            Filter::Assigned => "assignee",
+        };
+        // Words that go into a search string are only ever plain names.
+        let plain = |t: &str| {
+            !t.is_empty()
+                && t.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        };
+        let login = self
+            .login
+            .filter(|l| plain(l))
+            .ok_or(HostError::SignedOut)?;
+        if !plain(&repo.owner) || !plain(&repo.name) {
+            return Err(HostError::NotFound);
+        }
+        let state = match (self.listing, kind) {
+            (Listing::Open, _) => " is:open",
+            (Listing::Closed, _) => " is:closed",
+            (Listing::All, _) => "",
+        };
+        Ok(Some(format!(
+            "repo:{}/{} is:{kind}{state} {qualifier}:{login} sort:updated-desc",
+            repo.owner, repo.name
+        )))
+    }
+}
+
 /// One client for one request or a few: the transport, the token and the state kept for the run.
 pub struct GitHubClient<'a, H: HttpClient> {
     http: &'a H,
@@ -112,6 +179,35 @@ const ISSUE_FIELDS: &str = "number title state url createdAt updatedAt author { 
     comments { totalCount } labels(first: 10) { nodes { name color } } \
     assignees(first: 10) { nodes { login avatarUrl } }";
 
+const ACTOR: &str = "login avatarUrl";
+
+fn timeline_fields(pull: bool) -> String {
+    let review = if pull {
+        format!(
+            "... on PullRequestReview {{ author {{ {ACTOR} }} state body createdAt }} \
+             ... on MergedEvent {{ actor {{ {ACTOR} }} createdAt }} \
+             ... on ReadyForReviewEvent {{ actor {{ {ACTOR} }} createdAt }} \
+             ... on ConvertToDraftEvent {{ actor {{ {ACTOR} }} createdAt }}"
+        )
+    } else {
+        String::new()
+    };
+    let types = if pull {
+        "ISSUE_COMMENT, PULL_REQUEST_REVIEW, CLOSED_EVENT, MERGED_EVENT, REOPENED_EVENT, READY_FOR_REVIEW_EVENT, \
+         CONVERT_TO_DRAFT_EVENT, LABELED_EVENT, UNLABELED_EVENT"
+    } else {
+        "ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT"
+    };
+    format!(
+        "timelineItems(first: 100, itemTypes: [{types}]) {{ totalCount nodes {{ __typename \
+         ... on IssueComment {{ author {{ {ACTOR} }} body createdAt }} {review} \
+         ... on ClosedEvent {{ actor {{ {ACTOR} }} createdAt }} \
+         ... on ReopenedEvent {{ actor {{ {ACTOR} }} createdAt }} \
+         ... on LabeledEvent {{ actor {{ {ACTOR} }} label {{ name }} createdAt }} \
+         ... on UnlabeledEvent {{ actor {{ {ACTOR} }} label {{ name }} createdAt }} }} }}"
+    )
+}
+
 impl<'a, H: HttpClient> GitHubClient<'a, H> {
     pub fn new(http: &'a H, token: Option<&'a str>, state: &'a GitHubState) -> Self {
         Self { http, token, state }
@@ -128,13 +224,26 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         Ok(github::repo_info(&json)?)
     }
 
-    /// A page of pull requests, the most recently updated first. `after` is the `next` of the page before.
+    /// A page of pull requests, the most recently updated first.
     pub async fn pull_requests(
         &self,
         repo: &HostedRepo,
-        listing: Listing,
-        after: Option<&str>,
+        options: ListOptions<'_>,
     ) -> Result<Page<ChangeRequest>, HostError> {
+        if let Some(words) = options.search(repo, "pr")? {
+            let query = format!(
+                "query($q: String!, $first: Int!, $after: String) {{ search(query: $q, type: ISSUE, first: $first, \
+                 after: $after) {{ totalCount: issueCount pageInfo {{ hasNextPage endCursor }} \
+                 nodes {{ ... on PullRequest {{ {PULL_FIELDS} }} }} }} }}"
+            );
+            let data = self
+                .graphql(
+                    &query,
+                    json!({ "q": words, "first": PAGE, "after": options.after }),
+                )
+                .await?;
+            return page(&data["search"], github::change_request);
+        }
         let query = format!(
             "query($owner: String!, $name: String!, $states: [PullRequestState!], $first: Int!, $after: String) {{ \
              repository(owner: $owner, name: $name) {{ pullRequests(states: $states, first: $first, after: $after, \
@@ -144,21 +253,33 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         let data = self
             .graphql(
                 &query,
-                json!({ "owner": repo.owner, "name": repo.name, "states": listing.pull_states(),
-                        "first": PAGE, "after": after }),
+                json!({ "owner": repo.owner, "name": repo.name, "states": options.listing.pull_states(),
+                        "first": PAGE, "after": options.after }),
             )
             .await?;
-        let connection = &data["repository"]["pullRequests"];
-        page(connection, github::change_request)
+        page(&data["repository"]["pullRequests"], github::change_request)
     }
 
     /// A page of issues, the most recently updated first.
     pub async fn issues(
         &self,
         repo: &HostedRepo,
-        listing: Listing,
-        after: Option<&str>,
+        options: ListOptions<'_>,
     ) -> Result<Page<Issue>, HostError> {
+        if let Some(words) = options.search(repo, "issue")? {
+            let query = format!(
+                "query($q: String!, $first: Int!, $after: String) {{ search(query: $q, type: ISSUE, first: $first, \
+                 after: $after) {{ totalCount: issueCount pageInfo {{ hasNextPage endCursor }} \
+                 nodes {{ ... on Issue {{ {ISSUE_FIELDS} }} }} }} }}"
+            );
+            let data = self
+                .graphql(
+                    &query,
+                    json!({ "q": words, "first": PAGE, "after": options.after }),
+                )
+                .await?;
+            return page(&data["search"], github::issue);
+        }
         let query = format!(
             "query($owner: String!, $name: String!, $states: [IssueState!], $first: Int!, $after: String) {{ \
              repository(owner: $owner, name: $name) {{ issues(states: $states, first: $first, after: $after, \
@@ -168,12 +289,11 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         let data = self
             .graphql(
                 &query,
-                json!({ "owner": repo.owner, "name": repo.name, "states": listing.issue_states(),
-                        "first": PAGE, "after": after }),
+                json!({ "owner": repo.owner, "name": repo.name, "states": options.listing.issue_states(),
+                        "first": PAGE, "after": options.after }),
             )
             .await?;
-        let connection = &data["repository"]["issues"];
-        page(connection, github::issue)
+        page(&data["repository"]["issues"], github::issue)
     }
 
     /// One pull request, with the same fields as a row of the list.
@@ -197,6 +317,86 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             return Err(HostError::NotFound);
         }
         Ok(github::change_request(node)?)
+    }
+
+    /// One pull request opened: its description, reviewers, milestone, the issues it closes and the first
+    /// hundred entries of its conversation.
+    pub async fn pull_request_detail(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+    ) -> Result<ChangeDetail, HostError> {
+        let timeline = timeline_fields(true);
+        let query = format!(
+            "query($owner: String!, $name: String!, $number: Int!) {{ repository(owner: $owner, name: $name) {{ \
+             pullRequest(number: $number) {{ {PULL_FIELDS} body mergeable additions deletions changedFiles \
+             commitCount: commits {{ totalCount }} milestone {{ title }} \
+             reviewRequests(first: 20) {{ nodes {{ requestedReviewer {{ ... on User {{ {ACTOR} }} ... on Team {{ login: name }} }} }} }} \
+             assignees(first: 10) {{ nodes {{ {ACTOR} }} }} \
+             closingIssuesReferences(first: 10) {{ nodes {{ number title url }} }} {timeline} }} }} }}"
+        );
+        let data = self
+            .graphql(
+                &query,
+                json!({ "owner": repo.owner, "name": repo.name, "number": number }),
+            )
+            .await?;
+        let node = &data["repository"]["pullRequest"];
+        if node.is_null() {
+            return Err(HostError::NotFound);
+        }
+        Ok(github::change_detail(node)?)
+    }
+
+    /// One issue opened.
+    pub async fn issue_detail(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+    ) -> Result<IssueDetail, HostError> {
+        let timeline = timeline_fields(false);
+        let query = format!(
+            "query($owner: String!, $name: String!, $number: Int!) {{ repository(owner: $owner, name: $name) {{ \
+             issue(number: $number) {{ {ISSUE_FIELDS} body milestone {{ title }} {timeline} }} }} }}"
+        );
+        let data = self
+            .graphql(
+                &query,
+                json!({ "owner": repo.owner, "name": repo.name, "number": number }),
+            )
+            .await?;
+        let node = &data["repository"]["issue"];
+        if node.is_null() {
+            return Err(HostError::NotFound);
+        }
+        Ok(github::issue_detail(node)?)
+    }
+
+    /// One page of a pull request's commits (REST, 100 a page, oldest first).
+    pub async fn pull_commits(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        page: u32,
+    ) -> Result<Page<Commit>, HostError> {
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/commits?per_page={FILES_PER_PAGE}&page={page}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        let answer = self.rest(&path, "application/vnd.github+json").await?;
+        let list: Vec<Value> =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        let items = list
+            .iter()
+            .map(github::commit)
+            .collect::<Result<Vec<_>, MapError>>()?;
+        let next = link_has_next(&answer.headers).then(|| (page + 1).to_string());
+        Ok(Page {
+            items,
+            next,
+            total: None,
+        })
     }
 
     /// The checks of a pull request's head commit, and their rollup.

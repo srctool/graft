@@ -5,7 +5,7 @@
 //! contents, the `ETag` cache, the rate limit, and every error status. No network, no real token.
 
 use graft_hosting::error::HostError;
-use graft_hosting::github_client::{GitHubClient, GitHubState, Listing};
+use graft_hosting::github_client::{Filter, GitHubClient, GitHubState, ListOptions, Listing};
 use graft_hosting::http::{HttpError, HttpRequest};
 use graft_hosting::model::{ChangeState, CheckState, FileStatus, HostedRepo, IssueState};
 use graft_hosting::testing::RecordedHttp;
@@ -66,7 +66,7 @@ async fn a_pull_request_list_is_one_graphql_request_with_its_cursor_and_the_next
     let client = GitHubClient::new(&http, Some(TOKEN), &state);
 
     let first = client
-        .pull_requests(&repo(), Listing::Open, None)
+        .pull_requests(&repo(), ListOptions::new(Listing::Open))
         .await
         .unwrap();
     assert_eq!(
@@ -84,7 +84,13 @@ async fn a_pull_request_list_is_one_graphql_request_with_its_cursor_and_the_next
     assert!(!limit.is_low());
 
     let second = client
-        .pull_requests(&repo(), Listing::Open, first.next.as_deref())
+        .pull_requests(
+            &repo(),
+            ListOptions {
+                after: first.next.as_deref(),
+                ..ListOptions::new(Listing::Open)
+            },
+        )
         .await
         .unwrap();
     assert_eq!(second.items.len(), 1);
@@ -119,10 +125,13 @@ async fn the_closed_listing_asks_for_closed_and_merged_pull_requests_and_closed_
     let state = GitHubState::default();
     let client = GitHubClient::new(&http, Some(TOKEN), &state);
     client
-        .pull_requests(&repo(), Listing::Closed, None)
+        .pull_requests(&repo(), ListOptions::new(Listing::Closed))
         .await
         .unwrap();
-    let issues = client.issues(&repo(), Listing::Closed, None).await.unwrap();
+    let issues = client
+        .issues(&repo(), ListOptions::new(Listing::Closed))
+        .await
+        .unwrap();
     assert_eq!(issues.items[0].state, IssueState::Closed);
     let sent = http.requests();
     assert_eq!(
@@ -186,7 +195,7 @@ async fn a_pull_request_that_is_not_there_is_not_found_in_both_ways_github_says_
     );
     assert_eq!(
         client
-            .pull_requests(&repo(), Listing::Open, None)
+            .pull_requests(&repo(), ListOptions::new(Listing::Open))
             .await
             .unwrap_err(),
         HostError::NotFound
@@ -394,7 +403,7 @@ async fn without_a_token_nothing_is_sent_and_a_failed_connection_is_a_network_er
     let signed_out = GitHubClient::new(&http, None, &state);
     assert_eq!(
         signed_out
-            .pull_requests(&repo(), Listing::Open, None)
+            .pull_requests(&repo(), ListOptions::new(Listing::Open))
             .await
             .unwrap_err(),
         HostError::SignedOut
@@ -431,4 +440,168 @@ fn a_low_allowance_is_less_than_a_tenth() {
     };
     assert!(rate(499).is_low());
     assert!(!rate(500).is_low());
+}
+
+#[tokio::test]
+async fn mine_and_review_requested_are_searches_with_plain_names_only() {
+    let empty = json!({ "data": { "search": { "totalCount": 0,
+        "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } } });
+    let http = RecordedHttp::new()
+        .respond_json(
+            200,
+            &json!({ "data": { "search": { "totalCount": 1,
+            "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [pull(5)] } } }),
+        )
+        .respond_json(200, &empty)
+        .respond_json(200, &empty);
+    let state = GitHubState::default();
+    let client = GitHubClient::new(&http, Some(TOKEN), &state);
+    let mine = ListOptions {
+        filter: Filter::Author,
+        login: Some("octo-cat"),
+        ..ListOptions::new(Listing::Open)
+    };
+    let page = client.pull_requests(&repo(), mine).await.unwrap();
+    assert_eq!((page.items.len(), page.total), (1, Some(1)));
+    let review = ListOptions {
+        filter: Filter::ReviewRequested,
+        login: Some("octo-cat"),
+        ..ListOptions::new(Listing::Closed)
+    };
+    client.pull_requests(&repo(), review).await.unwrap();
+    let assigned = ListOptions {
+        filter: Filter::Assigned,
+        login: Some("octo-cat"),
+        ..ListOptions::new(Listing::All)
+    };
+    client.issues(&repo(), assigned).await.unwrap();
+    let sent = http.requests();
+    assert_eq!(
+        body_of(&sent[0])["variables"]["q"],
+        "repo:srctool/graft is:pr is:open author:octo-cat sort:updated-desc"
+    );
+    assert_eq!(
+        body_of(&sent[1])["variables"]["q"],
+        "repo:srctool/graft is:pr is:closed review-requested:octo-cat sort:updated-desc"
+    );
+    assert_eq!(
+        body_of(&sent[2])["variables"]["q"],
+        "repo:srctool/graft is:issue assignee:octo-cat sort:updated-desc"
+    );
+
+    // A login with search syntax in it never reaches GitHub; nor does a filter with no account.
+    let sneaky = ListOptions {
+        filter: Filter::Author,
+        login: Some("x author:y"),
+        ..ListOptions::new(Listing::Open)
+    };
+    assert_eq!(
+        client.pull_requests(&repo(), sneaky).await.unwrap_err(),
+        HostError::SignedOut
+    );
+    let nobody = ListOptions {
+        filter: Filter::Author,
+        ..ListOptions::new(Listing::Open)
+    };
+    assert_eq!(
+        client.pull_requests(&repo(), nobody).await.unwrap_err(),
+        HostError::SignedOut
+    );
+    assert_eq!(http.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn a_pull_request_opened_has_its_description_reviewers_closing_issues_and_conversation() {
+    let a = json!({ "login": "ana", "avatarUrl": "https://avatars.example/ana" });
+    let mut node = pull(42);
+    node["body"] = json!("Adds **Markdown** preview.\n\nCloses #7");
+    node["mergeable"] = json!("CONFLICTING");
+    node["additions"] = json!(120);
+    node["deletions"] = json!(8);
+    node["changedFiles"] = json!(6);
+    node["commitCount"] = json!({ "totalCount": 3 });
+    node["milestone"] = json!({ "title": "v0.1.0" });
+    node["reviewRequests"] = json!({ "nodes": [
+        { "requestedReviewer": a.clone() }, { "requestedReviewer": { "login": "core-team" } }, { "requestedReviewer": null } ] });
+    node["assignees"] = json!({ "nodes": [a.clone()] });
+    node["closingIssuesReferences"] = json!({ "nodes": [
+        { "number": 7, "title": "Preview Markdown", "url": "https://github.com/srctool/graft/issues/7" } ] });
+    node["timelineItems"] = json!({ "totalCount": 120, "nodes": [
+        { "__typename": "IssueComment", "author": a.clone(), "body": "Looks good", "createdAt": "2026-12-02T10:00:00Z" },
+        { "__typename": "PullRequestReview", "author": a.clone(), "state": "CHANGES_REQUESTED", "body": "", "createdAt": "2026-12-02T11:00:00Z" },
+        { "__typename": "LabeledEvent", "actor": a.clone(), "label": { "name": "ui" }, "createdAt": "2026-12-02T12:00:00Z" },
+        { "__typename": "MergedEvent", "actor": null, "createdAt": "2026-12-03T08:00:00Z" },
+        { "__typename": "SomethingNew", "createdAt": "2026-12-03T09:00:00Z" } ] });
+    let http = RecordedHttp::new().respond_json(
+        200,
+        &json!({ "data": { "repository": { "pullRequest": node } } }),
+    );
+    let state = GitHubState::default();
+    let client = GitHubClient::new(&http, Some(TOKEN), &state);
+    let d = client.pull_request_detail(&repo(), 42).await.unwrap();
+    assert_eq!(d.request.number, 42);
+    assert!(d.body.starts_with("Adds **Markdown**"));
+    assert_eq!(d.mergeable, graft_hosting::model::Mergeability::Conflicting);
+    assert_eq!(
+        d.reviewers
+            .iter()
+            .map(|p| p.login.as_str())
+            .collect::<Vec<_>>(),
+        ["ana", "core-team"]
+    );
+    assert_eq!(
+        (d.additions, d.deletions, d.changed_files, d.commits),
+        (120, 8, 6, 3)
+    );
+    assert_eq!(d.milestone.as_deref(), Some("v0.1.0"));
+    assert_eq!(d.closing_issues[0].number, 7);
+    assert_eq!(
+        d.timeline.len(),
+        4,
+        "an entry of an unknown kind is left out"
+    );
+    assert!(d.timeline_truncated, "120 entries exist, 5 came");
+    let wire = serde_json::to_value(&d.timeline).unwrap();
+    assert_eq!(wire[0]["kind"], "comment");
+    assert_eq!(wire[0]["createdAt"], "2026-12-02T10:00:00Z");
+    assert_eq!(wire[1]["verdict"], "changesRequested");
+    assert_eq!(
+        (wire[2]["event"].as_str(), wire[2]["detail"].as_str()),
+        (Some("labeled"), Some("ui"))
+    );
+    assert_eq!(wire[3]["actor"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_issue_opened_and_a_page_of_commits() {
+    let issue = json!({ "number": 7, "title": "Preview Markdown", "state": "OPEN",
+        "url": "https://github.com/srctool/graft/issues/7", "createdAt": "2026-11-01T00:00:00Z",
+        "updatedAt": "2026-11-02T00:00:00Z", "author": { "login": "wiki" }, "comments": { "totalCount": 1 },
+        "labels": { "nodes": [] }, "assignees": { "nodes": [] }, "body": "I want a preview.", "milestone": null,
+        "timelineItems": { "totalCount": 1, "nodes": [
+            { "__typename": "IssueComment", "author": { "login": "ana" }, "body": "+1", "createdAt": "2026-11-02T00:00:00Z" } ] } });
+    let http = RecordedHttp::new()
+        .respond_json(200, &json!({ "data": { "repository": { "issue": issue } } }))
+        .respond_json(200, &json!({ "data": { "repository": { "issue": null } } }))
+        .respond_with(200, &[], &json!([
+            { "sha": "aaa", "commit": { "message": "feat: one\n\nbody", "author": { "date": "2026-12-01T00:00:00Z" } },
+              "author": { "login": "wiki", "avatar_url": "https://a.example/w" } },
+            { "sha": "bbb", "commit": { "message": "fix: two", "author": { "date": "2026-12-01T01:00:00Z" } }, "author": null } ]));
+    let state = GitHubState::default();
+    let client = GitHubClient::new(&http, Some(TOKEN), &state);
+    let d = client.issue_detail(&repo(), 7).await.unwrap();
+    assert_eq!(
+        (d.issue.number, d.body.as_str(), d.timeline.len()),
+        (7, "I want a preview.", 1)
+    );
+    assert!(!d.timeline_truncated);
+    assert_eq!(
+        client.issue_detail(&repo(), 8).await.unwrap_err(),
+        HostError::NotFound
+    );
+    let commits = client.pull_commits(&repo(), 3, 1).await.unwrap();
+    assert_eq!(commits.items[0].headline, "feat: one");
+    assert_eq!(commits.items[0].author.as_ref().unwrap().login, "wiki");
+    assert!(commits.items[1].author.is_none());
+    assert_eq!(commits.next, None);
 }
