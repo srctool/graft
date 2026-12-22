@@ -25,7 +25,8 @@ import {
 import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
 import type { GraphStore, Problem, State } from "./store.ts";
 
-export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => number } {
+/** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
+export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => number; dispose: () => void } {
   const status = el("div", { class: "status", attrs: { role: "status" } });
   const canvas = el("canvas", { attrs: { "aria-hidden": "true" } });
   const spacer = el("div", { class: "spacer" });
@@ -193,9 +194,10 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     event.preventDefault();
     void store.move(move);
   });
-  new ResizeObserver(resize).observe(scroller);
+  const observer = new ResizeObserver(resize);
+  observer.observe(scroller);
 
-  store.subscribe((state) => {
+  const unsubscribe = store.subscribe((state) => {
     // A selection moved by the keyboard scrolls into view, in the same frame as it is drawn.
     if (state.selected !== null && state.selected !== lastSelected) {
       scroller.scrollTop = scrollToShow(state.selected, scroller.scrollTop, cssH);
@@ -204,7 +206,13 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     schedule();
   });
   resize();
-  return { page };
+  return {
+    page,
+    dispose: () => {
+      observer.disconnect();
+      unsubscribe();
+    },
+  };
 }
 
 function section(title: string, ...nodes: Node[]): HTMLElement {

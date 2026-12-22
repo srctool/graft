@@ -96,3 +96,28 @@ test("a project that is not a repository says so, and the next project is fine",
     await host.close();
   }
 });
+
+test("a diff tab keeps its own file when the project changes", async ({ page }) => {
+  const one = makeRepo({ "f.txt": "one\n" });
+  one.write("f.txt", "one changed\n");
+  const two = makeRepo({ "g.txt": "two\n" });
+  two.write("g.txt", "two changed\n");
+  const host = await startHost(one, { q: two });
+  try {
+    await page.exposeFunction("sidecarCall", host.sidecarCall);
+    await page.goto(host.url);
+    const changes = page.frameLocator("iframe[title=changes]");
+    const diff = page.frameLocator("iframe[title=diff]");
+    await changes.getByRole("option", { name: /^f\.txt, Modified/ }).click();
+    await page.keyboard.press("Enter");
+    await expect(diff.getByText("one changed")).toBeVisible();
+
+    // The side panel moves to project q; the diff tab is still project p's file.
+    host.projectActivated("q");
+    await expect(changes.getByText("g.txt")).toBeVisible();
+    await expect(diff.getByText("one changed")).toBeVisible();
+    await expect(diff.getByText("two changed")).toHaveCount(0);
+  } finally {
+    await host.close();
+  }
+});
