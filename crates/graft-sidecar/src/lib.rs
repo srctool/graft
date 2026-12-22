@@ -7,6 +7,7 @@
 mod contrib;
 pub mod error;
 pub mod frame;
+mod hosting;
 mod mcp;
 mod methods;
 pub mod server;
@@ -35,12 +36,16 @@ pub const METHODS: &[&str] = &[
     "graft.checkout",
     "graft.graph",
     "graft.commit.details",
+    "graft.hosting.account",
+    "graft.hosting.signIn",
+    "graft.hosting.signOut",
 ];
 
 /// The events it sends (notifications).
 pub const EVENTS: &[&str] = &[
     "srctool.graft.snapshotChanged",
     "srctool.graft.statusChanged",
+    "srctool.graft.hostingChanged",
 ];
 
 /// The tools Graft adds to Croft's MCP server, as `sprout.toml` declares them (an agent sees `graft_` before each).

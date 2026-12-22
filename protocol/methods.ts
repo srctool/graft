@@ -386,6 +386,32 @@ export interface DetailsResult {
   files: CommitFile[];
 }
 
+// ----------------------------------------------------------- the hosting account
+
+/**
+ * Who is signed in to GitHub. The token is never here: it lives in Croft's keychain (`secrets`, "github-token")
+ * and in the sidecar's memory, and no method, event or error returns it.
+ */
+export interface HostingAccount {
+  signedIn: boolean;
+  login: string | null;
+  avatarUrl: string | null;
+  /** A token is stored but GitHub refuses it (revoked or expired): the account is signed out until a new one. */
+  tokenRejected: boolean;
+  /** The GitHub CLI is installed and signed in to github.com, so `signIn { source: "gh" }` can take its token. */
+  ghAvailable: boolean;
+}
+
+/**
+ * A personal access token the user typed, or `source: "gh"` for the GitHub CLI's. Errors (-32030): `GRAFT-S-HOSTING-`
+ * `BADTOKEN` (not a token's shape, or GitHub refuses it), `NETWORK`, `DENIED` (Croft did not allow
+ * api.github.com), `NOKEYCHAIN`, `NOGH`, `GITHUB` (another status, in `data.status`).
+ */
+export interface SignInParams {
+  token?: string;
+  source?: "gh";
+}
+
 // -------------------------------------------------------------- the registry
 
 /** Every method: its parameters and its result. */
@@ -408,6 +434,9 @@ export interface GraftMethods {
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
+  "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
+  "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
 }
 
 /**
@@ -420,6 +449,8 @@ export interface GraftEvents {
   "srctool.graft.snapshotChanged": Snapshot & { root: Root };
   /** The list of changed files changed: read `graft.status` again. */
   "srctool.graft.statusChanged": { root: Root; statusVersion: number };
+  /** The account signed in or out: read `graft.hosting.account` again. */
+  "srctool.graft.hostingChanged": { signedIn: boolean; login: string | null };
   "$/progress": { token: string | number; value: Progress };
 }
 
@@ -442,9 +473,16 @@ export const METHODS = [
   "graft.checkout",
   "graft.graph",
   "graft.commit.details",
+  "graft.hosting.account",
+  "graft.hosting.signIn",
+  "graft.hosting.signOut",
 ] as const satisfies readonly (keyof GraftMethods)[];
 
-export const EVENTS = ["srctool.graft.snapshotChanged", "srctool.graft.statusChanged"] as const satisfies readonly (keyof GraftEvents)[];
+export const EVENTS = [
+  "srctool.graft.snapshotChanged",
+  "srctool.graft.statusChanged",
+  "srctool.graft.hostingChanged",
+] as const satisfies readonly (keyof GraftEvents)[];
 
 /** JSON-RPC `error.code` values, with the `data.code` each carries (see `graft-sidecar/src/error.rs`). */
 export const ERRORS = {

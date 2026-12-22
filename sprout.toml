@@ -11,7 +11,10 @@ source = "github:srctool/graft"
 id = "graft"
 required = true
 memory = { views = "40MB", sidecar = "30MB" }
-permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git"] }
+# `network` and `secrets` are for the GitHub account (S1b-8): the sidecar asks Croft to call api.github.com (Croft makes
+# the request, the token travels only in its Authorization header) and keeps the token in Croft's keychain under one
+# name. `gh` is run only to read its sign-in (`gh auth token`), when the user picks it.
+permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git", "gh"], network = ["api.github.com"], secrets = ["github-token"] }
 
 [interfaces]
 provides = ["scm"]

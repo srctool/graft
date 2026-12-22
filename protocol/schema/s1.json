@@ -76,6 +76,18 @@
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
+    },
+    "graft.hosting.account": {
+      "params": "EmptyResult",
+      "result": "HostingAccount"
+    },
+    "graft.hosting.signIn": {
+      "params": "SignInParams",
+      "result": "HostingAccount"
+    },
+    "graft.hosting.signOut": {
+      "params": "EmptyResult",
+      "result": "HostingAccount"
     }
   },
   "x-host-requests": {
@@ -102,6 +114,7 @@
   "x-events": {
     "srctool.graft.snapshotChanged": "SnapshotChangedEvent",
     "srctool.graft.statusChanged": "StatusChangedEvent",
+    "srctool.graft.hostingChanged": "HostingChangedEvent",
     "$/progress": "Progress"
   },
   "$defs": {
@@ -1619,6 +1632,74 @@
       "required": [
         "code"
       ]
+    },
+    "HostingAccount": {
+      "type": "object",
+      "properties": {
+        "signedIn": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "avatarUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tokenRejected": {
+          "type": "boolean"
+        },
+        "ghAvailable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "signedIn",
+        "login",
+        "avatarUrl",
+        "tokenRejected",
+        "ghAvailable"
+      ],
+      "additionalProperties": false
+    },
+    "SignInParams": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "gh"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostingChangedEvent": {
+      "type": "object",
+      "properties": {
+        "signedIn": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "signedIn",
+        "login"
+      ],
+      "additionalProperties": false
     }
   }
 }
