@@ -215,11 +215,20 @@ fn a_path_that_looks_like_a_pattern_means_itself() {
     let repo = sandbox.repo("glob");
     repo.commit("one", |t| {
         t.file("a.md", "plain\n");
-        t.file("*.md", "star\n");
+        t.file("b.md", "plain b\n");
+        t.file("[ab].md", "bracket\n");
     });
-    assert_eq!(text(&sandbox, &repo, FileSource::Index, "*.md"), "star\n");
     assert_eq!(
-        text(&sandbox, &repo, FileSource::Commit("HEAD".into()), "*.md"),
-        "star\n"
+        text(&sandbox, &repo, FileSource::Index, "[ab].md"),
+        "bracket\n"
+    );
+    assert_eq!(
+        text(
+            &sandbox,
+            &repo,
+            FileSource::Commit("HEAD".into()),
+            "[ab].md"
+        ),
+        "bracket\n"
     );
 }
