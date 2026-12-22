@@ -14,6 +14,7 @@ use graft_core::branch::{
 };
 use graft_core::commit::{commit, CommitRequest};
 use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
+use graft_core::file::{read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
 use graft_core::guard::{check_staged, GuardConfig, Severity};
@@ -157,6 +158,7 @@ impl Server {
             }
             "graft.status" => self.status(parse(params)?, &ctx).await,
             "graft.diff" => self.diff(parse(params)?, &ctx).await,
+            "graft.file" => self.file(parse(params)?, &ctx).await,
             "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
             "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
             "graft.commit" => self.commit(parse(params)?, &ctx).await,
@@ -281,6 +283,22 @@ impl Server {
             )?;
             let file = diff.files.iter().find(|f| f.file.path == path);
             Ok(diff_json(file))
+        })
+        .await
+    }
+
+    async fn file(self: &Arc<Self>, p: FileParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let path = p.path.resolve()?;
+        let source = match p.side {
+            Side::Name(name) if name == "index" => FileSource::Index,
+            Side::Name(name) if name == "worktree" => FileSource::Worktree,
+            Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
+            Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
+        };
+        read(session, ctx, move |r| {
+            let file = read_file_text(r.runner(), r.cwd(), &source, &path, r.cancel_token())?;
+            Ok(json!({ "text": file.text, "size": file.size }))
         })
         .await
     }

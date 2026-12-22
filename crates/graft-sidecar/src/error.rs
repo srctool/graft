@@ -21,6 +21,7 @@
 //! | -32018 | the branch is in another worktree | `GIT-R-BRANCH-OTHERWT` |
 //! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL` |
 //! | -32020 | git is missing or too old | `GIT-X-GIT-OLD`, `GIT-X-GIT-SPAWN` |
+//! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
 //!
 //! `data.detail` holds the argv, the exit code and the redacted stderr, for logs and **Show output**; the
 //! message is safe to show.
@@ -30,6 +31,7 @@ use std::sync::OnceLock;
 use graft_core::branch::BranchError;
 use graft_core::commit::CommitError;
 use graft_core::diff::DiffError;
+use graft_core::file::FileError;
 use graft_core::git::GitError;
 use graft_core::guard::{Finding, GuardError, Severity};
 use graft_core::log::LogError;
@@ -62,6 +64,7 @@ pub const CANNOT_STAGE_IN_PARTS: i64 = -32017;
 pub const IN_OTHER_WORKTREE: i64 = -32018;
 pub const GIT_FAILED: i64 = -32019;
 pub const GIT_UNAVAILABLE: i64 = -32020;
+pub const FILE_NOT_TEXT: i64 = -32021;
 
 /// An error as it goes on the wire.
 #[derive(Clone, Debug, PartialEq)]
@@ -208,6 +211,43 @@ impl From<DiffError> for RpcError {
         match error {
             DiffError::Git(e) => e.into(),
             DiffError::Parse(e) => e.into(),
+        }
+    }
+}
+
+impl From<FileError> for RpcError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::Git(e) => e.into(),
+            FileError::NotFound => RpcError::new(
+                NOT_FOUND,
+                "GIT-R-FILE-NOTFOUND",
+                "That file is not there on this side.",
+            ),
+            FileError::NotAFile => RpcError::new(
+                FILE_NOT_TEXT,
+                "GRAFT-S-FILE-NOTAFILE",
+                "That is not a regular file (a folder, a link or a submodule).",
+            ),
+            FileError::NotText => RpcError::new(
+                FILE_NOT_TEXT,
+                "GRAFT-S-FILE-NOTTEXT",
+                "That file is not UTF-8 text.",
+            ),
+            FileError::TooLarge { size, limit } => RpcError::new(
+                FILE_NOT_TEXT,
+                "GRAFT-S-FILE-TOOLARGE",
+                "That file is too large to preview.",
+            )
+            .with("size", json!(size))
+            .with("limit", json!(limit)),
+            // The system's message can name a path outside the repository; the log has the detail.
+            FileError::Io(e) => RpcError::new(
+                GIT_FAILED,
+                "GRAFT-S-FILE-READFAIL",
+                "Could not read that file.",
+            )
+            .with("detail", json!(e.kind().to_string())),
         }
     }
 }

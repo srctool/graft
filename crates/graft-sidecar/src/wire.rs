@@ -186,6 +186,15 @@ pub struct DiffParams {
     pub context: u32,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    pub side: Side,
+}
+
 fn default_context() -> u32 {
     3
 }
