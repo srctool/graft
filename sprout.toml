@@ -44,6 +44,19 @@ part = "graft"
 view = "diff"
 title = "Diff"
 
+# The pull requests view: a repository's pull requests on GitHub, read only (S1b-11).
+[[contributes.views]]
+id = "pulls"
+part = "graft"
+area = "main"
+entry = "views/pulls/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pulls"
+part = "graft"
+view = "pulls"
+title = "Pull requests"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"

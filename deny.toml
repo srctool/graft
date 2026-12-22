@@ -1,5 +1,6 @@
 # Licence and advisory policy for the `licenses` job (CI note, ADR-30).
 # Graft is GPL-3.0-or-later, so it can take Apache-2.0, MIT, BSD, ISC, Zlib, Unicode, MPL-2.0, LGPL and GPL-3.0.
+# PSF-2.0 is allowed by Wiki (2026-12-22): `argparse`, a transitive npm package of markdown-it, has it.
 # Never GPL-2.0-only, EPL-1.0, SSPL or anything non-commercial or proprietary (AGENTS.md section 6).
 
 [graph]
@@ -22,6 +23,7 @@ allow = [
     "Unicode-3.0",
     "Unlicense",
     "0BSD",
+    "PSF-2.0",
 ]
 
 [bans]
