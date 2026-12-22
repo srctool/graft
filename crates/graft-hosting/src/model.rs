@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! The neutral vocabulary (Provider Model): what the lists and views are built from, whatever hosts the code.
+//! Times are the ISO-8601 text the host sent; the views show them as "3 hours ago".
+
+use serde::Serialize;
+
+/// A repository on a host: `github.com`, `owner`, `name`. Hosts other than github.com are named here so a
+/// later provider needs no change to the type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+pub struct HostedRepo {
+    pub host: String,
+    pub owner: String,
+    pub name: String,
+}
+
+impl HostedRepo {
+    pub fn new(host: &str, owner: &str, name: &str) -> Self {
+        Self {
+            host: host.to_ascii_lowercase(),
+            owner: owner.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// `owner/name`, as people write it.
+    pub fn full_name(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+/// A person on the host. `login` is the handle; an account that was deleted is `ghost` with no avatar.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Person {
+    pub login: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Label {
+    pub name: String,
+    /// Six hex digits, no `#`.
+    pub color: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeState {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IssueState {
+    Open,
+    Closed,
+}
+
+/// Where the reviews stand, as the host decides it from the rules of the branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewState {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+    /// The host has no verdict: nobody was asked, or the branch has no rule.
+    None,
+}
+
+/// What one check, or all of them together, came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    Queued,
+    Running,
+    Success,
+    Failure,
+    /// Finished without an opinion (`neutral`), or did not run (`skipped`).
+    Neutral,
+    Skipped,
+    Cancelled,
+    /// Finished, but waits for someone to act (`action_required`).
+    ActionRequired,
+}
+
+impl CheckState {
+    /// Finished and failed in a way that blocks: what makes the dot red.
+    pub fn is_failure(self) -> bool {
+        matches!(self, Self::Failure)
+    }
+
+    /// Not finished: what makes the dot yellow.
+    pub fn is_pending(self) -> bool {
+        matches!(self, Self::Queued | Self::Running)
+    }
+}
+
+/// One check run or commit status on a change request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Check {
+    pub name: String,
+    pub state: CheckState,
+    /// A one-line description, when the host gave one.
+    pub summary: Option<String>,
+    /// The page of the run on the host; the view opens it only after asking.
+    pub url: Option<String>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    /// The branch rules require it to pass.
+    pub required: bool,
+}
+
+/// The checks of a change request: all together, as the host rolls them up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ChecksSummary {
+    pub state: CheckState,
+}
+
+/// A pull request, merge request or the like, as one row of a list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChangeRequest {
+    pub number: u64,
+    pub title: String,
+    pub state: ChangeState,
+    pub draft: bool,
+    pub author: Option<Person>,
+    /// The branch the changes are on, and the branch they go to.
+    pub head_ref: String,
+    pub base_ref: String,
+    /// The commit at the head. A view that opens the change reads files at it.
+    pub head_sha: Option<String>,
+    /// The repository of the head branch when it is another one (a fork); `None` for a branch in the same
+    /// repository, and also when the fork was deleted.
+    pub head_repo: Option<HostedRepo>,
+    pub labels: Vec<Label>,
+    pub comments: u32,
+    pub review: ReviewState,
+    pub checks: Option<ChecksSummary>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub url: String,
+}
+
+/// An issue, as one row of a list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Issue {
+    pub number: u64,
+    pub title: String,
+    pub state: IssueState,
+    pub author: Option<Person>,
+    pub labels: Vec<Label>,
+    pub assignees: Vec<Person>,
+    pub comments: u32,
+    pub created_at: String,
+    pub updated_at: String,
+    pub url: String,
+}
