@@ -4,7 +4,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ChangeRequest } from "@srctool/graft-protocol";
-import { checksLabel, checksTone, relativeTime, resetText, reviewLabel, rowLabel, stateLabel } from "./format.ts";
+import {
+  checksLabel,
+  checksTone,
+  relativeTime,
+  resetText,
+  reviewLabel,
+  rowLabel,
+  stateLabel,
+} from "./hosting-format.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 

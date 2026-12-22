@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffUri, parseDiffUri, parseReviewUri, reviewUri } from "./target.ts";
+import { diffUri, parseDiffUri, parsePullUri, parseReviewUri, reviewUri } from "./target.ts";
 
 const ROOT = "croft://local/p/";
 
@@ -57,4 +57,22 @@ test("anything else is not a review", () => {
 
 test("a file URI from another sprout, with no query, is a diff of the working tree", () => {
   assert.deepEqual(parseDiffUri("croft://local/p/src/a.rs"), { root: ROOT, path: "src/a.rs", side: "worktree" });
+});
+
+test("a pull request URI is the project root with a number, and nothing else", () => {
+  assert.deepEqual(parsePullUri("croft://local/p/?pull=12"), { root: ROOT, number: 12 });
+  for (const uri of [
+    "croft://local/p/?pull=0",
+    "croft://local/p/?pull=abc",
+    "croft://local/p/?pull=-1",
+    "croft://local/p/a.txt?pull=1",
+    "croft://local/p/",
+    "croft://local/?pull=1",
+    "https://github.com/a/b/pull/1",
+    "not a uri",
+  ]) {
+    assert.equal(parsePullUri(uri), null, uri);
+  }
+  assert.equal(parseDiffUri("croft://local/p/?pull=12"), null, "the diff opener leaves it alone");
+  assert.equal(parseReviewUri("croft://local/p/?pull=12"), null, "so does the review opener");
 });

@@ -4,6 +4,7 @@
 import type { ChangeRequest } from "@srctool/graft-protocol";
 import { hostSidecar, ProjectContext, ViewHost } from "@srctool/graft-shared";
 import { PullsPanel } from "./panel.ts";
+import "@srctool/graft-shared/hosting.css";
 import "./styles.css";
 
 const host = new ViewHost();

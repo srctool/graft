@@ -7,8 +7,19 @@
  */
 
 import type { ChangeRequest } from "@srctool/graft-protocol";
-import { button, el } from "@srctool/graft-shared";
-import { checksLabel, checksTone, relativeTime, resetText, reviewLabel, rowLabel, stateLabel } from "./format.ts";
+import {
+  button,
+  checksLabel,
+  checksTone,
+  el,
+  relativeTime,
+  resetText,
+  reviewLabel,
+  rowLabel,
+  safeColor,
+  signInForm,
+  stateLabel,
+} from "@srctool/graft-shared";
 import type { Listing, PullsStore, Scope, State } from "./store.ts";
 
 export interface PullsHooks {
@@ -67,50 +78,6 @@ export function mountPulls(app: HTMLElement, store: PullsStore, hooks: PullsHook
     if (problem) box.append(el("p", { class: "code", text: problem.code }));
     box.append(action("Retry", "Read the pull requests again", () => void store.load()));
     return box;
-  }
-
-  function signInBox(state: State): HTMLElement {
-    const form = el("form", { class: "empty signin" });
-    form.append(
-      el("h2", { text: "Sign in to GitHub" }),
-      el("p", {
-        text: "Graft reads pull requests, issues and checks with a personal access token. It is kept in the system keychain and never written to a file.",
-      }),
-    );
-    const input = el("input", {
-      attrs: {
-        type: "password",
-        autocomplete: "off",
-        spellcheck: "false",
-        "aria-label": "Personal access token",
-        placeholder: "Personal access token",
-      },
-    });
-    const submit = el("button", { class: "action", text: "Sign in", attrs: { type: "submit" } });
-    submit.disabled = state.signingIn;
-    form.append(el("div", { class: "row" }, [input, submit]));
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const token = input.value.trim();
-      input.value = "";
-      if (token) void store.signIn(token);
-    });
-    if (state.ghAvailable) {
-      const gh = button(
-        "Use the GitHub CLI",
-        "Sign in with the token of the GitHub CLI",
-        () => void store.signInWithGh(),
-      );
-      gh.disabled = state.signingIn;
-      form.append(gh);
-    }
-    if (state.signInProblem) {
-      form.append(
-        el("p", { class: "error", text: state.signInProblem.message, attrs: { role: "alert" } }),
-        el("p", { class: "code", text: state.signInProblem.code }),
-      );
-    }
-    return form;
   }
 
   function row(pull: ChangeRequest, index: number): HTMLElement {
@@ -225,7 +192,15 @@ export function mountPulls(app: HTMLElement, store: PullsStore, hooks: PullsHook
         body.replaceChildren(el("div", { class: "empty", text: "Reading pull requests…", attrs: { role: "status" } }));
         break;
       case "signedOut":
-        body.replaceChildren(signInBox(state));
+        body.replaceChildren(
+          signInForm({
+            ghAvailable: state.ghAvailable,
+            signingIn: state.signingIn,
+            problem: state.signInProblem,
+            onToken: (token) => void store.signIn(token),
+            onGh: () => void store.signInWithGh(),
+          }),
+        );
         break;
       case "noRemote":
         body.replaceChildren(
@@ -273,9 +248,4 @@ function action(text: string, label: string, run: () => void): HTMLButtonElement
   b.setAttribute("aria-label", `${text}: ${label}`);
   b.classList.add("action");
   return b;
-}
-
-/** Six hex digits, or a neutral gray: a label color goes into a style, so it is checked first. */
-function safeColor(color: string): string {
-  return /^[0-9a-fA-F]{6}$/.test(color) ? color : "888888";
 }
