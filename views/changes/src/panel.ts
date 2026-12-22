@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+/**
+ * One project's side panel: the toolbar, the changes list and the commit box, with their stores.
+ *
+ * A project switch does not destroy a panel. The view keeps one per project it has shown and only draws the active
+ * one (`attach`), so what the user was writing in a project's commit box, the cursor in its list and a commit that is
+ * still running are there when they switch back. A panel that is not drawn listens to nothing; coming back reloads it.
+ */
+
+import {
+  diffUri,
+  onHostEvent,
+  opening,
+  rootOf,
+  type Sidecar,
+  SNAPSHOT_CHANGED,
+  STATUS_CHANGED,
+  type ViewHost,
+} from "@srctool/graft-shared";
+import { CommitStore } from "./commit.ts";
+import { mountCommitBox } from "./commit-view.ts";
+import type { Row } from "./model.ts";
+import { ChangesStore } from "./store.ts";
+import { ToolbarStore } from "./toolbar.ts";
+import { mountToolbar } from "./toolbar-view.ts";
+import { mountChanges } from "./view.ts";
+
+export class ProjectPanel {
+  readonly root: string;
+  readonly store: ChangesStore;
+  readonly commitStore: CommitStore;
+  readonly toolbar: ToolbarStore;
+  readonly #host: ViewHost;
+  /** What the drawn panel must undo when it is put away: listeners, subscriptions, the mounted parts. */
+  #stop: Array<() => void> = [];
+  /** The staged files as the commit box last heard them: the guards run again only when this changes. */
+  #stagedKey = "";
+
+  constructor(host: ViewHost, sidecar: Sidecar, root: string) {
+    this.#host = host;
+    this.root = root;
+    this.store = new ChangesStore(sidecar, root);
+    this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
+    this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());
+  }
+
+  get attached(): boolean {
+    return this.#stop.length > 0;
+  }
+
+  /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
+  attach(app: HTMLElement): void {
+    this.detach();
+    const bar = document.createElement("section");
+    bar.className = "syncbar";
+    bar.setAttribute("aria-label", "Branch and sync");
+    const pane = document.createElement("section");
+    pane.className = "pane";
+    const box = document.createElement("section");
+    box.className = "commit-box";
+    box.setAttribute("aria-label", "Commit");
+    app.replaceChildren(bar, pane, box);
+    this.#stop.push(mountCommitBox(box, this.commitStore));
+    this.#stop.push(mountToolbar(bar, this.toolbar));
+    this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row)));
+    // The guards look at what is staged: check again whenever the list of staged files changes.
+    this.#stop.push(
+      this.store.subscribe((state) => {
+        if (state.phase !== "ready") return;
+        const key = JSON.stringify(state.groups.map((g) => g.staged.map((r) => r.key)));
+        if (key === this.#stagedKey) return;
+        this.#stagedKey = key;
+        void this.commitStore.staged(state.rows.filter((r) => r.section === "staged").length);
+      }),
+    );
+    // The sidecar says when the list of changed files moved, and when HEAD, a ref or the counts did (a commit or fetch
+    // in a terminal). Events of another project's root are not ours.
+    this.#stop.push(
+      onHostEvent(this.#host, STATUS_CHANGED, (payload) => {
+        if (rootOf(payload) === this.root) this.look();
+      }),
+      onHostEvent(this.#host, SNAPSHOT_CHANGED, (payload) => {
+        if (rootOf(payload) === this.root) void this.toolbar.refresh();
+      }),
+    );
+    // A host that doesn't deliver events still gets a reload when the window gets focus.
+    const onFocus = () => this.look();
+    window.addEventListener("focus", onFocus);
+    this.#stop.push(() => window.removeEventListener("focus", onFocus));
+    void this.toolbar.refresh();
+    // A panel that comes back reloads at once: it heard nothing while it was put away.
+    void this.store.load();
+  }
+
+  /** Stops drawing and listening. The stores, and what they hold, stay. */
+  detach(): void {
+    for (const stop of this.#stop.splice(0).reverse()) stop();
+  }
+
+  /**
+   * Looks again: the list when it is on screen, and the toolbar. A failure on screen stays until Retry, because looking
+   * again behind the user's back would wipe it while they read it.
+   */
+  look(): void {
+    if (!this.attached) return;
+    if (this.store.state.phase === "ready") void this.store.load();
+    void this.toolbar.refresh();
+  }
+
+  /** Enter or a double click opens the file's diff in the host's diff view: the staged side for a staged row. */
+  openDiff(row: Row): void {
+    const group = this.store.state.groups.find((g) => g.key === row.groupKey);
+    if (!group || group.rootIsBytes) return;
+    const uri = diffUri(
+      this.root,
+      row.file,
+      row.section === "staged" ? "index" : "worktree",
+      group.root,
+      row.letter === "?",
+    );
+    void this.#host.request("openers.open", { uri }).catch(() => {});
+  }
+}
