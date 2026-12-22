@@ -237,7 +237,7 @@ const PAGE = `<!doctype html>
     if (!frame) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
-    if (method === "projects.active") return send(frame, { id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "projects.active") return send(frame, { id, result: { project: (await window.sidecarCall("host.active")).result } });
     if (method === "openers.open") { openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
@@ -307,13 +307,22 @@ const GRAPH_PAGE = `<!doctype html>
   });
 </script>`;
 
+/**
+ * `others` are more projects the user can switch to, by project id: `host.projectActivated("q")` selects the one
+ * whose repository is `others.q`, and the views then see `croft://local/q/` as the project root.
+ */
 export async function startHost(
   repo: Repo,
+  others: Record<string, Repo> = {},
 ): Promise<Host & { sidecarCall(method: string, params: unknown): Promise<Reply> }> {
   const sidecar = new SidecarProcess(sandboxEnv(repo.home));
   await sidecar.request("initialize", { protocolVersion: "0.1" });
   const failing = new Set<string>();
   const calls: string[] = [];
+  // The folders behind the projects the host knows, by root; the active project is the selected tab's.
+  const folders = new Map<string, string>([[PROJECT, repo.dir]]);
+  for (const [id, other] of Object.entries(others)) folders.set(`croft://local/${id}/`, other.dir);
+  let active = "p";
   const replies: string[] = [];
 
   // What Croft does for a sidecar: place the project's folder (`fs.localPath`), accept a watch, and hand the
@@ -328,9 +337,8 @@ export async function startHost(
     const params = (message.params ?? {}) as Record<string, unknown>;
     hostCalls.push(method);
     if (method === "fs.localPath") {
-      return params.uri === PROJECT
-        ? { result: { path: repo.dir } }
-        : { error: { code: -32002, message: "No such project." } };
+      const path = folders.get(String(params.uri));
+      return path !== undefined ? { result: { path } } : { error: { code: -32002, message: "No such project." } };
     }
     if (method === "fs.watch") return { result: { watchId: "w1" } };
     if (method === "ui.statusItem") {
@@ -352,6 +360,7 @@ export async function startHost(
   const sidecarCall = async (method: string, params: unknown): Promise<Reply> => {
     // The page asks for the events that arrived since it last asked, and delivers them to its frames.
     if (method === "host.events") return { ok: true, result: queued.splice(0) };
+    if (method === "host.active") return { ok: true, result: { id: active, name: active } };
     if (method === "host.subscribe") {
       subscribed.add(String((params as { topic: string }).topic));
       return { ok: true, result: null };
@@ -411,6 +420,7 @@ export async function startHost(
       queued.push({ topic: "fs.changed", payload: { root: PROJECT, paths: uris, kind: "modified" } });
     },
     projectActivated: (id) => {
+      active = id;
       queued.push({ topic: "project.activated", payload: { id, name: id } });
     },
     failNext: (method) => failing.add(method),
