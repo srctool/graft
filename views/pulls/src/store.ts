@@ -8,26 +8,7 @@
  */
 
 import type { ChangeRequest, HostedRepo, HostingAccount, RateLimit } from "@srctool/graft-protocol";
-import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-
-export interface Problem {
-  message: string;
-  code: string;
-  /** When the allowance renews (seconds since 1970), for a rate limit. */
-  resetsAt: number | null;
-}
-
-export function problemOf(error: unknown): Problem {
-  if (error instanceof RpcFailure) {
-    const at = error.data?.resetsAt;
-    return { message: error.message, code: error.code, resetsAt: typeof at === "number" ? at : null };
-  }
-  return {
-    message: error instanceof Error ? error.message : String(error),
-    code: "GRAFT-V-PULLS-UNKNOWN",
-    resetsAt: null,
-  };
-}
+import { type Problem, problemOf, type Sidecar } from "@srctool/graft-shared";
 
 export type Listing = "open" | "closed";
 export type Scope = "all" | "author" | "reviewRequested";

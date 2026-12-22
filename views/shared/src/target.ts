@@ -124,3 +124,26 @@ export function parseReviewUri(uri: string): Review | null {
   if (!id || rest.length > 0 || paths.length === 0) return null;
   return { root: `${url.protocol}//${url.host}/${id}/`, paths };
 }
+
+/**
+ * The pull request a URI names: the project's root with `?pull=<number>` (S1b-11), as the pull request list hands
+ * it to `openers.open`. `null` for anything else, so Graft's opener leaves it to the next one.
+ */
+export interface PullTarget {
+  root: string;
+  number: number;
+}
+
+export function parsePullUri(uri: string): PullTarget | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "croft:") return null;
+  const [id, ...rest] = url.pathname.split("/").filter((part) => part !== "");
+  const raw = url.searchParams.get("pull") ?? "";
+  if (!id || rest.length > 0 || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
+  return { root: `${url.protocol}//${url.host}/${id}/`, number: Number(raw) };
+}

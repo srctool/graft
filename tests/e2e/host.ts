@@ -25,6 +25,7 @@ const VIEWS: Record<string, string> = {
   "/diff/": join(REPO_ROOT, "views/diff/dist"),
   "/graph/": join(REPO_ROOT, "views/graph/dist"),
   "/pulls/": join(REPO_ROOT, "views/pulls/dist"),
+  "/pull/": join(REPO_ROOT, "views/pull/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -196,6 +197,8 @@ export interface FakeGithub {
 export interface Host {
   /** A page with the pull requests view alone. */
   pullsUrl: string;
+  /** A page with the pull request view alone; `?uri=` is handed to it as `openers.handle`. */
+  pullUrl: string;
   github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
@@ -297,19 +300,20 @@ const PAGE = `<!doctype html>
   }
 </script>`;
 
-// The pull requests view alone. `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
-const PULLS_PAGE = `<!doctype html>
+// A GitHub view alone: the pull requests list, or one pull request (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
+const hostingPage = (view: "pulls" | "pull") => `<!doctype html>
 <meta charset="utf-8">
-<title>Graft test host: pull requests</title>
+<title>Graft test host: ${view}</title>
 <style>html,body{margin:0;height:100%} iframe{border:0;width:1000px;height:600px}</style>
-<iframe id="pulls" title="pulls" sandbox="allow-scripts" src="/pulls/index.html"></iframe>
+<iframe id="view" title="${view}" sandbox="allow-scripts" src="/${view}/index.html"></iframe>
 <script>
-  const pulls = document.getElementById("pulls");
+  const frame = document.getElementById("view");
+  const uri = new URLSearchParams(location.search).get("uri");
   window.opened = [];
-  const send = (message) => pulls.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const topics = new Set();
   window.addEventListener("message", async (event) => {
-    if (event.source !== pulls.contentWindow) return;
+    if (event.source !== frame.contentWindow) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
     if (method === "projects.active") return send({ id, result: { project: (await window.sidecarCall("host.active")).result } });
@@ -331,9 +335,10 @@ const PULLS_PAGE = `<!doctype html>
       if (topics.has(topic)) send({ method: "events.event", params: { topic, payload } });
     }
   }, 100);
-  pulls.addEventListener("load", () => {
+  frame.addEventListener("load", () => {
     send({ id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
     send({ method: "initialized" });
+    if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "pull", reason: "open" } });
   });
 </script>`;
 
@@ -504,9 +509,20 @@ export async function startHost(
     const url = new URL(req.url ?? "/", "http://localhost");
     // The frame is sandboxed, so its origin is opaque and every script and style it loads needs CORS.
     res.setHeader("Access-Control-Allow-Origin", "*");
-    if (url.pathname === "/" || url.pathname === "/graph-host" || url.pathname === "/pulls-host") {
+    if (
+      url.pathname === "/" ||
+      url.pathname === "/graph-host" ||
+      url.pathname === "/pulls-host" ||
+      url.pathname === "/pull-host"
+    ) {
       res.setHeader("Content-Type", "text/html");
-      res.end(url.pathname === "/" ? PAGE : url.pathname === "/graph-host" ? GRAPH_PAGE : PULLS_PAGE);
+      res.end(
+        url.pathname === "/"
+          ? PAGE
+          : url.pathname === "/graph-host"
+            ? GRAPH_PAGE
+            : hostingPage(url.pathname === "/pull-host" ? "pull" : "pulls"),
+      );
       return;
     }
     const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
@@ -528,6 +544,7 @@ export async function startHost(
     url: `http://127.0.0.1:${port}/`,
     graphUrl: `http://127.0.0.1:${port}/graph-host`,
     pullsUrl: `http://127.0.0.1:${port}/pulls-host`,
+    pullUrl: `http://127.0.0.1:${port}/pull-host`,
     github,
     calls,
     replies,

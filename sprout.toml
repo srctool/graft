@@ -57,6 +57,20 @@ part = "graft"
 view = "pulls"
 title = "Pull requests"
 
+# The pull request view: one pull request, laid out like GitHub's page in Graft's style, read only (S1b-12). The
+# list opens it: `openers.open` with croft://local/<id>/?pull=<number>.
+[[contributes.views]]
+id = "pull"
+part = "graft"
+area = "main"
+entry = "views/pull/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pull"
+part = "graft"
+view = "pull"
+title = "Pull request"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -121,10 +135,19 @@ input = "protocol/mcp/commit.json"
 # and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
 #   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
+#   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
 [[contributes.openers]]
 part = "graft"
 id = "diff"
 view = "diff"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pull"
+view = "pull"
 patterns = ["*"]
 rank = -10
 access = "read"

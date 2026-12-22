@@ -1,50 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Colors and sizes come from the host's theme variables when it sets them; the fallbacks are Atom One. */
-:root {
-  color-scheme: light dark;
-  --g-bg: var(--croft-surface, #fafafa);
-  --g-fg: var(--croft-on-surface, #383a42);
-  --g-dim: var(--croft-on-surface-variant, #696c77);
-  --g-line: var(--croft-outline-variant, #dbdbdc);
-  --g-active: var(--croft-surface-container-high, #e5e5e6);
-  --g-focus: var(--croft-primary, #4078f2);
-  --g-pass: #50a14f;
-  --g-fail: #e45649;
-  --g-wait: #c18401;
-  --g-merged: #a626a4;
-  --g-open: #50a14f;
-  --g-closed: #e45649;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --g-bg: var(--croft-surface, #21252b);
-    --g-fg: var(--croft-on-surface, #abb2bf);
-    --g-dim: var(--croft-on-surface-variant, #7f848e);
-    --g-line: var(--croft-outline-variant, #3a3f4b);
-    --g-active: var(--croft-surface-container-high, #2c313a);
-    --g-pass: #98c379;
-    --g-fail: #e06c75;
-    --g-wait: #e5c07b;
-    --g-merged: #c678dd;
-    --g-open: #98c379;
-    --g-closed: #e06c75;
-  }
-}
-body {
-  margin: 0;
-  background: var(--g-bg);
-  color: var(--g-fg);
-  font:
-    13px / 1.4 system-ui,
-    sans-serif;
-}
 .pulls {
   display: flex;
   flex-direction: column;
   height: 100vh;
-}
-[hidden] {
-  display: none;
 }
 .bar {
   display: flex;
@@ -60,55 +18,6 @@ body {
   font-size: 14px;
   font-weight: 600;
   min-width: 12em;
-}
-button,
-select,
-input {
-  font: inherit;
-  color: inherit;
-}
-:focus-visible {
-  outline: 2px solid var(--g-focus);
-  outline-offset: 1px;
-}
-select,
-input {
-  background: var(--g-bg);
-  border: 1px solid var(--g-line);
-  border-radius: 4px;
-  padding: 3px 6px;
-}
-.action,
-.tab {
-  border: 1px solid var(--g-line);
-  background: transparent;
-  border-radius: 4px;
-  padding: 3px 12px;
-  cursor: pointer;
-}
-.tabs {
-  display: flex;
-}
-.tab:first-child {
-  border-radius: 4px 0 0 4px;
-}
-.tab:last-child {
-  border-radius: 0 4px 4px 0;
-  border-left: 0;
-}
-.tab[aria-pressed="true"] {
-  background: var(--g-active);
-  font-weight: 600;
-}
-.notice {
-  padding: 6px 12px;
-  background: var(--g-active);
-  color: var(--g-dim);
-}
-.body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
 }
 .list {
   list-style: none;
@@ -127,26 +36,6 @@ input {
 .row[aria-selected="true"] {
   background: var(--g-active);
 }
-.dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--g-dim);
-  box-sizing: border-box;
-}
-.dot.pass {
-  background: var(--g-pass);
-  border-color: var(--g-pass);
-}
-.dot.fail {
-  background: var(--g-fail);
-  border-color: var(--g-fail);
-}
-.dot.wait {
-  background: var(--g-wait);
-  border-color: var(--g-wait);
-}
 .main {
   flex: 1;
   min-width: 0;
@@ -164,12 +53,6 @@ input {
 .row.draft .name {
   color: var(--g-dim);
 }
-.label {
-  border-radius: 10px;
-  padding: 0 7px;
-  font-size: 11px;
-  border: 1px solid var(--label, var(--g-line));
-}
 .meta {
   color: var(--g-dim);
   overflow-wrap: anywhere;
@@ -180,64 +63,8 @@ input {
   align-items: center;
   flex: none;
 }
-.state {
-  font-weight: 600;
-}
-.state.open {
-  color: var(--g-open);
-}
-.state.closed {
-  color: var(--g-closed);
-}
-.state.merged {
-  color: var(--g-merged);
-}
-.state.draft {
-  color: var(--g-dim);
-}
-.review {
-  color: var(--g-dim);
-}
-.review.approved {
-  color: var(--g-pass);
-}
-.review.changesRequested {
-  color: var(--g-fail);
-}
 .comments::before {
   content: "💬 ";
-}
-.empty {
-  max-width: 34em;
-  margin: 48px auto;
-  padding: 0 16px;
-  text-align: center;
-  color: var(--g-dim);
-}
-.empty h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  color: var(--g-fg);
-}
-.signin .row {
-  display: flex;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  justify-content: center;
-  margin: 12px 0;
-  cursor: auto;
-}
-.signin input {
-  flex: 1;
-  max-width: 22em;
-}
-.error {
-  color: var(--g-fail);
-}
-.code {
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
 }
 .foot {
   display: flex;
