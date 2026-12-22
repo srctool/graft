@@ -44,7 +44,7 @@ pub struct GraphData {
     labels: HashMap<String, Vec<Value>>,
 }
 
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
+pub(crate) fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     serde_json::from_value(params).map_err(|e| RpcError::params(e.to_string()))
 }
 
@@ -57,7 +57,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// A read: runs on a blocking thread, beside other reads.
-async fn read<T: Send + 'static>(
+pub(crate) async fn read<T: Send + 'static>(
     session: Arc<Session>,
     ctx: &Context,
     job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
@@ -173,6 +173,15 @@ impl Server {
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
             "graft.hosting.signOut" => self.hosting_sign_out(&ctx).await,
+            "graft.hosting.repo" => self.hosting_repo(parse(params)?, &ctx).await,
+            "graft.pulls.list" => self.pulls_list(parse(params)?, &ctx).await,
+            "graft.pulls.get" => self.pulls_get(parse(params)?, &ctx).await,
+            "graft.pulls.commits" => self.pulls_commits(parse(params)?, &ctx).await,
+            "graft.pulls.files" => self.pulls_files(parse(params)?, &ctx).await,
+            "graft.pulls.checks" => self.pulls_checks(parse(params)?, &ctx).await,
+            "graft.issues.list" => self.issues_list(parse(params)?, &ctx).await,
+            "graft.issues.get" => self.issues_get(parse(params)?, &ctx).await,
+            "graft.hosting.file" => self.hosting_file(parse(params)?, &ctx).await,
             "providers.call" => self.provide(parse(params)?, &ctx).await,
             "mcp.call" => self.mcp_call(parse(params)?, &ctx).await,
             other => Err(RpcError::method_not_found(other)),

@@ -19,15 +19,19 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use graft_core::git::GitCommand;
 use graft_hosting::error::HostError;
 use graft_hosting::github;
-use graft_hosting::github_client::GitHubState;
+use graft_hosting::github_client::{Filter, GitHubClient, GitHubState, ListOptions, Listing};
 use graft_hosting::http::{HttpClient, HttpError, HttpRequest, HttpResponse};
 use graft_hosting::model::Person;
+use graft_hosting::model::{HostedRepo, RateLimit};
+use graft_hosting::remote::choose_remote;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::error::{RpcError, HOSTING_UNUSABLE};
+use crate::methods::read;
 use crate::server::{Context, HostFailure, Server, TOPIC_PREFIX};
 
 /// The keychain name the manifest declares in `permissions.secrets`.
@@ -67,7 +71,6 @@ struct State {
 pub(crate) struct Hosting {
     state: Mutex<State>,
     /// What the GitHub client keeps between requests (cached answers, the rate limit).
-    #[allow(dead_code)] // read by the methods of S1b-10
     pub(crate) github: GitHubState,
     /// The GitHub CLI to run; `gh` unless a test says another.
     gh: Mutex<Option<PathBuf>>,
@@ -285,12 +288,14 @@ impl Server {
         Ok(())
     }
 
-    /// Whether the GitHub CLI is installed and signed in to github.com. It prints no token for this.
+    /// Whether the GitHub CLI is installed and has a token for github.com. `gh auth token` answers from its own
+    /// files with no network (`gh auth status` asks GitHub, which can hang offline); the output is looked at for
+    /// being there and dropped at once, never kept, logged or sent.
     async fn probe_gh(&self) -> bool {
         let program = self.gh_program();
         tokio::task::spawn_blocking(move || {
-            gh_command(&program, &["auth", "status", "--hostname", "github.com"])
-                .map(|out| out.status.success())
+            gh_command(&program, &["auth", "token", "--hostname", "github.com"])
+                .map(|out| out.status.success() && !out.stdout.iter().all(u8::is_ascii_whitespace))
                 .unwrap_or(false)
         })
         .await
@@ -400,8 +405,7 @@ impl Server {
         );
     }
 
-    /// The signed-in token, for the GitHub client (S1b-9): `None` when signed out.
-    #[allow(dead_code)]
+    /// The signed-in token, for the GitHub client: `None` when signed out.
     pub(crate) fn hosting_token(&self) -> Option<String> {
         self.hosting
             .state
@@ -415,7 +419,6 @@ impl Server {
 
 /// A hosting failure as the error a view receives: one code family, a sentence that says what to do, and the
 /// moment the allowance renews when GitHub said. It holds nothing of the request.
-#[allow(dead_code)] // used by the methods of S1b-10
 pub(crate) fn host_error(error: &HostError) -> RpcError {
     if matches!(error, HostError::Cancelled) {
         return RpcError::cancelled();
@@ -460,6 +463,377 @@ fn gh_command(program: &PathBuf, args: &[&str]) -> std::io::Result<std::process:
         }
     }
     command.output()
+}
+
+// ------------------------------------------------------------------------------------- reading GitHub
+
+/// A repository as a request names it. Only github.com and plain names are served.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RepoParam {
+    host: String,
+    owner: String,
+    name: String,
+}
+
+impl RepoParam {
+    fn resolve(&self) -> Result<HostedRepo, RpcError> {
+        let plain = |t: &str| {
+            !t.is_empty()
+                && t.len() <= 100
+                && t.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        };
+        if !self.host.eq_ignore_ascii_case(github::HOST)
+            || !plain(&self.owner)
+            || !plain(&self.name)
+        {
+            return Err(RpcError::params(
+                "repo is a github.com repository: host, owner, name",
+            ));
+        }
+        Ok(HostedRepo::new(&self.host, &self.owner, &self.name))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RootOnly {
+    root: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListParams {
+    repo: RepoParam,
+    #[serde(default)]
+    listing: Option<String>,
+    #[serde(default)]
+    filter: Option<String>,
+    #[serde(default)]
+    after: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct NumberParams {
+    repo: RepoParam,
+    number: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PagedParams {
+    repo: RepoParam,
+    number: u64,
+    #[serde(default)]
+    after: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct HostedFileParams {
+    repo: RepoParam,
+    path: String,
+    #[serde(rename = "ref")]
+    reference: String,
+}
+
+fn listing_of(text: Option<&str>) -> Result<Listing, RpcError> {
+    match text.unwrap_or("open") {
+        "open" => Ok(Listing::Open),
+        "closed" => Ok(Listing::Closed),
+        "all" => Ok(Listing::All),
+        _ => Err(RpcError::params("listing is open, closed or all")),
+    }
+}
+
+fn filter_of(text: Option<&str>, pulls: bool) -> Result<Filter, RpcError> {
+    match (text.unwrap_or("all"), pulls) {
+        ("all", _) => Ok(Filter::All),
+        ("author", _) => Ok(Filter::Author),
+        ("reviewRequested", true) => Ok(Filter::ReviewRequested),
+        ("assigned", false) => Ok(Filter::Assigned),
+        _ => Err(RpcError::params(if pulls {
+            "filter is all, author or reviewRequested"
+        } else {
+            "filter is all, author or assigned"
+        })),
+    }
+}
+
+/// The page number a request continues from: the `next` of the page before, or the first.
+fn page_of(after: Option<&str>) -> Result<u32, RpcError> {
+    match after {
+        None => Ok(1),
+        Some(text) => text
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=1000).contains(n))
+            .ok_or_else(|| RpcError::params("after is a page number")),
+    }
+}
+
+fn rate_json(rate: Option<RateLimit>) -> Value {
+    rate.map_or(
+        Value::Null,
+        |r| json!({ "limit": r.limit, "remaining": r.remaining, "resetsAt": r.resets_at }),
+    )
+}
+
+impl Server {
+    /// The token for a read, after the keychain was looked at: `SignedOut` when there is none.
+    async fn reading_token(&self) -> Result<String, RpcError> {
+        self.load_account().await?;
+        self.hosting_token()
+            .ok_or_else(|| host_error(&HostError::SignedOut))
+    }
+
+    /// A failed read as the error a view gets. A token GitHub refuses ends the sign-in: the account reads as
+    /// signed out with `tokenRejected`, and the views are told.
+    fn read_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
+        if matches!(error, HostError::SignedOut) {
+            let changed = {
+                let mut state = self.hosting.state.lock().unwrap();
+                let had = state.token.is_some();
+                if had {
+                    state.token = None;
+                    state.account = None;
+                    state.rejected = true;
+                }
+                had
+            };
+            if changed {
+                self.hosting.github.clear();
+                let result = account_json(&self.hosting.state.lock().unwrap());
+                self.publish_hosting(ctx, &result);
+            }
+        }
+        host_error(error)
+    }
+
+    fn login(&self) -> Option<String> {
+        self.hosting
+            .state
+            .lock()
+            .unwrap()
+            .account
+            .as_ref()
+            .map(|a| a.login.clone())
+    }
+
+    /// An answer with the allowance as of the last request beside it.
+    fn with_rate<T: serde::Serialize>(&self, value: &T) -> Result<Value, RpcError> {
+        let mut out =
+            serde_json::to_value(value).map_err(|_| RpcError::internal("hosting answer"))?;
+        out["rateLimit"] = rate_json(self.hosting.github.rate_limit());
+        Ok(out)
+    }
+
+    pub(crate) async fn hosting_repo(
+        self: &Arc<Self>,
+        p: RootOnly,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let urls = read(session, ctx, |w| {
+            // No remotes at all makes `git config` exit 1: that is an empty list.
+            let out = w.run(&GitCommand::read([
+                "config",
+                "-z",
+                "--get-regexp",
+                r"^remote\..*\.url$",
+            ]));
+            Ok(out
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default())
+        })
+        .await?;
+        let remotes: Vec<(String, String)> = urls
+            .split('\0')
+            .filter_map(|entry| {
+                let (key, url) = entry.split_once('\n')?;
+                let name = key.strip_prefix("remote.")?.strip_suffix(".url")?;
+                Some((name.to_owned(), url.to_owned()))
+            })
+            .collect();
+        let remote = choose_remote(
+            remotes.iter().map(|(n, u)| (n.as_str(), u.as_str())),
+            github::HOST,
+        );
+        let mut target = remote.clone();
+        let mut default_branch = None;
+        if let Some(remote) = &remote {
+            // A fork lists its parent's pull requests. Signed out, or offline, the remote itself stands.
+            if let Ok(token) = self.reading_token().await {
+                let http = HostHttp(self);
+                let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+                match client.repo_info(remote).await {
+                    Ok(info) => {
+                        target = Some(info.target().clone());
+                        default_branch = Some(info.default_branch);
+                    }
+                    Err(HostError::SignedOut) => {
+                        return Err(self.read_failed(&HostError::SignedOut, ctx))
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        let mut out = self.with_rate(&json!({ "remote": remote, "target": target }))?;
+        out["defaultBranch"] = json!(default_branch);
+        Ok(out)
+    }
+
+    pub(crate) async fn pulls_list(
+        self: &Arc<Self>,
+        p: ListParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let listing = listing_of(p.listing.as_deref())?;
+        let filter = filter_of(p.filter.as_deref(), true)?;
+        let token = self.reading_token().await?;
+        let login = self.login();
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let options = ListOptions {
+            listing,
+            filter,
+            login: login.as_deref(),
+            after: p.after.as_deref(),
+        };
+        let page = client
+            .pull_requests(&repo, options)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&page)
+    }
+
+    pub(crate) async fn issues_list(
+        self: &Arc<Self>,
+        p: ListParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let listing = listing_of(p.listing.as_deref())?;
+        let filter = filter_of(p.filter.as_deref(), false)?;
+        let token = self.reading_token().await?;
+        let login = self.login();
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let options = ListOptions {
+            listing,
+            filter,
+            login: login.as_deref(),
+            after: p.after.as_deref(),
+        };
+        let page = client
+            .issues(&repo, options)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&page)
+    }
+
+    pub(crate) async fn pulls_get(
+        self: &Arc<Self>,
+        p: NumberParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let detail = client
+            .pull_request_detail(&repo, p.number)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&detail)
+    }
+
+    pub(crate) async fn issues_get(
+        self: &Arc<Self>,
+        p: NumberParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let detail = client
+            .issue_detail(&repo, p.number)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&detail)
+    }
+
+    pub(crate) async fn pulls_commits(
+        self: &Arc<Self>,
+        p: PagedParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let page = page_of(p.after.as_deref())?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let commits = client
+            .pull_commits(&repo, p.number, page)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&commits)
+    }
+
+    pub(crate) async fn pulls_files(
+        self: &Arc<Self>,
+        p: PagedParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let page = page_of(p.after.as_deref())?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let files = client
+            .pull_files(&repo, p.number, page)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&files)
+    }
+
+    pub(crate) async fn pulls_checks(
+        self: &Arc<Self>,
+        p: NumberParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let (summary, checks) = client
+            .pull_request_checks(&repo, p.number)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        self.with_rate(&json!({ "summary": summary, "checks": checks }))
+    }
+
+    pub(crate) async fn hosting_file(
+        self: &Arc<Self>,
+        p: HostedFileParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        if p.path.is_empty() || p.path.starts_with('/') || p.path.split('/').any(|s| s == "..") {
+            return Err(RpcError::params("path is a path inside the repository"));
+        }
+        if p.reference.is_empty() || p.reference.contains(['\0', '\n']) {
+            return Err(RpcError::params("ref is a commit or branch"));
+        }
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let client = GitHubClient::new(&http, Some(&token), &self.hosting.github);
+        let text = client
+            .file_at(&repo, &p.path, &p.reference)
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        let size = text.len();
+        self.with_rate(&json!({ "text": text, "size": size }))
+    }
 }
 
 #[cfg(test)]

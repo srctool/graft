@@ -39,6 +39,15 @@ pub const METHODS: &[&str] = &[
     "graft.hosting.account",
     "graft.hosting.signIn",
     "graft.hosting.signOut",
+    "graft.hosting.repo",
+    "graft.pulls.list",
+    "graft.pulls.get",
+    "graft.pulls.commits",
+    "graft.pulls.files",
+    "graft.pulls.checks",
+    "graft.issues.list",
+    "graft.issues.get",
+    "graft.hosting.file",
 ];
 
 /// The events it sends (notifications).
