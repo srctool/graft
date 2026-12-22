@@ -145,11 +145,32 @@ struct Client {
     host_calls: Vec<(String, Value)>,
     /// The fake host refuses `fs.localPath`.
     deny_places: bool,
+    /// The fake host's keychain (`secrets.*`), by name.
+    vault: HashMap<String, String>,
+    /// The tokens the fake GitHub accepts, with the login each belongs to.
+    github_tokens: HashMap<String, String>,
+    /// Whether the fake host refuses `http.request` (Croft's user said no).
+    deny_http: bool,
+    /// Everything the sidecar sent that the host could show: answers, errors, notifications and the payload of
+    /// every event it published. (Its requests to the keychain and to `http.request` are for the host's eyes only.)
+    visible: Vec<String>,
 }
 
 impl Client {
     async fn start(sandbox: &Sandbox, config: SessionConfig) -> Self {
+        Self::start_with(sandbox, config, None).await
+    }
+
+    /// `gh`: a program that stands for the GitHub CLI.
+    async fn start_with(
+        sandbox: &Sandbox,
+        config: SessionConfig,
+        gh: Option<std::path::PathBuf>,
+    ) -> Self {
         let server = Server::new(sandbox.runner().clone(), config);
+        if let Some(gh) = gh {
+            server.set_gh_program(gh);
+        }
         let (client_io, server_io) = tokio::io::duplex(1 << 20);
         let (server_read, server_write) = tokio::io::split(server_io);
         tokio::spawn(serve(server, BufReader::new(server_read), server_write));
@@ -164,6 +185,10 @@ impl Client {
             places: HashMap::new(),
             host_calls: Vec::new(),
             deny_places: false,
+            vault: HashMap::new(),
+            github_tokens: HashMap::new(),
+            deny_http: false,
+            visible: Vec::new(),
         }
     }
 
@@ -197,9 +222,50 @@ impl Client {
                     }
                 },
                 "fs.watch" => json!({ "jsonrpc": "2.0", "id": id, "result": { "watchId": "w1" } }),
+                "secrets.get" => {
+                    let value = self.vault.get(params["name"].as_str().unwrap());
+                    json!({ "jsonrpc": "2.0", "id": id, "result": { "value": value } })
+                }
+                "secrets.set" => {
+                    self.vault.insert(
+                        params["name"].as_str().unwrap().to_owned(),
+                        params["value"].as_str().unwrap().to_owned(),
+                    );
+                    json!({ "jsonrpc": "2.0", "id": id, "result": null })
+                }
+                "secrets.delete" => {
+                    self.vault.remove(params["name"].as_str().unwrap());
+                    json!({ "jsonrpc": "2.0", "id": id, "result": null })
+                }
+                "http.request" if self.deny_http => {
+                    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "not allowed" } })
+                }
+                "http.request" => {
+                    assert_eq!(
+                        params["url"], "https://api.github.com/user",
+                        "only /user in S1b-8"
+                    );
+                    let header = params["headers"]["Authorization"].as_str().unwrap_or("");
+                    let login = header
+                        .strip_prefix("Bearer ")
+                        .and_then(|token| self.github_tokens.get(token));
+                    let (status, body) = match login {
+                        Some(login) => (
+                            200,
+                            json!({ "login": login, "avatar_url": "https://avatars.example/u/1", "id": 1, "email": "private@example.com" }),
+                        ),
+                        None => (401, json!({ "message": "Bad credentials" })),
+                    };
+                    json!({ "jsonrpc": "2.0", "id": id, "result": {
+                        "status": status, "headers": { "content-type": "application/json" },
+                        "body": { "data": body.to_string(), "encoding": "utf8" } } })
+                }
                 _ => json!({ "jsonrpc": "2.0", "id": id, "result": null }),
             };
             self.host_calls.push((method.clone(), params.clone()));
+            if method == "events.publish" {
+                self.visible.push(params.to_string());
+            }
             self.raw(&answer).await;
             if method == "events.publish" {
                 let topic = params["topic"].as_str().unwrap().to_owned();
@@ -214,6 +280,7 @@ impl Client {
             }
             return;
         }
+        self.visible.push(message.to_string());
         match message.get("id").and_then(Value::as_i64) {
             Some(id) if message.get("method").is_none() => {
                 self.responses.insert(id, message);
@@ -1864,4 +1931,169 @@ async fn a_file_is_read_as_text_on_each_side_and_refused_with_a_reason() {
         )
         .await;
     assert_eq!(by_bytes["text"], "# staged\n");
+}
+
+// ------------------------------------------------------------ the hosting account (S1b-8)
+
+const TOKEN: &str = "ghp_Tk9xQ2mV7bLw3ZsR8uYdE1aHnC4fJ6pXo0Ik";
+const OTHER_TOKEN: &str = "github_pat_11ABCDEFG0Zq8rT5vWxYz_KlMnOpQrStUvWxYz";
+
+fn assert_no_token(client: &Client, tokens: &[&str]) {
+    for text in &client.visible {
+        for token in tokens {
+            assert!(
+                !text.contains(token),
+                "a token reached something the host can show: {text}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn signing_in_checks_the_token_keeps_it_in_the_keychain_and_never_shows_it() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+
+    let before = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(before["signedIn"], false);
+    assert_eq!(before["tokenRejected"], false);
+
+    // A wrong token: GitHub says 401, nothing is stored, and the token is not in the error.
+    let bad = c
+        .err("graft.hosting.signIn", json!({ "token": OTHER_TOKEN }))
+        .await;
+    assert_eq!(bad["data"]["code"], "GRAFT-S-HOSTING-BADTOKEN");
+    assert!(c.vault.is_empty(), "a refused token must not be stored");
+
+    // Not a token's shape: refused before any request leaves.
+    let calls = c.host_calls.len();
+    let shaped = c
+        .err(
+            "graft.hosting.signIn",
+            json!({ "token": "hunter2 hunter2" }),
+        )
+        .await;
+    assert_eq!(shaped["data"]["code"], "GRAFT-S-HOSTING-BADTOKEN");
+    assert!(!c.host_calls[calls..]
+        .iter()
+        .any(|(m, _)| m == "http.request"));
+
+    // The good one: the account comes back (login and avatar only), the keychain holds the token.
+    let account = c
+        .ok("graft.hosting.signIn", json!({ "token": TOKEN }))
+        .await;
+    assert_eq!(account["signedIn"], true);
+    assert_eq!(account["login"], "octocat");
+    assert_eq!(account["avatarUrl"], "https://avatars.example/u/1");
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    let changed = c
+        .note(|n| n["method"] == "srctool.graft.hostingChanged")
+        .await;
+    assert_eq!(
+        changed["params"],
+        json!({ "signedIn": true, "login": "octocat" })
+    );
+    // The token went to Croft in an Authorization header and in `secrets.set`, and nowhere else.
+    let request = c
+        .host_calls
+        .iter()
+        .find(|(m, p)| {
+            m == "http.request" && p["headers"]["Authorization"] == format!("Bearer {TOKEN}")
+        })
+        .expect("the check asks Croft to call GitHub");
+    assert_eq!(request.1["method"], "GET");
+
+    // The account is not looked up twice, and it does not carry the e-mail GitHub sent.
+    let again = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(again["login"], "octocat");
+    assert!(!c.visible.iter().any(|t| t.contains("private@example.com")));
+
+    // Signing out removes it from the keychain.
+    let out = c.ok("graft.hosting.signOut", json!({})).await;
+    assert_eq!(out["signedIn"], false);
+    assert!(c.vault.is_empty());
+
+    assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
+}
+
+#[tokio::test]
+async fn a_token_in_the_keychain_signs_in_on_the_next_run_and_a_revoked_one_is_reported_not_returned(
+) {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.vault.insert("github-token".to_owned(), TOKEN.to_owned());
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["signedIn"], true);
+    assert_eq!(account["login"], "octocat");
+
+    // A new run, the token has been revoked since.
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.vault.insert("github-token".to_owned(), TOKEN.to_owned());
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["signedIn"], false);
+    assert_eq!(account["tokenRejected"], true);
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn croft_refusing_the_request_is_an_error_about_croft_not_about_the_token() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.deny_http = true;
+    let denied = c
+        .err("graft.hosting.signIn", json!({ "token": TOKEN }))
+        .await;
+    assert_eq!(denied["data"]["code"], "GRAFT-S-HOSTING-DENIED");
+    assert!(c.vault.is_empty());
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_github_cli_can_supply_the_token() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Sandbox::new();
+    let gh = sandbox.work_dir().join("gh");
+    std::fs::create_dir_all(sandbox.work_dir()).unwrap();
+    std::fs::write(
+        &gh,
+        format!("#!/bin/sh\nif [ \"$2\" = token ]; then echo {TOKEN}; fi\nexit 0\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut c = Client::start_with(&sandbox, SessionConfig::default(), Some(gh)).await;
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+
+    let before = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(before["signedIn"], false);
+    assert_eq!(before["ghAvailable"], true);
+
+    let account = c
+        .ok("graft.hosting.signIn", json!({ "source": "gh" }))
+        .await;
+    assert_eq!(account["login"], "octocat");
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn without_the_github_cli_asking_for_it_is_an_error_that_says_what_to_do() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start_with(
+        &sandbox,
+        SessionConfig::default(),
+        Some("/nonexistent/gh".into()),
+    )
+    .await;
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["ghAvailable"], false);
+    let error = c
+        .err("graft.hosting.signIn", json!({ "source": "gh" }))
+        .await;
+    assert_eq!(error["data"]["code"], "GRAFT-S-HOSTING-NOGH");
 }

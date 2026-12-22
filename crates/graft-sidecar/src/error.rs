@@ -22,6 +22,7 @@
 //! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL` |
 //! | -32020 | git is missing or too old | `GIT-X-GIT-OLD`, `GIT-X-GIT-SPAWN` |
 //! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
+//! | -32030 | the hosting account cannot be used | `GRAFT-S-HOSTING-BADTOKEN`, `-NETWORK`, `-DENIED`, `-NOKEYCHAIN`, `-NOGH`, `-GITHUB` |
 //!
 //! `data.detail` holds the argv, the exit code and the redacted stderr, for logs and **Show output**; the
 //! message is safe to show.
@@ -65,6 +66,7 @@ pub const IN_OTHER_WORKTREE: i64 = -32018;
 pub const GIT_FAILED: i64 = -32019;
 pub const GIT_UNAVAILABLE: i64 = -32020;
 pub const FILE_NOT_TEXT: i64 = -32021;
+pub const HOSTING_UNUSABLE: i64 = -32030;
 
 /// An error as it goes on the wire.
 #[derive(Clone, Debug, PartialEq)]

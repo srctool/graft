@@ -59,6 +59,14 @@ use crate::frame::{read_frame, write_frame};
 use crate::methods::GraphData;
 use crate::wire::{changed_path, percent_decode, root_to_path, snapshot_json};
 
+/// Why the host did not answer a request of ours: its error code (`None` when it did not answer at all) and the
+/// message it gave. The message never holds what we sent.
+#[derive(Debug)]
+pub(crate) struct HostFailure {
+    pub code: Option<i64>,
+    pub message: String,
+}
+
 /// What handlers know about the request they serve.
 #[derive(Clone)]
 pub struct Context {
@@ -72,6 +80,16 @@ impl Context {
         send(
             &self.out,
             &json!({ "jsonrpc": "2.0", "method": method, "params": params }),
+        );
+    }
+
+    /// Sends the host a request whose answer is not waited for (Croft's `events.publish` is one).
+    pub fn notify_request(&self, method: &str, params: Value) {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!("graft-ctx-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        send(
+            &self.out,
+            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
         );
     }
 
@@ -112,6 +130,8 @@ pub struct Server {
     /// only when it differs, so activating a project with nothing to show says nothing.
     bar: Mutex<(bool, usize)>,
     ui_next: AtomicU64,
+    /// The hosting account: what is known of it this run (never the token's text in a message or a log).
+    pub(crate) hosting: crate::hosting::Hosting,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -185,6 +205,7 @@ impl Server {
                 active: Mutex::new(None),
                 bar: Mutex::new((false, 0)),
                 ui_next: AtomicU64::new(1),
+                hosting: crate::hosting::Hosting::default(),
                 out,
                 outbox: Mutex::new(Some(rx)),
             }
@@ -421,6 +442,19 @@ impl Server {
     /// A request to the host: its result, or the error it answered with. Ends with an error if the host stays
     /// silent for [`HOST_TIMEOUT`] or the connection closes.
     pub(crate) async fn host_call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.host_request(method, params, HOST_TIMEOUT)
+            .await
+            .map_err(|failure| unresolved(method, &failure.message))
+    }
+
+    /// The same, but the host's error keeps its code, and the caller says how long it may take (an HTTP request
+    /// may take longer than a folder lookup).
+    pub(crate) async fn host_request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, HostFailure> {
         let id = format!("graft-{}", self.host_next.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = oneshot::channel();
         self.host_pending.lock().unwrap().insert(id.clone(), tx);
@@ -428,20 +462,26 @@ impl Server {
             &self.out,
             &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
         );
-        let reply = tokio::time::timeout(HOST_TIMEOUT, rx).await;
+        let reply = tokio::time::timeout(timeout, rx).await;
         self.host_pending.lock().unwrap().remove(&id);
         let reply = match reply {
             Ok(Ok(reply)) => reply,
-            _ => return Err(unresolved(method, "the host did not answer")),
+            _ => {
+                return Err(HostFailure {
+                    code: None,
+                    message: "the host did not answer".to_owned(),
+                })
+            }
         };
         match reply.get("error") {
-            Some(error) => Err(unresolved(
-                method,
-                error
+            Some(error) => Err(HostFailure {
+                code: error.get("code").and_then(Value::as_i64),
+                message: error
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("the host refused"),
-            )),
+                    .unwrap_or("the host refused")
+                    .to_owned(),
+            }),
             None => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
         }
     }

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 graft-core = { version = "0.1.0", path = "../graft-core" }
+graft-hosting = { version = "0.1.0", path = "../graft-hosting" }
 base64 = "0.22"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "perf"] }
 serde = { version = "1", features = ["derive"] }
