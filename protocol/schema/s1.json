@@ -29,6 +29,10 @@
       "params": "DiffParams",
       "result": "DiffResult"
     },
+    "graft.file": {
+      "params": "FileParams",
+      "result": "FileResult"
+    },
     "graft.stage": {
       "params": "StageParams",
       "result": "StageResult"
@@ -623,6 +627,63 @@
         "hunks",
         "binary",
         "tooLarge"
+      ],
+      "additionalProperties": false
+    },
+    "FileParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "side": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "index",
+                "worktree"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "side"
+      ]
+    },
+    "FileResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "size"
       ],
       "additionalProperties": false
     },

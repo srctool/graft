@@ -108,6 +108,23 @@ export interface DiffParams extends PathRef {
   context?: number;
 }
 
+export interface FileParams extends PathRef {
+  root: Root;
+  /** The same sides as `graft.diff`: the file as it is on disk, as staged, or in a commit. */
+  side: "index" | "worktree" | { commit: string };
+}
+
+/**
+ * A file's text. Errors say why there is none: `GIT-R-FILE-NOTFOUND` (-32002), and `GRAFT-S-FILE-NOTAFILE`,
+ * `GRAFT-S-FILE-NOTTEXT` and `GRAFT-S-FILE-TOOLARGE` (-32021, with `data.size` and `data.limit`, over 8 MiB).
+ */
+export interface FileResult {
+  /** UTF-8, without a byte-order mark. */
+  text: string;
+  /** Bytes on that side. */
+  size: number;
+}
+
 export interface DiffLine {
   /** Present on added and removed lines; the id to stage that line. */
   id: string | null;
@@ -379,6 +396,7 @@ export interface GraftMethods {
   "graft.snapshot": { params: RootParams; result: Snapshot };
   "graft.status": { params: StatusParams; result: StatusResult };
   "graft.diff": { params: DiffParams; result: DiffResult };
+  "graft.file": { params: FileParams; result: FileResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -412,6 +430,7 @@ export const METHODS = [
   "graft.snapshot",
   "graft.status",
   "graft.diff",
+  "graft.file",
   "graft.stage",
   "graft.unstage",
   "graft.commit",

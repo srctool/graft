@@ -1793,3 +1793,75 @@ async fn tool_calls_that_cannot_work_say_why() {
         .await;
     assert_eq!(unknown["code"], -32601);
 }
+
+#[tokio::test]
+async fn a_file_is_read_as_text_on_each_side_and_refused_with_a_reason() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("files");
+    repo.commit("one", |t| t.file("docs/a.md", "# one\n"));
+    repo.commit("two", |t| {
+        t.file("docs/a.md", "# two\n");
+        t.file("latin.md", b"caf\xe9\n");
+        t.file("big.md", vec![b'a'; 8 * 1024 * 1024 + 1]);
+    });
+    std::fs::write(repo.path().join("docs/a.md"), "# staged\n").unwrap();
+    repo.git(&["add", "docs/a.md"]);
+    std::fs::write(repo.path().join("docs/a.md"), "# disk\n").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+    let read = |side: Value, path: &str| json!({ "root": r, "path": path, "side": side });
+
+    for (side, text) in [
+        (json!("worktree"), "# disk\n"),
+        (json!("index"), "# staged\n"),
+        (json!({ "commit": "HEAD" }), "# two\n"),
+        (json!({ "commit": "HEAD~1" }), "# one\n"),
+    ] {
+        let got = client
+            .ok("graft.file", read(side.clone(), "docs/a.md"))
+            .await;
+        assert_eq!(got["text"], text, "{side}");
+        assert_eq!(got["size"], text.len(), "{side}");
+    }
+
+    let missing = client
+        .err("graft.file", read(json!("worktree"), "nope.md"))
+        .await;
+    assert_eq!(code(&missing), "GIT-R-FILE-NOTFOUND");
+    assert_eq!(missing["code"], -32002);
+    let folder = client.err("graft.file", read(json!("index"), "docs")).await;
+    assert_eq!(code(&folder), "GRAFT-S-FILE-NOTAFILE");
+    let latin = client
+        .err("graft.file", read(json!({ "commit": "HEAD" }), "latin.md"))
+        .await;
+    assert_eq!(code(&latin), "GRAFT-S-FILE-NOTTEXT");
+    assert_eq!(latin["code"], -32021);
+    let big = client
+        .err("graft.file", read(json!("worktree"), "big.md"))
+        .await;
+    assert_eq!(code(&big), "GRAFT-S-FILE-TOOLARGE");
+    assert_eq!(big["data"]["limit"], 8 * 1024 * 1024);
+    assert_eq!(big["data"]["size"], 8 * 1024 * 1024 + 1);
+
+    // Bad requests change nothing and say why.
+    for params in [
+        read(json!("elsewhere"), "docs/a.md"),
+        read(json!({ "commit": "--output=x" }), "docs/a.md"),
+        read(json!("worktree"), "../outside.md"),
+        read(json!("worktree"), "/etc/passwd"),
+        json!({ "root": r, "side": "worktree" }),
+    ] {
+        let id = client.send_unchecked("graft.file", params.clone()).await;
+        let bad = client.wait(id).await.unwrap_err();
+        assert_eq!(code(&bad), "GRAFT-S-PARAMS-INVALID", "{params}");
+    }
+    // The same file by its bytes.
+    let by_bytes = client
+        .ok(
+            "graft.file",
+            json!({ "root": r, "pathB64": "ZG9jcy9hLm1k", "side": "index" }),
+        )
+        .await;
+    assert_eq!(by_bytes["text"], "# staged\n");
+}

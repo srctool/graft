@@ -6,6 +6,7 @@
 pub mod branch;
 pub mod commit;
 pub mod diff;
+pub mod file;
 pub mod git;
 pub mod graph;
 pub mod guard;
