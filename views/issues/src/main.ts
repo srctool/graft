@@ -12,7 +12,7 @@ const app = document.getElementById("app");
 if (!app) throw new Error("index.html has no #app");
 const sidecar = hostSidecar(host);
 
-void startListView(host, app, "issues", (root) => {
+void startListView(host, app, "issues", "issues", (root) => {
   return new ListPanel(host, root, new IssuesStore(opening(sidecar, root), root), (at, store) =>
     mountIssues(at, store, {
       open: (issue) => {

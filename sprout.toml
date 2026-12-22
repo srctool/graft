@@ -110,6 +110,23 @@ part = "graft"
 view = "graph"
 title = "History"
 
+# The palette's and the menu's way to the GitHub lists (S1b-16). Croft tells Graft's open views which command was
+# chosen, and the changes view opens the list: `openers.open` with croft://local/<id>/?pulls=open or ?issues=open.
+[[contributes.commands]]
+id = "srctool.graft.pulls"
+part = "graft"
+title = "Graft: Pull requests"
+
+[[contributes.commands]]
+id = "srctool.graft.issues"
+part = "graft"
+title = "Graft: Issues"
+
+[[contributes.commands]]
+id = "srctool.graft.signIn"
+part = "graft"
+title = "Graft: Sign in to GitHub"
+
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
 [[contributes.workbench.layouts]]
@@ -163,6 +180,8 @@ input = "protocol/mcp/commit.json"
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
 #   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
 #   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
+#   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
+#   issues: croft://local/<id>/?issues=open                              the list of issues
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -183,6 +202,22 @@ access = "read"
 part = "graft"
 id = "issue"
 view = "issue"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pulls"
+view = "pulls"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issues"
+view = "issues"
 patterns = ["*"]
 rank = -10
 access = "read"

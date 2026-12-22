@@ -251,6 +251,7 @@ const PAGE = `<!doctype html>
   const send = (frame, message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
   // What the host does for \`openers.open\`: show the diff view and hand it the URI (\`openers.handle\`).
   let pending = null;
+  window.opened = [];
   function openDiff(uri) {
     pending = uri;
     if (diff.hidden) {
@@ -274,7 +275,7 @@ const PAGE = `<!doctype html>
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
     if (method === "projects.active") return send(frame, { id, result: { project: (await window.sidecarCall("host.active")).result } });
-    if (method === "openers.open") { openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
+    if (method === "openers.open") { window.opened.push(params); if (!params.uri.endsWith("=open")) openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       (frame.topics ||= new Set()).add(params.topic);
@@ -320,7 +321,8 @@ const hostingPage = (view: HostingView) => `<!doctype html>
   const topics = new Set();
   window.addEventListener("message", async (event) => {
     if (event.source !== frame.contentWindow) return;
-    const { id, method, params } = event.data;
+    const { id, method, params, result } = event.data;
+    if (id === 2 && typeof method !== "string") window.handled = result;
     if (typeof method !== "string" || id === undefined) return;
     if (method === "projects.active") return send({ id, result: { project: (await window.sidecarCall("host.active")).result } });
     if (method === "events.subscribe") {
