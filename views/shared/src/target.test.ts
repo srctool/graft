@@ -3,7 +3,15 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffUri, parseDiffUri, parseIssueUri, parsePullUri, parseReviewUri, reviewUri } from "./target.ts";
+import {
+  diffUri,
+  parseDiffUri,
+  parseIssueUri,
+  parseListUri,
+  parsePullUri,
+  parseReviewUri,
+  reviewUri,
+} from "./target.ts";
 
 const ROOT = "croft://local/p/";
 
@@ -82,4 +90,18 @@ test("an issue URI is the root with ?issue=, and not a pull request's", () => {
   assert.equal(parseIssueUri("croft://local/p/?pull=5"), null);
   assert.equal(parsePullUri("croft://local/p/?issue=5"), null);
   assert.equal(parseIssueUri("croft://local/p/?issue=0"), null);
+});
+
+test("a list URI is the project root asking for pull requests or issues", () => {
+  assert.equal(parseListUri("croft://local/p/?pulls=open"), "pulls");
+  assert.equal(parseListUri("croft://local/p/?issues=open"), "issues");
+  for (const uri of [
+    "croft://local/p/?pull=1",
+    "croft://local/p/",
+    "croft://local/p/a?pulls=open",
+    "x",
+    "https://a/?pulls=open",
+  ]) {
+    assert.equal(parseListUri(uri), null, uri);
+  }
 });

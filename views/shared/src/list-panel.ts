@@ -10,6 +10,7 @@
 import { onHostEvent } from "./events.ts";
 import type { ViewHost } from "./host.ts";
 import { ProjectContext } from "./project.ts";
+import { type ListName, parseListUri } from "./target.ts";
 
 /** `srctool.graft.hostingChanged`: the account signed in or out. */
 export const HOSTING_CHANGED = "srctool.graft.hostingChanged";
@@ -78,14 +79,20 @@ export class ListPanel<S extends ListPanelStore> {
 }
 
 /**
- * Runs a list view: one panel per project, the active one drawn. `what` finishes "Open a folder to see its …".
+ * Runs a list view: one panel per project, the active one drawn. `what` finishes "Open a folder to see its …";
+ * `list` is what the view's opener is asked for.
  */
 export async function startListView<S extends ListPanelStore>(
   host: ViewHost,
   app: HTMLElement,
   what: string,
+  list: ListName,
   make: (root: string) => ListPanel<S>,
 ): Promise<void> {
+  // The view shows the active project whatever the URI's root, so there is only the list to check.
+  host.handle("openers.handle", (params) => ({
+    handled: ((params as { uris?: string[] }).uris ?? []).some((uri) => parseListUri(uri) === list),
+  }));
   const context = new ProjectContext(host);
   const panels = new Map<string, ListPanel<S>>();
   let shown: ListPanel<S> | null = null;
