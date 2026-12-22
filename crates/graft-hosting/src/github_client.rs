@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! GitHub's API, read only: GraphQL for the lists and details (one round trip per screen), REST for what
+//! GraphQL lacks (a pull request's patches, a file at a commit). Every request goes through an
+//! [`HttpClient`]; in the sidecar that is Croft's `http.request`, so Croft's per-host approval applies.
+//!
+//! What lives between requests is in [`GitHubState`], which the caller keeps for the whole run: the answers
+//! GitHub sent with an `ETag` (a repeat of the same REST request is conditional, and GitHub does not count a
+//! `304` against the rate limit) and the rate limit read from the headers. [`GitHubState::clear`] forgets the
+//! answers when the account changes, because they belong to the account that asked.
+//!
+//! The token is a parameter of one client, sent only as the `Authorization` header; no error, log or Debug
+//! text holds it, a header or a URL.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+
+use crate::error::HostError;
+use crate::github::{self, MapError};
+use crate::http::{HttpClient, HttpRequest, HttpResponse};
+use crate::model::{
+    ChangeRequest, ChangedFile, Check, ChecksSummary, FileStatus, HostedRepo, Issue, Page,
+    RateLimit,
+};
+
+const API: &str = "https://api.github.com";
+const VERSION: &str = "2022-11-28";
+/// Answers kept for conditional requests; past it the oldest are forgotten all at once.
+const CACHE_LIMIT: usize = 256;
+/// The largest file Graft reads from the contents API (the Markdown view's own limit).
+pub const MAX_FILE_BYTES: usize = 1024 * 1024;
+/// Items per page of a GraphQL list (GitHub allows 100; a screen shows fewer).
+pub const PAGE: u32 = 30;
+const FILES_PER_PAGE: u32 = 100;
+
+#[derive(Clone)]
+struct Cached {
+    etag: String,
+    body: Vec<u8>,
+    headers: Vec<(String, String)>,
+}
+
+/// What is kept between requests; share one for the whole run.
+#[derive(Default)]
+pub struct GitHubState {
+    cache: Mutex<HashMap<String, Cached>>,
+    rate: Mutex<Option<RateLimit>>,
+}
+
+impl GitHubState {
+    /// Forgets every cached answer (after a sign-in or sign-out: the answers belong to the old account).
+    pub fn clear(&self) {
+        self.cache.lock().unwrap().clear();
+        *self.rate.lock().unwrap() = None;
+    }
+
+    /// The allowance as of the last answer, `None` before any.
+    pub fn rate_limit(&self) -> Option<RateLimit> {
+        *self.rate.lock().unwrap()
+    }
+}
+
+/// The states a list can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listing {
+    Open,
+    Closed,
+    All,
+}
+
+impl Listing {
+    fn pull_states(self) -> Value {
+        match self {
+            Self::Open => json!(["OPEN"]),
+            Self::Closed => json!(["CLOSED", "MERGED"]),
+            Self::All => json!(["OPEN", "CLOSED", "MERGED"]),
+        }
+    }
+
+    fn issue_states(self) -> Value {
+        match self {
+            Self::Open => json!(["OPEN"]),
+            Self::Closed => json!(["CLOSED"]),
+            Self::All => json!(["OPEN", "CLOSED"]),
+        }
+    }
+}
+
+/// One client for one request or a few: the transport, the token and the state kept for the run.
+pub struct GitHubClient<'a, H: HttpClient> {
+    http: &'a H,
+    token: Option<&'a str>,
+    state: &'a GitHubState,
+}
+
+impl<H: HttpClient> std::fmt::Debug for GitHubClient<'_, H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GitHubClient(..)")
+    }
+}
+
+const PULL_FIELDS: &str = "number title state isDraft url createdAt updatedAt \
+    author { login avatarUrl } headRefName baseRefName headRefOid isCrossRepository \
+    headRepository { nameWithOwner } reviewDecision comments { totalCount } \
+    labels(first: 10) { nodes { name color } } \
+    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
+
+const ISSUE_FIELDS: &str = "number title state url createdAt updatedAt author { login avatarUrl } \
+    comments { totalCount } labels(first: 10) { nodes { name color } } \
+    assignees(first: 10) { nodes { login avatarUrl } }";
+
+impl<'a, H: HttpClient> GitHubClient<'a, H> {
+    pub fn new(http: &'a H, token: Option<&'a str>, state: &'a GitHubState) -> Self {
+        Self { http, token, state }
+    }
+
+    // ---------------------------------------------------------------- the lists and details
+
+    /// `GET /repos/{owner}/{repo}`: the repository, its parent when it is a fork, its default branch.
+    pub async fn repo_info(&self, repo: &HostedRepo) -> Result<github::RepoInfo, HostError> {
+        let path = format!("/repos/{}/{}", seg(&repo.owner), seg(&repo.name));
+        let answer = self.rest(&path, "application/vnd.github+json").await?;
+        let json: Value =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        Ok(github::repo_info(&json)?)
+    }
+
+    /// A page of pull requests, the most recently updated first. `after` is the `next` of the page before.
+    pub async fn pull_requests(
+        &self,
+        repo: &HostedRepo,
+        listing: Listing,
+        after: Option<&str>,
+    ) -> Result<Page<ChangeRequest>, HostError> {
+        let query = format!(
+            "query($owner: String!, $name: String!, $states: [PullRequestState!], $first: Int!, $after: String) {{ \
+             repository(owner: $owner, name: $name) {{ pullRequests(states: $states, first: $first, after: $after, \
+             orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ totalCount pageInfo {{ hasNextPage endCursor }} \
+             nodes {{ {PULL_FIELDS} }} }} }} }}"
+        );
+        let data = self
+            .graphql(
+                &query,
+                json!({ "owner": repo.owner, "name": repo.name, "states": listing.pull_states(),
+                        "first": PAGE, "after": after }),
+            )
+            .await?;
+        let connection = &data["repository"]["pullRequests"];
+        page(connection, github::change_request)
+    }
+
+    /// A page of issues, the most recently updated first.
+    pub async fn issues(
+        &self,
+        repo: &HostedRepo,
+        listing: Listing,
+        after: Option<&str>,
+    ) -> Result<Page<Issue>, HostError> {
+        let query = format!(
+            "query($owner: String!, $name: String!, $states: [IssueState!], $first: Int!, $after: String) {{ \
+             repository(owner: $owner, name: $name) {{ issues(states: $states, first: $first, after: $after, \
+             orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ totalCount pageInfo {{ hasNextPage endCursor }} \
+             nodes {{ {ISSUE_FIELDS} }} }} }} }}"
+        );
+        let data = self
+            .graphql(
+                &query,
+                json!({ "owner": repo.owner, "name": repo.name, "states": listing.issue_states(),
+                        "first": PAGE, "after": after }),
+            )
+            .await?;
+        let connection = &data["repository"]["issues"];
+        page(connection, github::issue)
+    }
+
+    /// One pull request, with the same fields as a row of the list.
+    pub async fn pull_request(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+    ) -> Result<ChangeRequest, HostError> {
+        let query = format!(
+            "query($owner: String!, $name: String!, $number: Int!) {{ repository(owner: $owner, name: $name) {{ \
+             pullRequest(number: $number) {{ {PULL_FIELDS} }} }} }}"
+        );
+        let data = self
+            .graphql(
+                &query,
+                json!({ "owner": repo.owner, "name": repo.name, "number": number }),
+            )
+            .await?;
+        let node = &data["repository"]["pullRequest"];
+        if node.is_null() {
+            return Err(HostError::NotFound);
+        }
+        Ok(github::change_request(node)?)
+    }
+
+    /// The checks of a pull request's head commit, and their rollup.
+    pub async fn pull_request_checks(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+    ) -> Result<(Option<ChecksSummary>, Vec<Check>), HostError> {
+        let query = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { \
+             pullRequest(number: $number) { commits(last: 1) { nodes { commit { statusCheckRollup { state \
+             contexts(first: 100) { nodes { __typename \
+             ... on CheckRun { name status conclusion detailsUrl title startedAt completedAt isRequired(pullRequestNumber: $number) } \
+             ... on StatusContext { context state targetUrl description createdAt isRequired(pullRequestNumber: $number) } } } } } } } } } }";
+        let data = self
+            .graphql(
+                query,
+                json!({ "owner": repo.owner, "name": repo.name, "number": number }),
+            )
+            .await?;
+        let pull = &data["repository"]["pullRequest"];
+        if pull.is_null() {
+            return Err(HostError::NotFound);
+        }
+        let rollup = &pull["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+        if rollup.is_null() {
+            return Ok((None, Vec::new()));
+        }
+        let list = github::checks(&rollup["contexts"])?;
+        // The rollup's own state reaches the summary the way a list row's does.
+        let summary = github::change_request_checks(rollup)?;
+        Ok((summary, list))
+    }
+
+    /// One page of a pull request's files with their patches (REST; GitHub pages them 100 at a time, up to
+    /// 3000 files). `page` starts at 1; `next` of the answer is the number to ask for next, as text.
+    pub async fn pull_files(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        page: u32,
+    ) -> Result<Page<ChangedFile>, HostError> {
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/files?per_page={FILES_PER_PAGE}&page={page}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        let answer = self.rest(&path, "application/vnd.github+json").await?;
+        let list: Vec<Value> =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        let items = list
+            .iter()
+            .map(changed_file)
+            .collect::<Result<Vec<_>, MapError>>()?;
+        let next = link_has_next(&answer.headers).then(|| (page + 1).to_string());
+        Ok(Page {
+            items,
+            next,
+            total: None,
+        })
+    }
+
+    /// A file's text at a commit or branch (`reference`). Answers `NotText` for a file that is not UTF-8 and
+    /// `TooLarge` past [`MAX_FILE_BYTES`].
+    pub async fn file_at(
+        &self,
+        repo: &HostedRepo,
+        path: &str,
+        reference: &str,
+    ) -> Result<String, HostError> {
+        let route = format!(
+            "/repos/{}/{}/contents/{}?ref={}",
+            seg(&repo.owner),
+            seg(&repo.name),
+            path.split('/').map(seg).collect::<Vec<_>>().join("/"),
+            seg(reference)
+        );
+        let answer = self.rest(&route, "application/vnd.github.raw+json").await?;
+        if answer.body.len() > MAX_FILE_BYTES {
+            return Err(HostError::TooLarge);
+        }
+        String::from_utf8(answer.body).map_err(|_| HostError::NotText)
+    }
+
+    // ------------------------------------------------------------------ transport
+
+    fn authorised(&self, request: HttpRequest, accept: &str) -> Result<HttpRequest, HostError> {
+        let token = self.token.ok_or(HostError::SignedOut)?;
+        Ok(request
+            .with_header("Authorization", &format!("Bearer {token}"))
+            .with_header("Accept", accept)
+            .with_header("X-GitHub-Api-Version", VERSION)
+            .with_header("User-Agent", "Graft"))
+    }
+
+    async fn graphql(&self, query: &str, variables: Value) -> Result<Value, HostError> {
+        let request = HttpRequest::post_json(
+            &format!("{API}/graphql"),
+            &json!({ "query": query, "variables": variables }),
+        );
+        let request = self.authorised(request, "application/json")?;
+        let response = self.http.send(request).await?;
+        self.note_rate_limit(&response);
+        check_status(&response)?;
+        let body: Value = response.json().map_err(|_| HostError::Unexpected)?;
+        if let Some(errors) = body.get("errors").and_then(Value::as_array) {
+            if let Some(error) = graphql_error(errors, &response) {
+                return Err(error);
+            }
+        }
+        body.get("data")
+            .filter(|d| !d.is_null())
+            .cloned()
+            .ok_or(HostError::Unexpected)
+    }
+
+    /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
+    /// `304` gives the kept body.
+    async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
+        let url = format!("{API}{route}");
+        let kept = self
+            .state
+            .cache
+            .lock()
+            .unwrap()
+            .get(&cache_key(&url, accept))
+            .cloned();
+        let mut request = self.authorised(HttpRequest::get(&url), accept)?;
+        if let Some(kept) = &kept {
+            request = request.with_header("If-None-Match", &kept.etag);
+        }
+        let response = self.http.send(request).await?;
+        self.note_rate_limit(&response);
+        if response.status == 304 {
+            return match kept {
+                Some(kept) => Ok(RestAnswer {
+                    body: kept.body,
+                    headers: kept.headers,
+                }),
+                // A 304 to a request that was not conditional: nothing to show.
+                None => Err(HostError::Unexpected),
+            };
+        }
+        check_status(&response)?;
+        if let Some(etag) = response.header("etag") {
+            let mut cache = self.state.cache.lock().unwrap();
+            if cache.len() >= CACHE_LIMIT {
+                cache.clear();
+            }
+            cache.insert(
+                cache_key(&url, accept),
+                Cached {
+                    etag: etag.to_owned(),
+                    body: response.body.clone(),
+                    headers: response.headers.clone(),
+                },
+            );
+        }
+        Ok(RestAnswer {
+            body: response.body,
+            headers: response.headers,
+        })
+    }
+
+    fn note_rate_limit(&self, response: &HttpResponse) {
+        let number = |name: &str| {
+            response
+                .header(name)
+                .and_then(|v| v.trim().parse::<u64>().ok())
+        };
+        if let (Some(limit), Some(remaining), Some(reset)) = (
+            number("x-ratelimit-limit"),
+            number("x-ratelimit-remaining"),
+            number("x-ratelimit-reset"),
+        ) {
+            *self.state.rate.lock().unwrap() = Some(RateLimit {
+                limit: u32::try_from(limit).unwrap_or(u32::MAX),
+                remaining: u32::try_from(remaining).unwrap_or(u32::MAX),
+                resets_at: reset,
+            });
+        }
+    }
+}
+
+struct RestAnswer {
+    body: Vec<u8>,
+    headers: Vec<(String, String)>,
+}
+
+fn cache_key(url: &str, accept: &str) -> String {
+    format!("{accept} {url}")
+}
+
+/// The error a status stands for, or `Ok` for a 2xx.
+fn check_status(response: &HttpResponse) -> Result<(), HostError> {
+    let status = response.status;
+    if (200..300).contains(&status) {
+        return Ok(());
+    }
+    let remaining_zero = response.header("x-ratelimit-remaining").map(str::trim) == Some("0");
+    let resets_at = response
+        .header("x-ratelimit-reset")
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    Err(match status {
+        401 => HostError::SignedOut,
+        429 => HostError::RateLimited { resets_at },
+        403 if remaining_zero || response.header("retry-after").is_some() => {
+            HostError::RateLimited { resets_at }
+        }
+        403 => HostError::Forbidden {
+            sso: response.header("x-github-sso").is_some(),
+        },
+        404 => HostError::NotFound,
+        other => HostError::Status(other),
+    })
+}
+
+/// GraphQL answers `200` with an `errors` list. A `NOT_FOUND` for the repository or the pull request, a rate
+/// limit, a refusal. Other errors with data beside them (a field the account may not see) are ignored: the
+/// data that came is what the screen shows.
+fn graphql_error(errors: &[Value], response: &HttpResponse) -> Option<HostError> {
+    let kinds: Vec<&str> = errors
+        .iter()
+        .filter_map(|e| e.get("type").and_then(Value::as_str))
+        .collect();
+    if kinds.contains(&"RATE_LIMITED") {
+        let resets_at = response
+            .header("x-ratelimit-reset")
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        return Some(HostError::RateLimited { resets_at });
+    }
+    if kinds.contains(&"NOT_FOUND") {
+        return Some(HostError::NotFound);
+    }
+    if kinds.contains(&"FORBIDDEN") {
+        return Some(HostError::Forbidden {
+            sso: response.header("x-github-sso").is_some(),
+        });
+    }
+    let has_data = response
+        .json()
+        .ok()
+        .and_then(|b| b.get("data").cloned())
+        .is_some_and(|d| !d.is_null());
+    if has_data {
+        None
+    } else {
+        Some(HostError::Unexpected)
+    }
+}
+
+fn page<T>(
+    connection: &Value,
+    map: impl Fn(&Value) -> Result<T, MapError>,
+) -> Result<Page<T>, HostError> {
+    if connection.is_null() {
+        // `repository` was null with no error: the repository is not there for this account.
+        return Err(HostError::NotFound);
+    }
+    let nodes = connection
+        .get("nodes")
+        .and_then(Value::as_array)
+        .ok_or(HostError::Unexpected)?;
+    let items = nodes.iter().map(&map).collect::<Result<Vec<_>, _>>()?;
+    let info = &connection["pageInfo"];
+    let next = (info["hasNextPage"].as_bool() == Some(true))
+        .then(|| info["endCursor"].as_str().map(str::to_owned))
+        .flatten();
+    let total = connection["totalCount"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok());
+    Ok(Page { items, next, total })
+}
+
+fn changed_file(node: &Value) -> Result<ChangedFile, MapError> {
+    let path = node
+        .get("filename")
+        .and_then(Value::as_str)
+        .ok_or_else(|| MapError("a file with no name".to_owned()))?;
+    let status = match node.get("status").and_then(Value::as_str) {
+        Some("added") => FileStatus::Added,
+        Some("removed") => FileStatus::Removed,
+        Some("renamed") => FileStatus::Renamed,
+        Some("copied") => FileStatus::Copied,
+        // modified, changed, unchanged and anything new
+        _ => FileStatus::Modified,
+    };
+    let count = |key: &str| {
+        node.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    Ok(ChangedFile {
+        path: path.to_owned(),
+        previous_path: node
+            .get("previous_filename")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        status,
+        additions: count("additions"),
+        deletions: count("deletions"),
+        patch: node.get("patch").and_then(Value::as_str).map(str::to_owned),
+    })
+}
+
+/// Whether a `Link` header names a next page.
+fn link_has_next(headers: &[(String, String)]) -> bool {
+    headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case("link"))
+        .any(|(_, v)| v.split(',').any(|part| part.contains("rel=\"next\"")))
+}
+
+/// Percent-encodes one path segment or query value: everything but unreserved characters.
+fn seg(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}

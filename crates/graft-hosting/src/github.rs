@@ -181,6 +181,16 @@ pub fn change_request(node: &Value) -> Result<ChangeRequest, MapError> {
     })
 }
 
+/// The `statusCheckRollup` object of a head commit as a summary of its checks (`None` when its state is one
+/// this code does not know).
+pub fn change_request_checks(rollup: &Value) -> Result<Option<ChecksSummary>, MapError> {
+    let state = rollup
+        .get("state")
+        .and_then(Value::as_str)
+        .ok_or_else(|| MapError("a rollup with no state".to_owned()))?;
+    Ok(rollup_state(state).map(|state| ChecksSummary { state }))
+}
+
 /// A commit's overall state (`StatusState`): `SUCCESS`, `FAILURE`, `ERROR`, `PENDING`, `EXPECTED`.
 fn rollup_state(state: &str) -> Option<CheckState> {
     match state {

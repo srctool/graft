@@ -1627,6 +1627,18 @@
             ],
             "additionalProperties": false
           }
+        },
+        "status": {
+          "type": "integer",
+          "description": "With GRAFT-S-HOSTING-GITHUB: the HTTP status GitHub answered with."
+        },
+        "resetsAt": {
+          "type": "integer",
+          "description": "With GRAFT-S-HOSTING-RATELIMIT: when the allowance renews, in seconds since 1970."
+        },
+        "sso": {
+          "type": "boolean",
+          "description": "With GRAFT-S-HOSTING-FORBIDDEN: the organisation needs the token authorised for single sign-on."
         }
       },
       "required": [

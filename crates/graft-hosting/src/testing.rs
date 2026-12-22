@@ -29,6 +29,39 @@ impl RecordedHttp {
         }))
     }
 
+    /// The next answer with its own headers (an `ETag`, a rate limit, a `Link`) and a JSON body (`null` for none).
+    pub fn respond_with(
+        self,
+        status: u16,
+        headers: &[(&str, &str)],
+        body: &serde_json::Value,
+    ) -> Self {
+        self.respond(Ok(HttpResponse {
+            status,
+            headers: headers
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            body: if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into_bytes()
+            },
+        }))
+    }
+
+    /// The next answer as raw bytes (a file's content).
+    pub fn respond_bytes(self, status: u16, headers: &[(&str, &str)], body: &[u8]) -> Self {
+        self.respond(Ok(HttpResponse {
+            status,
+            headers: headers
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            body: body.to_vec(),
+        }))
+    }
+
     pub fn respond(self, answer: Result<HttpResponse, HttpError>) -> Self {
         self.answers.lock().unwrap().push_back(answer);
         self

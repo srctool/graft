@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use graft_hosting::error::HostError;
 use graft_hosting::github;
+use graft_hosting::github_client::GitHubState;
 use graft_hosting::http::{HttpClient, HttpError, HttpRequest, HttpResponse};
 use graft_hosting::model::Person;
 use serde::Deserialize;
@@ -64,6 +66,9 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Hosting {
     state: Mutex<State>,
+    /// What the GitHub client keeps between requests (cached answers, the rate limit).
+    #[allow(dead_code)] // read by the methods of S1b-10
+    pub(crate) github: GitHubState,
     /// The GitHub CLI to run; `gh` unless a test says another.
     gh: Mutex<Option<PathBuf>>,
 }
@@ -357,6 +362,7 @@ impl Server {
             };
             account_json(&state)
         };
+        self.hosting.github.clear();
         self.publish_hosting(ctx, &result);
         Ok(result)
     }
@@ -377,6 +383,7 @@ impl Server {
             };
             account_json(&state)
         };
+        self.hosting.github.clear();
         self.publish_hosting(ctx, &result);
         Ok(result)
     }
@@ -404,6 +411,25 @@ impl Server {
             .as_ref()
             .map(|t| t.expose().to_owned())
     }
+}
+
+/// A hosting failure as the error a view receives: one code family, a sentence that says what to do, and the
+/// moment the allowance renews when GitHub said. It holds nothing of the request.
+#[allow(dead_code)] // used by the methods of S1b-10
+pub(crate) fn host_error(error: &HostError) -> RpcError {
+    if matches!(error, HostError::Cancelled) {
+        return RpcError::cancelled();
+    }
+    let mut out = unusable(error.code(), &error.message());
+    match error {
+        HostError::RateLimited {
+            resets_at: Some(at),
+        } => out = out.with("resetsAt", json!(at)),
+        HostError::Forbidden { sso } => out = out.with("sso", json!(sso)),
+        HostError::Status(status) => out = out.with("status", json!(status)),
+        _ => {}
+    }
+    out
 }
 
 /// Runs the GitHub CLI with a cleaned environment: where its own sign-in lives (`HOME`, its config folder) and
@@ -434,4 +460,26 @@ fn gh_command(program: &PathBuf, args: &[&str]) -> std::io::Result<std::process:
         }
     }
     command.output()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hosting_failure_keeps_its_code_and_its_extra_facts_and_nothing_else() {
+        let limited = host_error(&HostError::RateLimited {
+            resets_at: Some(1_766_400_000),
+        });
+        assert_eq!(limited.code, HOSTING_UNUSABLE);
+        assert_eq!(limited.data["code"], "GRAFT-S-HOSTING-RATELIMIT");
+        assert_eq!(limited.data["resetsAt"], 1_766_400_000_u64);
+        let sso = host_error(&HostError::Forbidden { sso: true });
+        assert_eq!(sso.data["sso"], true);
+        assert_eq!(
+            host_error(&HostError::SignedOut).data["code"],
+            "GRAFT-S-HOSTING-SIGNEDOUT"
+        );
+        assert_eq!(host_error(&HostError::Status(502)).data["status"], 502);
+    }
 }
