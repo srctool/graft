@@ -70,12 +70,22 @@ test("a Markdown change opens as a diff and switches to the file rendered, and b
     await expect(page_.getByText("a bad one")).toBeVisible();
     await expect(page_.getByRole("link", { name: "a link" })).toHaveAttribute("href", "https://example.com/page");
 
-    // Mod+Alt+M goes back to the diff, and again to the preview.
+    // Mod+Alt+M goes on to Changes, then the diff, then the preview again.
+    const changesButton = diff.getByRole("button", { name: "Mark what changed in the rendered file" });
+    await page.keyboard.press(`${MOD}+Alt+m`);
+    await expect(changesButton).toHaveAttribute("aria-pressed", "true");
+    const removed = page_.locator("details.md-removed");
+    await expect(removed).toContainText("Old paragraph.");
+    await expect(removed.getByText("Old paragraph.")).toBeHidden();
+    await removed.locator("summary").click();
+    await expect(removed.getByText("Old paragraph.")).toBeVisible();
+    await expect(page_.locator(".md-added").getByRole("table")).toBeVisible();
     await page.keyboard.press(`${MOD}+Alt+m`);
     await expect(diffButton).toHaveAttribute("aria-pressed", "true");
     await expect(diff.getByRole("listbox", { name: "Changes in the file" })).toBeVisible();
     await page.keyboard.press(`${MOD}+Alt+m`);
     await expect(page_.getByRole("heading", { name: "Plan" })).toBeVisible();
+    await expect(page_.locator(".md-added")).toHaveCount(0);
   } finally {
     await host.close();
   }

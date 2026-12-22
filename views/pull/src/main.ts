@@ -68,7 +68,8 @@ document.addEventListener("keydown", (event) => {
   if (!store || !(event.metaKey || event.ctrlKey) || !event.altKey || event.key.toLowerCase() !== "m") return;
   if (store.state.tab !== "files" || !isMarkdownPath(store.selectedFile?.path ?? "")) return;
   event.preventDefault();
-  void store.setFileView(store.state.fileView === "diff" ? "preview" : "diff");
+  const next = { diff: "preview", preview: "changes", changes: "diff" } as const;
+  void store.setFileView(next[store.state.fileView]);
 });
 
 app.textContent = "Open a pull request from the Pull requests view.";

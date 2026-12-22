@@ -316,6 +316,19 @@ test("Diff is the default, and Preview reads the file on the side the diff shows
   assert.equal(store.state.preview.text, "# Title\n");
   assert.deepEqual(fileCalls(calls)[0]?.params, { root: README.root, path: "docs/README.md", side: "worktree" });
   await store.cycleView();
+  assert.equal(store.state.view, "changes");
+  await store.cycleView();
+  assert.equal(store.state.view, "diff");
+});
+
+test("a new file has nothing to mark against, so the keys go from Preview back to Diff", async () => {
+  const created = { ...RESULT, hunks: RESULT.hunks.slice(0, 1).map((hunk) => ({ ...hunk, oldStart: 0, oldCount: 0 })) };
+  const { sidecar } = fake(created, { worktree: "new\n" });
+  const store = new DiffStore(sidecar);
+  await store.show(README);
+  await store.cycleView();
+  assert.equal(store.markable, false);
+  await store.cycleView();
   assert.equal(store.state.view, "diff");
 });
 

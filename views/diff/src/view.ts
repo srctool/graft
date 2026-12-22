@@ -11,6 +11,7 @@ import {
   hunkIds,
   lineCells,
   mountMarkdown,
+  oldSide,
   rowIds,
   sideName,
 } from "@srctool/graft-shared";
@@ -35,9 +36,11 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
   const modes = el("div", { class: "modes", attrs: { role: "group", "aria-label": "Layout" } }, [unified, split]);
   const showDiff = button("Diff", "Show the changes as a diff", () => void store.setView("diff"));
   const showPreview = button("Preview", "Show the file rendered", () => void store.setView("preview"));
+  const showChanges = button("Changes", "Mark what changed in the rendered file", () => store.setView("changes"));
   const views = el("div", { class: "modes views", attrs: { role: "group", "aria-label": "Show as" } }, [
     showDiff,
     showPreview,
+    showChanges,
   ]);
   const act = button("Stage", "Stage", () => void store.apply());
   const clear = button("Clear selection", "Clear selection", () => store.clearSelection());
@@ -210,15 +213,24 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
   }
 
   let drawnPreview: unknown = null;
+  let drawnOld: string | null | undefined;
 
   function renderPreview(state: State): void {
     const p = state.preview;
-    if (drawnPreview === p) return;
+    // In Changes the old version comes from the diff; `null` when the file moved on between the two reads.
+    const marking = state.view === "changes" && store.markable && p.phase === "ready";
+    const old = marking ? oldSide(p.text, state.result?.hunks ?? []) : undefined;
+    if (drawnPreview === p && drawnOld === old) return;
     drawnPreview = p;
+    drawnOld = old;
     if (p.phase === "ready") {
       const page = el("div", { class: "preview-page" });
-      mountMarkdown(page, p.text, { onLink: openLink });
-      preview.replaceChildren(...(p.note ? [el("p", { class: "preview-note", text: p.note })] : []), page);
+      mountMarkdown(page, p.text, { onLink: openLink }, old ?? undefined);
+      const note =
+        old === null
+          ? "The file changed while it was read, so its changes can't be marked. Reload to try again."
+          : p.note;
+      preview.replaceChildren(...(note ? [el("p", { class: "preview-note", text: note })] : []), page);
     } else if (p.phase === "loading" || p.phase === "idle") {
       preview.replaceChildren(el("p", { class: "empty", text: "Reading the file…" }));
     } else if (p.problem) {
@@ -241,10 +253,14 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
       : "";
     sideChip.textContent = sideText;
     const canPreview = store.previewable;
-    const showing = canPreview && state.view === "preview";
+    const showing = canPreview && state.view !== "diff";
+    // A file with nothing to mark against shows the Preview, whatever the repository last chose.
+    const marking = showing && state.view === "changes" && store.markable;
     views.hidden = !canPreview;
     showDiff.setAttribute("aria-pressed", String(!showing));
-    showPreview.setAttribute("aria-pressed", String(showing));
+    showPreview.setAttribute("aria-pressed", String(showing && !marking));
+    showChanges.hidden = !store.markable;
+    showChanges.setAttribute("aria-pressed", String(marking));
     // The diff's own controls belong to the diff.
     modes.hidden = showing;
     list.hidden = showing;

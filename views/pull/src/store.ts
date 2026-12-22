@@ -39,7 +39,7 @@ const emptyPage = <T>(): PageState<T> => ({
 });
 
 /** `diff` is the line diff; `preview` is the file rendered, for the Markdown files that offer it. */
-export type FileView = "diff" | "preview";
+export type FileView = "diff" | "preview" | "changes";
 
 /** The selected Markdown file as it is at the pull request's head. */
 export interface Preview {
@@ -156,7 +156,7 @@ export class PullStore {
   async #readPreview(): Promise<void> {
     const { repo, detail, fileView } = this.#state;
     const file = this.selectedFile;
-    if (fileView !== "preview" || !repo || !detail || !file || !isMarkdownPath(file.path)) return;
+    if (fileView === "diff" || !repo || !detail || !file || !isMarkdownPath(file.path)) return;
     const removed = file.status === "removed";
     const ref = removed ? detail.request.baseRef : detail.request.headSha;
     const key = `${ref}:${file.path}`;

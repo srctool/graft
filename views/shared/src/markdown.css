@@ -111,3 +111,28 @@
   padding: 1em;
   color: var(--g-dim);
 }
+
+/* The Changes mode: added tinted, removed struck through, changed words highlighted. */
+.markdown .md-added {
+  background: color-mix(in srgb, var(--g-add, var(--g-pass)) 16%, transparent);
+}
+.markdown .md-removed {
+  background: color-mix(in srgb, var(--g-del, var(--g-fail)) 12%, transparent);
+}
+.markdown details.md-removed > summary {
+  color: var(--g-dim);
+  cursor: default;
+  padding: 2px 6px;
+}
+.markdown details.md-removed > :not(summary),
+.markdown li.md-removed,
+.markdown tr.md-removed {
+  text-decoration: line-through;
+}
+.markdown ins {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--g-add, var(--g-pass)) 32%, transparent);
+}
+.markdown del.md-cut {
+  background: color-mix(in srgb, var(--g-del, var(--g-fail)) 24%, transparent);
+}
