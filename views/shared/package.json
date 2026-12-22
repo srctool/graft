@@ -6,13 +6,18 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./markdown.css": "./src/markdown.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@srctool/graft-protocol": "workspace:*"
+    "@srctool/graft-protocol": "workspace:*",
+    "markdown-it": "^15.1.1"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0"
   }
 }
