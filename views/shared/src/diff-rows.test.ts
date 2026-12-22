@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiffLine, DiffResult, Hunk } from "@srctool/graft-protocol";
-import { buildRows, describe, hunkIds, rowIds } from "./rows.ts";
+import { buildRows, describe, hunkIds, rowIds } from "./diff-rows.ts";
 
 let n = 0;
 function line(kind: DiffLine["kind"], text: string, oldNo: number | null, newNo: number | null): DiffLine {

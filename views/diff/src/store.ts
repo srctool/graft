@@ -4,8 +4,19 @@
 /** The diff view's state and actions. No DOM here, so it is tested with a fake sidecar. */
 
 import type { DiffResult, Hunk } from "@srctool/graft-protocol";
-import { pathRef, RpcFailure, type Side, type Sidecar, type Target } from "@srctool/graft-shared";
-import { buildRows, type DiffRow, hunkIds, type Mode, rowIds } from "./rows.ts";
+import {
+  buildRows,
+  type DiffRow,
+  hunkIds,
+  isMarkdownPath,
+  type Mode,
+  pathRef,
+  RpcFailure,
+  rowIds,
+  type Side,
+  type Sidecar,
+  type Target,
+} from "@srctool/graft-shared";
 
 /** The same value goes to `graft.diff` and `graft.stage`: the ids of hunks and lines depend on it. */
 export const CONTEXT = 3;
@@ -25,11 +36,9 @@ export interface Preview {
   problem: Problem | null;
 }
 
-const MARKDOWN = /\.(md|markdown|mdx)$/i;
-
 /** A file that can be read as rendered Markdown. The path is the text git printed (a stand-in for odd bytes). */
 export function isMarkdown(target: Target | null): boolean {
-  return target !== null && MARKDOWN.test(target.path);
+  return target !== null && isMarkdownPath(target.path);
 }
 
 /** Codes of `graft.file` that mean "this file has no text to show", not "the sidecar failed". */

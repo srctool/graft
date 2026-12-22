@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
+import type { Mode } from "@srctool/graft-shared";
 import { hostSidecar, onHostEvent, parseDiffUri, rootOf, STATUS_CHANGED, ViewHost } from "@srctool/graft-shared";
-import type { Mode } from "./rows.ts";
 import { DiffStore, type FileView } from "./store.ts";
 
 import { mountDiff } from "./view.ts";
+import "@srctool/graft-shared/diff.css";
 import "@srctool/graft-shared/markdown.css";
 import "./styles.css";
 

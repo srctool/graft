@@ -38,7 +38,8 @@ body {
     13px / 1.4 system-ui,
     sans-serif;
 }
-[hidden] {
+/* Outweighs a class that sets `display`, so a hidden header or tab row stays hidden. */
+:root [hidden] {
   display: none;
 }
 button,
