@@ -4,13 +4,45 @@
 /** The diff view's state and actions. No DOM here, so it is tested with a fake sidecar. */
 
 import type { DiffResult, Hunk } from "@srctool/graft-protocol";
-import { pathRef, RpcFailure, type Sidecar, type Target } from "@srctool/graft-shared";
+import { pathRef, RpcFailure, type Side, type Sidecar, type Target } from "@srctool/graft-shared";
 import { buildRows, type DiffRow, hunkIds, type Mode, rowIds } from "./rows.ts";
 
 /** The same value goes to `graft.diff` and `graft.stage`: the ids of hunks and lines depend on it. */
 export const CONTEXT = 3;
 
 export type Phase = "idle" | "loading" | "ready" | "failed";
+
+/** `diff` is the line diff; `preview` is the file rendered, for the Markdown files that offer it. */
+export type FileView = "diff" | "preview";
+
+/** The rendered side of a Markdown file. */
+export interface Preview {
+  phase: "idle" | "loading" | "ready" | "unavailable" | "failed";
+  text: string;
+  /** Set when the file has no new version on this side (it was deleted): which version is shown instead. */
+  note: string | null;
+  /** Why there is no preview, for `unavailable` and `failed`. */
+  problem: Problem | null;
+}
+
+const MARKDOWN = /\.(md|markdown|mdx)$/i;
+
+/** A file that can be read as rendered Markdown. The path is the text git printed (a stand-in for odd bytes). */
+export function isMarkdown(target: Target | null): boolean {
+  return target !== null && MARKDOWN.test(target.path);
+}
+
+/** Codes of `graft.file` that mean "this file has no text to show", not "the sidecar failed". */
+const NO_TEXT = new Set(["GRAFT-S-FILE-NOTTEXT", "GRAFT-S-FILE-TOOLARGE", "GRAFT-S-FILE-NOTAFILE"]);
+
+/** The version before this side's change, for a file the change deleted. */
+function before(side: Side): Side | null {
+  if (side === "worktree") return "index";
+  if (side === "index") return { commit: "HEAD" };
+  return { commit: `${side.commit}^` };
+}
+
+const NO_PREVIEW: Preview = { phase: "idle", text: "", note: null, problem: null };
 
 export interface Problem {
   message: string;
@@ -32,6 +64,9 @@ export interface State {
   failure: Problem | null;
   actionError: Problem | null;
   notice: string | null;
+  /** What the pane shows for a Markdown file. Always `diff` for any other file. */
+  view: FileView;
+  preview: Preview;
 }
 
 export function problemOf(error: unknown): Problem {
@@ -77,7 +112,12 @@ export class DiffStore {
     failure: null,
     actionError: null,
     notice: null,
+    view: "diff",
+    preview: NO_PREVIEW,
   };
+  /** The choice per repository, for as long as this view lives (and across a saved state). */
+  readonly #views = new Map<string, FileView>();
+  #previewTicket = 0;
 
   constructor(sidecar: Sidecar) {
     this.#sidecar = sidecar;
@@ -116,7 +156,84 @@ export class DiffStore {
   /** Shows another file, or the same one on another side. */
   show(target: Target, cursor = 0): Promise<void> {
     this.#reset(target, cursor);
-    return this.#enqueue(() => this.#load(cursor), false);
+    return this.#enqueue(async () => {
+      await this.#load(cursor);
+      if (this.#state.view === "preview") await this.#loadPreview();
+    }, false);
+  }
+
+  /** What each repository was last shown as, for `lifecycle.saveState`. */
+  get views(): Record<string, FileView> {
+    return Object.fromEntries(this.#views);
+  }
+
+  restoreViews(saved: Record<string, FileView> | undefined): void {
+    for (const [root, view] of Object.entries(saved ?? {})) {
+      if (view === "diff" || view === "preview") this.#views.set(root, view);
+    }
+  }
+
+  get previewable(): boolean {
+    return isMarkdown(this.#state.target);
+  }
+
+  /** Diff or Preview. The choice is kept for the repository, and a file that is not Markdown stays on Diff. */
+  setView(view: FileView): Promise<void> {
+    const { target } = this.#state;
+    if (!target || !isMarkdown(target)) return Promise.resolve();
+    this.#views.set(target.root, view);
+    if (view === this.#state.view) return Promise.resolve();
+    this.#set({ view, notice: null });
+    return view === "preview" ? this.#enqueue(() => this.#loadPreview(), false) : Promise.resolve();
+  }
+
+  /** Mod+Alt+M. */
+  cycleView(): Promise<void> {
+    return this.setView(this.#state.view === "diff" ? "preview" : "diff");
+  }
+
+  /** The file's text on this side; a deleted file shows the version before the change, and says so. */
+  async #loadPreview(): Promise<void> {
+    const target = this.#state.target;
+    if (!target) return;
+    const ticket = ++this.#previewTicket;
+    const stale = () => ticket !== this.#previewTicket || this.#state.target !== target;
+    // The first look at a file draws a placeholder; a look again keeps the text until the new one arrives.
+    if (this.#state.preview.phase !== "ready") {
+      this.#set({ preview: { ...NO_PREVIEW, phase: "loading" } });
+    }
+    try {
+      await this.#ensureOpen(target.root);
+      const read = (side: Side) => this.#sidecar.call("graft.file", { root: target.root, ...pathRef(target), side });
+      let note: string | null = null;
+      let file: { text: string };
+      try {
+        file = await read(target.side);
+      } catch (error) {
+        const older = before(target.side);
+        if (!(error instanceof RpcFailure) || error.code !== "GIT-R-FILE-NOTFOUND" || !older) throw error;
+        file = await read(older);
+        note = "This file is deleted in this change; the version before it is shown.";
+      }
+      if (stale()) return;
+      this.#set({ preview: { phase: "ready", text: file.text, note, problem: null } });
+    } catch (error) {
+      if (stale()) return;
+      const problem = problemOf(error);
+      const noText = error instanceof RpcFailure && NO_TEXT.has(error.code);
+      this.#set({
+        preview: { phase: noText ? "unavailable" : "failed", text: "", note: null, problem },
+      });
+    }
+  }
+
+  async #ensureOpen(root: string): Promise<void> {
+    if (this.#opened.has(root)) return;
+    const opened = await this.#sidecar.call("graft.open", { root });
+    if (!opened.isRepo) {
+      throw new RpcFailure(-32002, "This folder isn't a Git repository.", { code: "GRAFT-S-SESSION-NOTOPEN" });
+    }
+    this.#opened.add(root);
   }
 
   #reset(target: Target, cursor: number): void {
@@ -131,24 +248,24 @@ export class DiffStore {
       failure: null,
       actionError: null,
       notice: null,
+      // The repository's choice, but only a Markdown file has a preview to show.
+      view: isMarkdown(target) ? (this.#views.get(target.root) ?? "diff") : "diff",
+      preview: NO_PREVIEW,
     });
   }
 
   reload(): Promise<void> {
-    return this.#enqueue(() => this.#load(this.#state.cursor), false);
+    return this.#enqueue(async () => {
+      await this.#load(this.#state.cursor);
+      if (this.#state.view === "preview") await this.#loadPreview();
+    }, false);
   }
 
   async #load(cursor: number): Promise<void> {
     const target = this.#state.target;
     if (!target) return;
     try {
-      if (!this.#opened.has(target.root)) {
-        const opened = await this.#sidecar.call("graft.open", { root: target.root });
-        if (!opened.isRepo) {
-          throw new RpcFailure(-32002, "This folder isn't a Git repository.", { code: "GRAFT-S-SESSION-NOTOPEN" });
-        }
-        this.#opened.add(target.root);
-      }
+      await this.#ensureOpen(target.root);
       const result = await this.#sidecar.call("graft.diff", {
         root: target.root,
         ...pathRef(target),

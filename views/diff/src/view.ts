@@ -4,7 +4,7 @@
 /** The diff view's DOM. It draws the store's state and sends keys and clicks back as store calls. */
 
 import type { DiffLine } from "@srctool/graft-protocol";
-import { button, el, sideName } from "@srctool/graft-shared";
+import { button, el, mountMarkdown, sideName } from "@srctool/graft-shared";
 import { type DiffRow, describe, hunkIds, rowIds } from "./rows.ts";
 import { actionOf, type DiffStore, type Problem, type State } from "./store.ts";
 
@@ -13,18 +13,30 @@ const rowId = (index: number) => `diff-row-${index}`;
 
 const SIDE_LABEL: Record<string, string> = { worktree: "Unstaged changes", index: "Staged changes" };
 
+export interface DiffHooks {
+  /** Opens a link from a rendered file in the system browser. The view has already asked the user. */
+  openExternal?(url: string): Promise<void>;
+}
+
 /** Draws the store into `host` and keeps drawing as it changes. Returns a function that stops it. */
-export function mountDiff(host: HTMLElement, store: DiffStore): () => void {
+export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks = {}): () => void {
   const title = el("span", { class: "title" });
   const sideChip = el("span", { class: "chip" });
   const unified = button("Unified", "Unified view", () => store.setMode("unified"));
   const split = button("Side by side", "Side by side view", () => store.setMode("split"));
   const modes = el("div", { class: "modes", attrs: { role: "group", "aria-label": "Layout" } }, [unified, split]);
+  const showDiff = button("Diff", "Show the changes as a diff", () => void store.setView("diff"));
+  const showPreview = button("Preview", "Show the file rendered", () => void store.setView("preview"));
+  const views = el("div", { class: "modes views", attrs: { role: "group", "aria-label": "Show as" } }, [
+    showDiff,
+    showPreview,
+  ]);
   const act = button("Stage", "Stage", () => void store.apply());
   const clear = button("Clear selection", "Clear selection", () => store.clearSelection());
   const bar = el("div", { class: "diffbar", attrs: { role: "toolbar", "aria-label": "Diff" } }, [
     title,
     sideChip,
+    views,
     modes,
     act,
     clear,
@@ -39,8 +51,45 @@ export function mountDiff(host: HTMLElement, store: DiffStore): () => void {
       "aria-multiselectable": "true",
     },
   });
+  const preview = el("div", {
+    class: "preview",
+    attrs: { tabindex: "0", role: "document", "aria-label": "Rendered file", hidden: "" },
+  });
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
-  host.replaceChildren(bar, problem, list, status);
+  host.replaceChildren(bar, problem, list, preview, status);
+
+  // Mod+Alt+M switches between Diff and Preview wherever the focus is in the view.
+  host.ownerDocument.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === "m") {
+      if (store.previewable) void store.cycleView();
+      event.preventDefault();
+    }
+  });
+
+  // A link in the rendered file: a `#heading` scrolls inside it, a web link asks first, a link to another file
+  // of the repository is not followed yet.
+  const linkAsk = el("div", { class: "problem-slot" });
+  preview.before(linkAsk);
+  const openLink = (link: { href: string; kind: string }) => {
+    if (link.kind === "external") {
+      const url = link.href;
+      const close = () => linkAsk.replaceChildren();
+      linkAsk.replaceChildren(
+        el("div", { class: "problem", attrs: { role: "alertdialog", "aria-label": "Open link" } }, [
+          el("p", { text: `Open ${url} in your browser?` }),
+          el("div", { class: "actions" }, [
+            button("Open", "Open the link", () => {
+              close();
+              void hooks.openExternal?.(url);
+            }),
+            button("Cancel", "Cancel", close),
+          ]),
+        ]),
+      );
+    } else if (link.kind === "relative") {
+      status.textContent = "Links to other files in the repository are not followed yet.";
+    }
+  };
 
   list.addEventListener("keydown", (event) => {
     const mod = event.metaKey || event.ctrlKey;
@@ -171,6 +220,27 @@ export function mountDiff(host: HTMLElement, store: DiffStore): () => void {
     return node;
   }
 
+  let drawnPreview: unknown = null;
+
+  function renderPreview(state: State): void {
+    const p = state.preview;
+    if (drawnPreview === p) return;
+    drawnPreview = p;
+    if (p.phase === "ready") {
+      const page = el("div", { class: "preview-page" });
+      mountMarkdown(page, p.text, { onLink: openLink });
+      preview.replaceChildren(...(p.note ? [el("p", { class: "preview-note", text: p.note })] : []), page);
+    } else if (p.phase === "loading" || p.phase === "idle") {
+      preview.replaceChildren(el("p", { class: "empty", text: "Reading the file…" }));
+    } else if (p.problem) {
+      const why =
+        p.phase === "unavailable" ? `${p.problem.message} Switch to Diff to see what changed.` : p.problem.message;
+      preview.replaceChildren(
+        showProblem({ ...p.problem, message: why }, p.phase === "failed" ? () => void store.reload() : null, null),
+      );
+    }
+  }
+
   let drawn: { phase: string; rows: unknown; cursor: number; selected: unknown; failure: unknown } | null = null;
   let shownError: unknown = null;
 
@@ -181,11 +251,21 @@ export function mountDiff(host: HTMLElement, store: DiffStore): () => void {
       ? (SIDE_LABEL[sideName(state.target.side)] ?? `Commit ${sideName(state.target.side).slice(0, 7)}`)
       : "";
     sideChip.textContent = sideText;
+    const canPreview = store.previewable;
+    const showing = canPreview && state.view === "preview";
+    views.hidden = !canPreview;
+    showDiff.setAttribute("aria-pressed", String(!showing));
+    showPreview.setAttribute("aria-pressed", String(showing));
+    // The diff's own controls belong to the diff.
+    modes.hidden = showing;
+    list.hidden = showing;
+    preview.hidden = !showing;
+    linkAsk.hidden = !showing;
     unified.setAttribute("aria-pressed", String(state.mode === "unified"));
     split.setAttribute("aria-pressed", String(state.mode === "split"));
     const count = state.selected.size;
-    act.hidden = action === null || state.rows.length === 0;
-    clear.hidden = count === 0;
+    act.hidden = showing || action === null || state.rows.length === 0;
+    clear.hidden = showing || count === 0;
     act.disabled = state.busy || state.rows.length === 0;
     if (action) {
       const text = count > 0 ? `${action.verb} ${count} ${count === 1 ? "line" : "lines"}` : `${action.verb} hunk`;
@@ -200,6 +280,7 @@ export function mountDiff(host: HTMLElement, store: DiffStore): () => void {
     }
     list.setAttribute("aria-busy", String(state.busy || state.phase === "loading"));
     status.textContent = state.notice ?? "";
+    if (showing) renderPreview(state);
 
     if (
       drawn &&

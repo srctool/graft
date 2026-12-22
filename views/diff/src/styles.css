@@ -331,3 +331,22 @@ button:focus-visible,
   outline-offset: -1px;
   background: inherit;
 }
+[hidden] {
+  display: none;
+}
+.preview {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 20px;
+}
+.preview:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.preview-note {
+  color: var(--g-dim);
+  margin: 0 0 12px;
+}
+.modes.views {
+  margin-right: 4px;
+}
