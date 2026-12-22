@@ -157,3 +157,14 @@
 .filepane .preview-page {
   padding: 8px 16px;
 }
+.rows .duration {
+  color: var(--g-dim);
+  white-space: nowrap;
+}
+.rows .chip.required {
+  font-size: 11px;
+  color: var(--g-dim);
+}
+.required-left {
+  color: var(--g-fail);
+}

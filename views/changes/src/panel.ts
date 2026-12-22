@@ -19,6 +19,8 @@ import {
   STATUS_CHANGED,
   type ViewHost,
 } from "@srctool/graft-shared";
+import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
+import { mountBranchPull } from "./branch-pull-view.ts";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
 import type { Row } from "./model.ts";
@@ -32,6 +34,7 @@ export class ProjectPanel {
   readonly store: ChangesStore;
   readonly commitStore: CommitStore;
   readonly toolbar: ToolbarStore;
+  readonly branchPull: BranchPullStore;
   readonly #host: ViewHost;
   /** What the drawn panel must undo when it is put away: listeners, subscriptions, the mounted parts. */
   #stop: Array<() => void> = [];
@@ -44,6 +47,7 @@ export class ProjectPanel {
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());
+    this.branchPull = new BranchPullStore(opening(sidecar, root), root);
   }
 
   get attached(): boolean {
@@ -56,14 +60,36 @@ export class ProjectPanel {
     const bar = document.createElement("section");
     bar.className = "syncbar";
     bar.setAttribute("aria-label", "Branch and sync");
+    const pull = document.createElement("section");
+    pull.setAttribute("aria-label", "Pull request of this branch");
     const pane = document.createElement("section");
     pane.className = "pane";
     const box = document.createElement("section");
     box.className = "commit-box";
     box.setAttribute("aria-label", "Commit");
-    app.replaceChildren(bar, pane, box);
+    app.replaceChildren(bar, pull, pane, box);
     this.#stop.push(mountCommitBox(box, this.commitStore));
     this.#stop.push(mountToolbar(bar, this.toolbar));
+    this.#stop.push(
+      mountBranchPull(pull, this.branchPull, ({ number }) => {
+        const uri = `${this.root}?pull=${number}`;
+        void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+      }),
+    );
+    // The toolbar knows the branch and HEAD; the minute timer brings the checks up to date while the window is seen.
+    const lookForPull = () => void this.branchPull.update(this.toolbar.state.snapshot);
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") lookForPull();
+    }, STANDS_MS);
+    this.#stop.push(
+      this.toolbar.subscribe(lookForPull),
+      () => clearInterval(timer),
+      onHostEvent(this.#host, "srctool.graft.hostingChanged", () => {
+        this.branchPull.forget();
+        lookForPull();
+      }),
+    );
+    lookForPull();
     this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row)));
     // The guards look at what is staged: check again whenever the list of staged files changes.
     this.#stop.push(

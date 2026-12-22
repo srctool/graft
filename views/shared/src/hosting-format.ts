@@ -109,3 +109,12 @@ export function issueRowLabel(issue: Issue, now: number = Date.now()): string {
   parts.push(`updated ${relativeTime(issue.updatedAt, now)}`);
   return parts.join(", ");
 }
+
+/** How long a check took: "45 s", "3 min 5 s", "1 h 2 min". Empty until it has started and finished. */
+export function durationLabel(startedAt: string | null, completedAt: string | null): string {
+  const seconds = Math.round((Date.parse(completedAt ?? "") - Date.parse(startedAt ?? "")) / 1000);
+  if (Number.isNaN(seconds) || seconds < 0) return "";
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return seconds % 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds / 60} min`;
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+}

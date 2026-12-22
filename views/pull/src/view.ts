@@ -7,12 +7,13 @@
  * `textContent`; Markdown goes through the shared renderer, which makes no markup from text and loads no image.
  */
 
-import type { Commit, PullDetailResult } from "@srctool/graft-protocol";
+import type { Check, Commit, PullDetailResult } from "@srctool/graft-protocol";
 import {
   actionButton as action,
   card,
   checksLabel,
   checksTone,
+  durationLabel,
   el,
   labelChips,
   linkAsker,
@@ -99,7 +100,13 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
             : `${checksLabel(summary)}${counts}`,
       }),
     ]);
-    box.append(line, el("p", { class: "status-line merge", text: mergeText(detail) }));
+    box.append(line);
+    const required = checks?.checks.filter((c) => c.required && c.state !== "success" && c.state !== "skipped") ?? [];
+    if (required.length > 0) {
+      const names = required.map((c) => c.name).join(", ");
+      box.append(el("p", { class: "status-line required-left", text: `Required and not passed: ${names}` }));
+    }
+    box.append(el("p", { class: "status-line merge", text: mergeText(detail) }));
     return box;
   }
 
@@ -174,20 +181,26 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
     }
     if (s.checks.checks.length === 0)
       return [el("p", { class: "empty", text: "No checks ran for this pull request." })];
-    return [
-      el(
-        "ul",
-        { class: "rows checks" },
-        s.checks.checks.map((check) =>
-          el("li", {}, [
-            el("span", { class: `dot ${checksTone(check.state)}`, attrs: { "aria-hidden": "true" } }),
-            el("span", { class: "name", text: check.name }),
-            el("span", { class: "meta", text: check.summary ?? "" }),
-            el("span", { class: "check-state", text: checksLabel(check.state).replace("Checks ", "") }),
-          ]),
-        ),
-      ),
-    ];
+    return [el("ul", { class: "rows checks" }, s.checks.checks.map(checkRow))];
+  }
+
+  function checkRow(check: Check): HTMLElement {
+    const row = el("li", {}, [
+      el("span", { class: `dot ${checksTone(check.state)}`, attrs: { "aria-hidden": "true" } }),
+      el("span", { class: "name", text: check.name }),
+    ]);
+    if (check.required) row.append(el("span", { class: "chip required", text: "Required" }));
+    row.append(
+      el("span", { class: "meta", text: check.summary ?? "" }),
+      el("span", { class: "duration", text: durationLabel(check.startedAt, check.completedAt) }),
+      el("span", { class: "check-state", text: checksLabel(check.state).replace("Checks ", "") }),
+    );
+    // A check can point anywhere (another CI service), so its link is asked about like one in a description.
+    const url = check.url;
+    if (url?.startsWith("https://")) {
+      row.append(action("Details", `Open the log of ${check.name}`, () => openLink({ href: url, kind: "external" })));
+    }
+    return row;
   }
 
   function sidebar(detail: PullDetailResult): Node[] {

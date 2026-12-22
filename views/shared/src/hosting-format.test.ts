@@ -7,6 +7,7 @@ import type { ChangeRequest } from "@srctool/graft-protocol";
 import {
   checksLabel,
   checksTone,
+  durationLabel,
   relativeTime,
   resetText,
   reviewLabel,
@@ -85,4 +86,14 @@ test("a rate limit says when it renews", () => {
   assert.equal(resetText(null, NOW), "It renews within the hour.");
   assert.equal(resetText(NOW / 1000 + 30, NOW), "It renews in a minute.");
   assert.equal(resetText(NOW / 1000 + 12 * 60, NOW), "It renews in 12 minutes.");
+});
+
+test("a check's duration reads in seconds, minutes or hours, and is empty while it runs", () => {
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+  assert.equal(durationLabel(at(0), at(45)), "45 s");
+  assert.equal(durationLabel(at(0), at(185)), "3 min 5 s");
+  assert.equal(durationLabel(at(0), at(120)), "2 min");
+  assert.equal(durationLabel(at(0), at(3720)), "1 h 2 min");
+  assert.equal(durationLabel(at(0), null), "");
+  assert.equal(durationLabel(null, at(1)), "");
 });
