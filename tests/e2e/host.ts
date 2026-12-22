@@ -185,7 +185,7 @@ export interface Host {
   /** The dock badge the sidecar sets by `ui.badge`: the count, or null when it is clear. */
   badge(): number | null;
   /** What Croft's file watcher does: tells the sidecar these paths (relative to the project) changed. */
-  fsChanged(paths: string[]): void;
+  fsChanged(paths: string[], project?: string): void;
   /** The user selects a tab of another project: the host's `project.activated`. */
   projectActivated(id: string): void;
   close(): Promise<void>;
@@ -283,7 +283,7 @@ const GRAPH_PAGE = `<!doctype html>
     if (event.source !== graph.contentWindow) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
-    if (method === "projects.active") return send({ id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "projects.active") return send({ id, result: { project: (await window.sidecarCall("host.active")).result } });
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       topics.add(params.topic);
@@ -340,7 +340,7 @@ export async function startHost(
       const path = folders.get(String(params.uri));
       return path !== undefined ? { result: { path } } : { error: { code: -32002, message: "No such project." } };
     }
-    if (method === "fs.watch") return { result: { watchId: "w1" } };
+    if (method === "fs.watch") return { result: { watchId: `w:${String(params.uri)}` } };
     if (method === "ui.statusItem") {
       const id = String(params.id);
       if (params.hidden === true) delete items[id];
@@ -413,11 +413,12 @@ export async function startHost(
     hostCalls,
     statusItems: () => ({ ...items }),
     badge: () => badge,
-    fsChanged: (paths) => {
-      const uris = paths.map((p) => PROJECT + p);
-      sidecar.notify("fs.changed", { watchId: "w1", root: PROJECT, paths: uris, kind: "modified" });
+    fsChanged: (paths, project = "p") => {
+      const root = `croft://local/${project}/`;
+      const uris = paths.map((p) => root + p);
+      sidecar.notify("fs.changed", { watchId: `w:${root}`, root, paths: uris, kind: "modified" });
       // The views hear it too, as the host's own `fs.changed` topic.
-      queued.push({ topic: "fs.changed", payload: { root: PROJECT, paths: uris, kind: "modified" } });
+      queued.push({ topic: "fs.changed", payload: { root, paths: uris, kind: "modified" } });
     },
     projectActivated: (id) => {
       active = id;
