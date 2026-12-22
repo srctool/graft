@@ -13,6 +13,7 @@ export * from "./list-panel.ts";
 export * from "./list-store.ts";
 export * from "./list-view.ts";
 export * from "./markdown.ts";
+export * from "./markdown-changes.ts";
 export * from "./markdown-view.ts";
 export * from "./patch.ts";
 export * from "./project.ts";

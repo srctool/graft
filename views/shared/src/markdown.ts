@@ -53,12 +53,16 @@ export type Inline =
   | { t: "link"; href: string; title: string; kind: Exclude<LinkKind, "blocked">; c: Inline[] }
   | { t: "image"; src: string; alt: string; title: string }
   | { t: "softbreak" }
-  | { t: "break" };
+  | { t: "break" }
+  // Only the Changes mode makes these (`markdown-changes.ts`): words that came, and words that went.
+  | { t: "ins"; c: Inline[] }
+  | { t: "cut"; text: string };
 
 export interface ListItem {
   /** A task list item: `[ ] ` or `[x] ` at the start of its first paragraph. */
   task: "open" | "done" | null;
   c: Block[];
+  mark?: "added" | "removed";
 }
 
 export interface TableCell {
@@ -72,7 +76,8 @@ export type Block =
   | { t: "code"; lang: string; text: string }
   | { t: "quote"; c: Block[] }
   | { t: "list"; ordered: boolean; start: number; tight: boolean; items: ListItem[] }
-  | { t: "table"; head: TableCell[]; rows: TableCell[][] }
+  | { t: "table"; head: TableCell[]; rows: TableCell[][]; marks?: ("added" | "removed" | null)[] }
+  | { t: "added" | "removed"; c: Block[] }
   | { t: "hr" }
   | { t: "frontmatter"; entries: { key: string | null; value: string }[] };
 
@@ -88,7 +93,8 @@ export function plainText(nodes: Inline[]): string {
   let out = "";
   for (const n of nodes) {
     if (n.t === "text" || n.t === "code") out += n.text;
-    else if (n.t === "em" || n.t === "strong" || n.t === "del" || n.t === "link") out += plainText(n.c);
+    else if (n.t === "em" || n.t === "strong" || n.t === "del" || n.t === "link" || n.t === "ins")
+      out += plainText(n.c);
     else if (n.t === "image") out += n.alt;
     else out += " ";
   }

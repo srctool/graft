@@ -5,6 +5,7 @@
 
 import type { DiffResult, Hunk } from "@srctool/graft-protocol";
 import {
+  addsOrRemovesAll,
   buildRows,
   type DiffRow,
   hunkIds,
@@ -23,8 +24,8 @@ export const CONTEXT = 3;
 
 export type Phase = "idle" | "loading" | "ready" | "failed";
 
-/** `diff` is the line diff; `preview` is the file rendered, for the Markdown files that offer it. */
-export type FileView = "diff" | "preview";
+/** `diff` is the line diff; `preview` is the file rendered and `changes` the same with the differences marked. */
+export type FileView = "diff" | "preview" | "changes";
 
 /** The rendered side of a Markdown file. */
 export interface Preview {
@@ -167,7 +168,7 @@ export class DiffStore {
     this.#reset(target, cursor);
     return this.#enqueue(async () => {
       await this.#load(cursor);
-      if (this.#state.view === "preview") await this.#loadPreview();
+      if (this.#state.view !== "diff") await this.#loadPreview();
     }, false);
   }
 
@@ -178,7 +179,7 @@ export class DiffStore {
 
   restoreViews(saved: Record<string, FileView> | undefined): void {
     for (const [root, view] of Object.entries(saved ?? {})) {
-      if (view === "diff" || view === "preview") this.#views.set(root, view);
+      if (view === "diff" || view === "preview" || view === "changes") this.#views.set(root, view);
     }
   }
 
@@ -186,19 +187,34 @@ export class DiffStore {
     return isMarkdown(this.#state.target);
   }
 
-  /** Diff or Preview. The choice is kept for the repository, and a file that is not Markdown stays on Diff. */
+  /** Changes needs a diff of the file to make the old version from: not for a new, deleted or too large one. */
+  get markable(): boolean {
+    const { result, preview } = this.#state;
+    return (
+      this.previewable &&
+      result !== null &&
+      !result.binary &&
+      !result.tooLarge &&
+      !addsOrRemovesAll(result.hunks) &&
+      preview.note === null
+    );
+  }
+
+  /** Diff, Preview or Changes. The choice is kept for the repository, and a file that is not Markdown stays on Diff. */
   setView(view: FileView): Promise<void> {
     const { target } = this.#state;
     if (!target || !isMarkdown(target)) return Promise.resolve();
     this.#views.set(target.root, view);
     if (view === this.#state.view) return Promise.resolve();
     this.#set({ view, notice: null });
-    return view === "preview" ? this.#enqueue(() => this.#loadPreview(), false) : Promise.resolve();
+    return view === "diff" ? Promise.resolve() : this.#enqueue(() => this.#loadPreview(), false);
   }
 
   /** Mod+Alt+M. */
   cycleView(): Promise<void> {
-    return this.setView(this.#state.view === "diff" ? "preview" : "diff");
+    const { view } = this.#state;
+    if (view === "diff") return this.setView("preview");
+    return this.setView(view === "preview" && this.markable ? "changes" : "diff");
   }
 
   /** The file's text on this side; a deleted file shows the version before the change, and says so. */
@@ -266,7 +282,7 @@ export class DiffStore {
   reload(): Promise<void> {
     return this.#enqueue(async () => {
       await this.#load(this.#state.cursor);
-      if (this.#state.view === "preview") await this.#loadPreview();
+      if (this.#state.view !== "diff") await this.#loadPreview();
     }, false);
   }
 

@@ -297,8 +297,32 @@ test("a changed README switches between its diff and the rendered file at the pu
   await expect(preview).toBeFocused();
   expect(host.github.requests.some((r) => r.includes("/contents/README.md") && r.includes(HEAD))).toBe(true);
 
+  // The canned patch doesn't fit the file at the head: Changes says so and shows the file unmarked.
+  await preview.press("ControlOrMeta+Alt+m");
+  await expect(pane).toContainText("the changes can't be marked");
+  await expect(pane.locator(".preview-page strong")).toHaveText("pull requests");
   await preview.press("ControlOrMeta+Alt+m");
   await expect(pane.locator(".cell.added")).toContainText(["b", "c"]);
+  await host.close();
+});
+
+test("Changes marks the words a pull request changed in a Markdown file", async ({ page }) => {
+  const patched = json("/files?per_page", [
+    {
+      filename: "README.md",
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      patch: "@@ -1,3 +1,3 @@\n # Graft\n \n-Reads **issues**.\n+Reads **pull requests**.",
+    },
+  ]);
+  const readme = content("/contents/README.md", "# Graft\n\nReads **pull requests**.\n");
+  const { host, view } = await open(page, (h) => h.github.routes.push(readme, detail(), checks, commits, patched));
+  await view.getByRole("tab", { name: "Files changed" }).click();
+  const pane = view.getByRole("region", { name: "README.md" });
+  await pane.getByRole("button", { name: "Mark what changed in the rendered file" }).click();
+  await expect(pane.locator(".preview-page ins")).toHaveText(["pull", "requests"]);
+  await expect(pane.locator(".preview-page del.md-cut")).toHaveText("issues");
   await host.close();
 });
 

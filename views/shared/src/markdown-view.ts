@@ -18,6 +18,7 @@ import {
   type MarkdownDocument,
   parseMarkdown,
 } from "./markdown.ts";
+import { markChanges } from "./markdown-changes.ts";
 
 export interface MarkdownHooks {
   /**
@@ -49,6 +50,10 @@ function inlineNode(n: Inline, hooks: MarkdownHooks): Node {
       return el("strong", {}, inlineNodes(n.c, hooks));
     case "del":
       return el("del", {}, inlineNodes(n.c, hooks));
+    case "ins":
+      return el("ins", {}, inlineNodes(n.c, hooks));
+    case "cut":
+      return el("del", { class: "md-cut", text: n.text });
     case "softbreak":
       return document.createTextNode("\n");
     case "break":
@@ -117,6 +122,18 @@ function blockNode(b: Block, hooks: MarkdownHooks): Node {
       );
     case "hr":
       return document.createElement("hr");
+    case "added":
+      return el(
+        "div",
+        { class: "md-added", attrs: { role: "group", "aria-label": "Added" } },
+        b.c.map((x) => blockNode(x, hooks)),
+      );
+    case "removed":
+      // Collapsed: the new version reads on without it.
+      return el("details", { class: "md-removed" }, [
+        el("summary", { text: "Removed" }),
+        ...b.c.map((x) => blockNode(x, hooks)),
+      ]);
     case "list": {
       const list = el(b.ordered ? "ol" : "ul", { class: b.tight ? "tight" : "" });
       if (b.ordered && b.start !== 1) list.setAttribute("start", String(b.start));
@@ -133,6 +150,10 @@ function blockNode(b: Block, hooks: MarkdownHooks): Node {
           });
           box.checked = item.task === "done";
           li.prepend(box);
+        }
+        if (item.mark) {
+          li.classList.add(`md-${item.mark}`);
+          li.setAttribute("aria-label", item.mark === "added" ? "Added" : "Removed");
         }
         list.append(li);
       }
@@ -155,13 +176,14 @@ function blockNode(b: Block, hooks: MarkdownHooks): Node {
       const body = el(
         "tbody",
         {},
-        b.rows.map((row) =>
-          el(
+        b.rows.map((row, k) => {
+          const mark = b.marks?.[k];
+          return el(
             "tr",
-            {},
+            mark ? { class: `md-${mark}`, attrs: { "aria-label": mark === "added" ? "Added" : "Removed" } } : {},
             row.map((c) => cell("td", c)),
-          ),
-        ),
+          );
+        }),
       );
       return el("table", {}, [head, body]);
     }
@@ -191,10 +213,11 @@ export function renderMarkdown(doc: MarkdownDocument, hooks: MarkdownHooks = {})
  * Parses `source` and draws it into `host`. Over the size limit it shows a notice with **Render anyway**, so a huge
  * file never freezes the view by surprise; **Diff** (the caller's other mode) is always there.
  */
-export function mountMarkdown(host: HTMLElement, source: string, hooks: MarkdownHooks = {}): void {
+export function mountMarkdown(host: HTMLElement, source: string, hooks: MarkdownHooks = {}, old?: string): void {
+  const read = () => (old === undefined ? parseMarkdown(source) : markChanges(old, source));
   if (exceedsLimit(source)) {
     const render = el("button", { text: "Render anyway", attrs: { type: "button" } });
-    render.addEventListener("click", () => host.replaceChildren(renderMarkdown(parseMarkdown(source), hooks)));
+    render.addEventListener("click", () => host.replaceChildren(renderMarkdown(read(), hooks)));
     host.replaceChildren(
       el("div", { class: "md-large", attrs: { role: "status" } }, [
         el("p", { text: "This file is large (over 1 MB), so the preview was not drawn." }),
@@ -203,5 +226,5 @@ export function mountMarkdown(host: HTMLElement, source: string, hooks: Markdown
     );
     return;
   }
-  host.replaceChildren(renderMarkdown(parseMarkdown(source), hooks));
+  host.replaceChildren(renderMarkdown(read(), hooks));
 }

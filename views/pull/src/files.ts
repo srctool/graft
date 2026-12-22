@@ -18,10 +18,11 @@ import {
   lineCells,
   type Mode,
   mountMarkdown,
+  oldSide,
   parsePatch,
 } from "@srctool/graft-shared";
 import { isGithubUrl, statusLetter } from "./format.ts";
-import type { PullStore, State } from "./store.ts";
+import type { FileView, PullStore, State } from "./store.ts";
 
 export interface FilesHooks {
   store: PullStore;
@@ -110,12 +111,31 @@ function diffBody(s: State, file: ChangedFile, hooks: FilesHooks): Node[] {
   return cut ? [note("This diff is too large for GitHub to send whole. ", ...link()), lines] : [lines];
 }
 
+/** A file that was there before and still is, with a diff to make the old version from. */
+function markable(file: ChangedFile): boolean {
+  return (
+    file.status !== "added" &&
+    file.status !== "removed" &&
+    (file.patch !== null || file.additions + file.deletions === 0)
+  );
+}
+
+/** The version the diff starts from; `null` when the patch is cut short or doesn't fit the text at the head. */
+function oldOf(text: string, file: ChangedFile): string | null {
+  const hunks = parsePatch(file.patch ?? "");
+  const shown = changedCounts(hunks);
+  return shown.added < file.additions || shown.removed < file.deletions ? null : oldSide(text, hunks);
+}
+
 function previewBody(s: State, hooks: FilesHooks): Node[] {
+  const file = hooks.store.selectedFile;
   const p = s.preview;
   if (p.phase === "ready") {
     const page = el("div", { class: "preview-page" });
-    mountMarkdown(page, p.text, { onLink: hooks.onLink });
-    return [...(p.note ? [el("p", { class: "none file-note", text: p.note })] : []), page];
+    const old = s.fileView === "changes" && file && markable(file) ? oldOf(p.text, file) : undefined;
+    mountMarkdown(page, p.text, { onLink: hooks.onLink }, old ?? undefined);
+    const note = old === null ? "GitHub didn't send the whole diff, so the changes can't be marked." : p.note;
+    return [...(note ? [el("p", { class: "none file-note", text: note })] : []), page];
   }
   if (p.phase === "unavailable") {
     return [
@@ -136,7 +156,8 @@ function previewBody(s: State, hooks: FilesHooks): Node[] {
 
 function pane(s: State, file: ChangedFile, hooks: FilesHooks): HTMLElement {
   const markdown = isMarkdownPath(file.path);
-  const preview = markdown && s.fileView === "preview";
+  const preview = markdown && s.fileView !== "diff";
+  const marking = preview && s.fileView === "changes" && markable(file);
   const bar = el("div", { class: "filebar", attrs: { role: "toolbar", "aria-label": "File" } }, [
     el("span", { class: "path title-path", text: file.path }),
   ]);
@@ -144,10 +165,13 @@ function pane(s: State, file: ChangedFile, hooks: FilesHooks): HTMLElement {
     bar.append(
       toggle(
         "Show as",
-        s.fileView,
+        marking ? "changes" : preview ? "preview" : "diff",
         [
           ["diff", "Diff", "Show the changes as a diff"],
           ["preview", "Preview", "Show the file rendered"],
+          ...(markable(file)
+            ? [["changes", "Changes", "Mark what changed in the rendered file"] as [FileView, string, string]]
+            : []),
         ],
         (value) => void hooks.store.setFileView(value),
       ),
