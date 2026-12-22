@@ -26,6 +26,8 @@ const VIEWS: Record<string, string> = {
   "/graph/": join(REPO_ROOT, "views/graph/dist"),
   "/pulls/": join(REPO_ROOT, "views/pulls/dist"),
   "/pull/": join(REPO_ROOT, "views/pull/dist"),
+  "/issues/": join(REPO_ROOT, "views/issues/dist"),
+  "/issue/": join(REPO_ROOT, "views/issue/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -199,6 +201,9 @@ export interface Host {
   pullsUrl: string;
   /** A page with the pull request view alone; `?uri=` is handed to it as `openers.handle`. */
   pullUrl: string;
+  /** A page with the issues list alone, and one with the issue view alone. */
+  issuesUrl: string;
+  issueUrl: string;
   github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
@@ -300,8 +305,9 @@ const PAGE = `<!doctype html>
   }
 </script>`;
 
-// A GitHub view alone: the pull requests list, or one pull request (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
-const hostingPage = (view: "pulls" | "pull") => `<!doctype html>
+// A GitHub view alone: a list, or one pull request or issue (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
+type HostingView = "pulls" | "pull" | "issues" | "issue";
+const hostingPage = (view: HostingView) => `<!doctype html>
 <meta charset="utf-8">
 <title>Graft test host: ${view}</title>
 <style>html,body{margin:0;height:100%} iframe{border:0;width:1000px;height:600px}</style>
@@ -338,7 +344,7 @@ const hostingPage = (view: "pulls" | "pull") => `<!doctype html>
   frame.addEventListener("load", () => {
     send({ id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
     send({ method: "initialized" });
-    if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "pull", reason: "open" } });
+    if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "${view}", reason: "open" } });
   });
 </script>`;
 
@@ -513,7 +519,9 @@ export async function startHost(
       url.pathname === "/" ||
       url.pathname === "/graph-host" ||
       url.pathname === "/pulls-host" ||
-      url.pathname === "/pull-host"
+      url.pathname === "/pull-host" ||
+      url.pathname === "/issues-host" ||
+      url.pathname === "/issue-host"
     ) {
       res.setHeader("Content-Type", "text/html");
       res.end(
@@ -521,7 +529,7 @@ export async function startHost(
           ? PAGE
           : url.pathname === "/graph-host"
             ? GRAPH_PAGE
-            : hostingPage(url.pathname === "/pull-host" ? "pull" : "pulls"),
+            : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
       );
       return;
     }
@@ -545,6 +553,8 @@ export async function startHost(
     graphUrl: `http://127.0.0.1:${port}/graph-host`,
     pullsUrl: `http://127.0.0.1:${port}/pulls-host`,
     pullUrl: `http://127.0.0.1:${port}/pull-host`,
+    issuesUrl: `http://127.0.0.1:${port}/issues-host`,
+    issueUrl: `http://127.0.0.1:${port}/issue-host`,
     github,
     calls,
     replies,

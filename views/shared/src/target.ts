@@ -126,15 +126,16 @@ export function parseReviewUri(uri: string): Review | null {
 }
 
 /**
- * The pull request a URI names: the project's root with `?pull=<number>` (S1b-11), as the pull request list hands
- * it to `openers.open`. `null` for anything else, so Graft's opener leaves it to the next one.
+ * The pull request or issue a URI names: the project's root with `?pull=<number>` or `?issue=<number>`, as the
+ * lists hand it to `openers.open`. `null` for anything else, so Graft's opener leaves it to the next one.
  */
 export interface PullTarget {
   root: string;
   number: number;
 }
+export type IssueTarget = PullTarget;
 
-export function parsePullUri(uri: string): PullTarget | null {
+function parseNumbered(uri: string, name: "pull" | "issue"): PullTarget | null {
   let url: URL;
   try {
     url = new URL(uri);
@@ -143,7 +144,10 @@ export function parsePullUri(uri: string): PullTarget | null {
   }
   if (url.protocol !== "croft:") return null;
   const [id, ...rest] = url.pathname.split("/").filter((part) => part !== "");
-  const raw = url.searchParams.get("pull") ?? "";
+  const raw = url.searchParams.get(name) ?? "";
   if (!id || rest.length > 0 || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
   return { root: `${url.protocol}//${url.host}/${id}/`, number: Number(raw) };
 }
+
+export const parsePullUri = (uri: string): PullTarget | null => parseNumbered(uri, "pull");
+export const parseIssueUri = (uri: string): IssueTarget | null => parseNumbered(uri, "issue");

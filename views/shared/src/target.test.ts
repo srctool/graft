@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffUri, parseDiffUri, parsePullUri, parseReviewUri, reviewUri } from "./target.ts";
+import { diffUri, parseDiffUri, parseIssueUri, parsePullUri, parseReviewUri, reviewUri } from "./target.ts";
 
 const ROOT = "croft://local/p/";
 
@@ -75,4 +75,11 @@ test("a pull request URI is the project root with a number, and nothing else", (
   }
   assert.equal(parseDiffUri("croft://local/p/?pull=12"), null, "the diff opener leaves it alone");
   assert.equal(parseReviewUri("croft://local/p/?pull=12"), null, "so does the review opener");
+});
+
+test("an issue URI is the root with ?issue=, and not a pull request's", () => {
+  assert.deepEqual(parseIssueUri("croft://local/p/?issue=5"), { root: "croft://local/p/", number: 5 });
+  assert.equal(parseIssueUri("croft://local/p/?pull=5"), null);
+  assert.equal(parsePullUri("croft://local/p/?issue=5"), null);
+  assert.equal(parseIssueUri("croft://local/p/?issue=0"), null);
 });

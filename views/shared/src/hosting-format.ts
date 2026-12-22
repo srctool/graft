@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import type { ChangeRequest, CheckState } from "@srctool/graft-protocol";
+import type { ChangeRequest, CheckState, Issue } from "@srctool/graft-protocol";
 
 const UNITS: ReadonlyArray<readonly [string, number]> = [
   ["year", 365 * 24 * 3600],
@@ -93,4 +93,19 @@ export function resetText(resetsAt: number | null, now: number = Date.now()): st
   const seconds = Math.max(0, Math.ceil(resetsAt - now / 1000));
   if (seconds < 90) return "It renews in a minute.";
   return `It renews in ${Math.ceil(seconds / 60)} minutes.`;
+}
+
+export function issueStateLabel(issue: Issue): string {
+  return issue.state === "closed" ? "Closed" : "Open";
+}
+
+/** What a screen reader says for an issue's row. */
+export function issueRowLabel(issue: Issue, now: number = Date.now()): string {
+  const parts = [`#${issue.number} ${issue.title}`, issueStateLabel(issue)];
+  if (issue.author) parts.push(`by ${issue.author.login}`);
+  if (issue.labels.length > 0) parts.push(`labels ${issue.labels.map((l) => l.name).join(", ")}`);
+  if (issue.assignees.length > 0) parts.push(`assigned to ${issue.assignees.map((a) => a.login).join(", ")}`);
+  parts.push(`${issue.comments} ${issue.comments === 1 ? "comment" : "comments"}`);
+  parts.push(`updated ${relativeTime(issue.updatedAt, now)}`);
+  return parts.join(", ");
 }

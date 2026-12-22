@@ -5,6 +5,7 @@ import { hostSidecar, isMarkdownPath, type PullTarget, parsePullUri, ViewHost } 
 import { PullPanel } from "./panel.ts";
 import type { FileView, Tab } from "./store.ts";
 import "@srctool/graft-shared/diff.css";
+import "@srctool/graft-shared/conversation.css";
 import "@srctool/graft-shared/hosting.css";
 import "@srctool/graft-shared/markdown.css";
 import "./styles.css";
@@ -27,7 +28,14 @@ function show(next: PullTarget, tab: Tab = "conversation", fileView: FileView = 
   if (panel && target?.root === next.root && target.number === next.number) return;
   panel?.detach();
   target = next;
-  panel = new PullPanel(host, sidecar, next.root, next.number, openExternal);
+  panel = new PullPanel(host, sidecar, next.root, next.number, {
+    openExternal,
+    openIssue: (number) => {
+      host
+        .request("openers.open", { uri: `${next.root}?issue=${number}`, preferSprout: "srctool.graft" })
+        .catch(() => {});
+    },
+  });
   panel.attach(app);
   if (fileView !== "diff") void panel.store.setFileView(fileView);
   if (tab !== "conversation") void panel.store.setTab(tab);

@@ -71,6 +71,32 @@ part = "graft"
 view = "pull"
 title = "Pull request"
 
+# The issues view and the issue view: a repository's issues on GitHub, read only (S1b-14). The list opens an issue:
+# `openers.open` with croft://local/<id>/?issue=<number>.
+[[contributes.views]]
+id = "issues"
+part = "graft"
+area = "main"
+entry = "views/issues/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issues"
+part = "graft"
+view = "issues"
+title = "Issues"
+
+[[contributes.views]]
+id = "issue"
+part = "graft"
+area = "main"
+entry = "views/issue/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issue"
+part = "graft"
+view = "issue"
+title = "Issue"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -136,6 +162,7 @@ input = "protocol/mcp/commit.json"
 #   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
 #   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
+#   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -148,6 +175,14 @@ access = "read"
 part = "graft"
 id = "pull"
 view = "pull"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issue"
+view = "issue"
 patterns = ["*"]
 rank = -10
 access = "read"

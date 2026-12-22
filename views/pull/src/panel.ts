@@ -8,7 +8,7 @@
 
 import { onHostEvent, opening, type Sidecar, type ViewHost } from "@srctool/graft-shared";
 import { PullStore } from "./store.ts";
-import { mountPull } from "./view.ts";
+import { mountPull, type PullHooks } from "./view.ts";
 
 export const HOSTING_CHANGED = "srctool.graft.hostingChanged";
 export const POLL_MS = 20_000;
@@ -16,19 +16,19 @@ export const POLL_MS = 20_000;
 export class PullPanel {
   readonly store: PullStore;
   readonly #host: ViewHost;
-  readonly #openExternal: (url: string) => void;
+  readonly #hooks: PullHooks;
   #stop: Array<() => void> = [];
   #lastRead = 0;
 
-  constructor(host: ViewHost, sidecar: Sidecar, root: string, number: number, openExternal: (url: string) => void) {
+  constructor(host: ViewHost, sidecar: Sidecar, root: string, number: number, hooks: PullHooks) {
     this.#host = host;
-    this.#openExternal = openExternal;
+    this.#hooks = hooks;
     this.store = new PullStore(opening(sidecar, root), root, number);
   }
 
   attach(app: HTMLElement): void {
     this.detach();
-    this.#stop.push(mountPull(app, this.store, { openExternal: this.#openExternal }));
+    this.#stop.push(mountPull(app, this.store, this.#hooks));
     this.#stop.push(onHostEvent(this.#host, HOSTING_CHANGED, () => this.store.accountChanged()));
     const timer = setInterval(() => this.look(), POLL_MS);
     this.#stop.push(() => clearInterval(timer));

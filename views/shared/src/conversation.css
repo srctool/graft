@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A pull request's or an issue's page: the two columns, the cards of the conversation and the sidebar. */
+.pull {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.header {
+  padding: 12px 16px 8px;
+}
+.title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.number {
+  color: var(--g-dim);
+  font-weight: 400;
+}
+.sub {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--g-dim);
+}
+.chip {
+  border: 1px solid currentcolor;
+  border-radius: 12px;
+  padding: 1px 10px;
+}
+.ask {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 16px;
+  background: var(--g-active);
+  overflow-wrap: anywhere;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 20px;
+  padding: 16px;
+  align-items: start;
+}
+.columns.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sidebar section {
+  border-bottom: 1px solid var(--g-line);
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+.sidebar h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--g-dim);
+}
+.sidebar p {
+  margin: 2px 0;
+}
+.sidebar .label {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+}
+.card,
+.status-box {
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.card-head {
+  display: flex;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--g-active);
+  border-radius: 6px 6px 0 0;
+  color: var(--g-dim);
+}
+.card-head .person {
+  color: var(--g-fg);
+  font-weight: 600;
+}
+.card-body {
+  padding: 8px 12px;
+}
+.card-body .markdown > :last-child {
+  margin-bottom: 0;
+}
+.review-card.approved {
+  border-color: var(--g-pass);
+}
+.review-card.changesRequested {
+  border-color: var(--g-fail);
+}
+.event,
+.none,
+.count {
+  color: var(--g-dim);
+}

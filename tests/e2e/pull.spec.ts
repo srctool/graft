@@ -314,3 +314,12 @@ test("a patch GitHub left out or cut short says so and links to GitHub", async (
   await expect(panel).toContainText("binary");
   await host.close();
 });
+
+test("a linked issue opens in the issue view", async ({ page }) => {
+  const { host, view } = await open(page, (h) => h.github.routes.push(...routes()));
+  await view.getByRole("button", { name: /^#5 Preview Markdown/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { opened: unknown[] }).opened))
+    .toEqual([{ uri: expect.stringMatching(/\?issue=5$/), preferSprout: "srctool.graft" }]);
+  await host.close();
+});

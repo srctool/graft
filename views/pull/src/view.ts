@@ -7,27 +7,32 @@
  * `textContent`; Markdown goes through the shared renderer, which makes no markup from text and loads no image.
  */
 
-import type { Commit, Person, PullDetailResult, TimelineItem } from "@srctool/graft-protocol";
+import type { Commit, PullDetailResult } from "@srctool/graft-protocol";
 import {
-  button,
+  actionButton as action,
+  card,
   checksLabel,
   checksTone,
   el,
-  type LinkKind,
-  mountMarkdown,
+  labelChips,
+  linkAsker,
+  peopleLines,
   relativeTime,
   resetText,
-  safeColor,
+  sideSection,
   signInForm,
   stateLabel,
+  timelineItem,
 } from "@srctool/graft-shared";
 import { fileRow, filesPanel } from "./files.ts";
-import { eventText, headline, isGithubUrl, mergeText, plural, reviewVerdict } from "./format.ts";
+import { headline, isGithubUrl, mergeText, plural } from "./format.ts";
 import type { PageState, PullStore, State, Tab } from "./store.ts";
 
 export interface PullHooks {
   /** Opens a web link in the system browser. The view has already asked the user for a link from a description. */
   openExternal(url: string): void;
+  /** Opens an issue of the same repository in the issue view. */
+  openIssue(number: number): void;
 }
 
 const TABS: ReadonlyArray<readonly [Tab, string]> = [
@@ -36,12 +41,6 @@ const TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["checks", "Checks"],
   ["files", "Files changed"],
 ];
-
-function action(text: string, label: string, run: () => void): HTMLButtonElement {
-  const b = button(text, `${text}: ${label}`, run);
-  b.classList.add("action");
-  return b;
-}
 
 export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks): () => void {
   const header = el("header", { class: "header" });
@@ -73,63 +72,13 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
     tabList.append(tab);
   }
 
-  const openLink = (link: { href: string; kind: Exclude<LinkKind, "blocked"> }) => {
-    const close = () => linkAsk.replaceChildren();
-    if (link.kind === "external") {
-      linkAsk.replaceChildren(
-        el("div", { class: "ask", attrs: { role: "alertdialog", "aria-label": "Open link" } }, [
-          el("span", { text: `Open ${link.href} in your browser?` }),
-          action("Open", "Open the link", () => {
-            close();
-            hooks.openExternal(link.href);
-          }),
-          action("Cancel", "Do not open the link", close),
-        ]),
-      );
-    } else if (link.kind === "relative") {
-      linkAsk.replaceChildren(
-        el("div", { class: "ask", attrs: { role: "status" } }, [
-          el("span", { text: "Links to files of the repository are not followed yet." }),
-          action("Close", "Close this message", close),
-        ]),
-      );
-    }
-  };
+  const openLink = linkAsker(linkAsk, hooks.openExternal);
 
   const openButton = (text: string, url: string) => {
     const b = action(text, "Open on github.com", () => hooks.openExternal(url));
     b.hidden = !isGithubUrl(url);
     return b;
   };
-
-  const person = (p: Person | null) => el("span", { class: "person", text: p?.login ?? "Someone" });
-
-  function markdown(source: string, empty: string): HTMLElement {
-    if (source.trim() === "") return el("p", { class: "none", text: empty });
-    const host = el("div", { class: "md" });
-    mountMarkdown(host, source, { onLink: openLink });
-    return host;
-  }
-
-  function card(who: Person | null, what: string, when: string, bodyText: string | null, empty = ""): HTMLElement {
-    const head = el("div", { class: "card-head" }, [
-      person(who),
-      el("span", { text: ` ${what} ${relativeTime(when)}`, attrs: { title: when } }),
-    ]);
-    const article = el("article", { class: "card" }, [head]);
-    if (bodyText !== null) article.append(el("div", { class: "card-body" }, [markdown(bodyText, empty)]));
-    return article;
-  }
-
-  function timelineItem(item: TimelineItem): HTMLElement {
-    if (item.kind === "comment") return card(item.author, "commented", item.createdAt, item.body, "An empty comment.");
-    if (item.kind === "review") {
-      const node = card(item.author, reviewVerdict(item.verdict), item.createdAt, item.body || null);
-      node.classList.add("review-card", item.verdict);
-      return node;
-    }
-    return el("p", { class: "event", text: `${eventText(item)} ${relativeTime(item.createdAt)}` });
-  }
 
   function statusBox(s: State, detail: PullDetailResult): HTMLElement {
     const box = el("section", { class: "status-box", attrs: { "aria-label": "Status" } });
@@ -156,8 +105,15 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
 
   function conversation(s: State, detail: PullDetailResult): Node[] {
     const out: Node[] = [
-      card(detail.request.author, "opened this", detail.request.createdAt, detail.body, "No description provided."),
-      ...detail.timeline.map(timelineItem),
+      card(
+        detail.request.author,
+        "opened this",
+        detail.request.createdAt,
+        detail.body,
+        openLink,
+        "No description provided.",
+      ),
+      ...detail.timeline.map((item) => timelineItem(item, openLink)),
     ];
     if (detail.timelineTruncated) {
       out.push(el("p", { class: "none", text: "Only the first 100 entries of the conversation are shown." }));
@@ -234,30 +190,18 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
     ];
   }
 
-  function sideSection(title: string, content: Node[], empty: string): HTMLElement {
-    return el("section", {}, [
-      el("h2", { text: title }),
-      ...(content.length > 0 ? content : [el("p", { class: "none", text: empty })]),
-    ]);
-  }
-
   function sidebar(detail: PullDetailResult): Node[] {
     const { request } = detail;
-    const people = (list: Person[]) => list.map((p) => el("p", {}, [person(p)]));
     return [
-      sideSection("Reviewers", people(detail.reviewers), "No reviewers"),
-      sideSection("Assignees", people(detail.assignees), "No one assigned"),
-      sideSection(
-        "Labels",
-        request.labels.map((l) =>
-          el("span", { class: "label", text: l.name, attrs: { style: `--label: #${safeColor(l.color)}` } }),
-        ),
-        "None yet",
-      ),
+      sideSection("Reviewers", peopleLines(detail.reviewers), "No reviewers"),
+      sideSection("Assignees", peopleLines(detail.assignees), "No one assigned"),
+      sideSection("Labels", labelChips(request.labels), "None yet"),
       sideSection("Milestone", detail.milestone ? [el("p", { text: detail.milestone })] : [], "No milestone"),
       sideSection(
         "Linked issues",
-        detail.closingIssues.map((i) => el("p", {}, [el("span", { text: `#${i.number} ${i.title}` })])),
+        detail.closingIssues.map((i) =>
+          el("p", {}, [action(`#${i.number} ${i.title}`, "Open the issue", () => hooks.openIssue(i.number))]),
+        ),
         "None",
       ),
     ];
