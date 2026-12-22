@@ -511,6 +511,12 @@ export interface ErrorData {
   detail?: unknown;
   /** With `ERRORS.guardBlocked`. */
   findings?: Finding[];
+  /** With `GRAFT-S-HOSTING-GITHUB`: the HTTP status GitHub answered with. */
+  status?: number;
+  /** With `GRAFT-S-HOSTING-RATELIMIT`: when the allowance renews, in seconds since 1970. */
+  resetsAt?: number;
+  /** With `GRAFT-S-HOSTING-FORBIDDEN`: the organisation needs the token authorised for single sign-on. */
+  sso?: boolean;
   /** With `ERRORS.pushRejected`. */
   rejections?: {
     localRef: string;

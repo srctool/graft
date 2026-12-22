@@ -22,7 +22,7 @@
 //! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL` |
 //! | -32020 | git is missing or too old | `GIT-X-GIT-OLD`, `GIT-X-GIT-SPAWN` |
 //! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
-//! | -32030 | the hosting account cannot be used | `GRAFT-S-HOSTING-BADTOKEN`, `-NETWORK`, `-DENIED`, `-NOKEYCHAIN`, `-NOGH`, `-GITHUB` |
+//! | -32030 | the hosting account cannot be used | `GRAFT-S-HOSTING-BADTOKEN`, `-NETWORK`, `-DENIED`, `-NOKEYCHAIN`, `-NOGH`, `-GITHUB` (a status in `data.status`), `-SIGNEDOUT`, `-RATELIMIT` (`data.resetsAt`), `-FORBIDDEN` (`data.sso`), `-NOTFOUND`, `-NOTTEXT`, `-TOOLARGE`, `-CANCELLED` |
 //!
 //! `data.detail` holds the argv, the exit code and the redacted stderr, for logs and **Show output**; the
 //! message is safe to show.

@@ -6,7 +6,9 @@
 //! those types. Nothing here reaches the network: [`http::HttpClient`] is what a caller supplies (the sidecar
 //! sends it through Croft's `http.request`), so tests run on recorded responses.
 
+pub mod error;
 pub mod github;
+pub mod github_client;
 pub mod http;
 pub mod model;
 pub mod remote;

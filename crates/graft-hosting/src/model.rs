@@ -158,3 +158,51 @@ pub struct Issue {
     pub updated_at: String,
     pub url: String,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileStatus {
+    Added,
+    Removed,
+    Modified,
+    Renamed,
+    Copied,
+}
+
+/// One file of a change request, with the host's patch (the unified diff of that file). `patch` is `None` for
+/// a binary file or one the host found too large to diff.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChangedFile {
+    pub path: String,
+    /// Where a renamed or copied file came from.
+    pub previous_path: Option<String>,
+    pub status: FileStatus,
+    pub additions: u32,
+    pub deletions: u32,
+    pub patch: Option<String>,
+}
+
+/// One page of a list, and where the next one starts (`None` at the end). `total` is the host's count when it
+/// gives one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub next: Option<String>,
+    pub total: Option<u32>,
+}
+
+/// What the host allows and how much is left, from the headers of its last answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct RateLimit {
+    pub limit: u32,
+    pub remaining: u32,
+    /// Seconds since 1970 when the allowance renews.
+    pub resets_at: u64,
+}
+
+impl RateLimit {
+    /// Less than a tenth is left: the status bar says so (Provider Model).
+    pub fn is_low(&self) -> bool {
+        self.limit > 0 && self.remaining * 10 < self.limit
+    }
+}
