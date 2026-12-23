@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The line cells of a diff; the --g-* colors are the view's (a hosting view names added and removed `pass` and `fail`). */
+.cell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.split .cell {
+  width: 50%;
+  flex: 0 0 50%;
+}
+.split .cell + .cell {
+  border-left: 1px solid var(--g-line);
+}
+.cell .no {
+  width: 44px;
+  flex: none;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--g-dim);
+  user-select: none;
+}
+.cell .sign {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  user-select: none;
+}
+.cell .text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cell .eof {
+  margin-left: 12px;
+  color: var(--g-dim);
+  font-style: italic;
+}
+.cell.added {
+  background: color-mix(in srgb, var(--g-add, var(--g-pass)) 18%, transparent);
+}
+.cell.removed {
+  background: color-mix(in srgb, var(--g-del, var(--g-fail)) 18%, transparent);
+}
+/* The blank side of a side-by-side row; `.empty` alone is a view's empty state, with its own spacing. */
+.cell.empty {
+  margin: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--g-dim) 8%, transparent);
+}

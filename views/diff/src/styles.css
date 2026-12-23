@@ -275,50 +275,6 @@ button:focus-visible,
 .row.hunk.active .hunk-act {
   visibility: visible;
 }
-.cell {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-.list.split .cell {
-  width: 50%;
-  flex: 0 0 50%;
-}
-.list.split .cell + .cell {
-  border-left: 1px solid var(--g-line);
-}
-.cell .no {
-  width: 44px;
-  flex: none;
-  text-align: right;
-  padding-right: 8px;
-  color: var(--g-dim);
-  user-select: none;
-}
-.cell .sign {
-  width: 14px;
-  flex: none;
-  text-align: center;
-  user-select: none;
-}
-.cell .text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cell .eof {
-  margin-left: 12px;
-  color: var(--g-dim);
-  font-style: italic;
-}
-.cell.added {
-  background: color-mix(in srgb, var(--g-add) 18%, transparent);
-}
-.cell.removed {
-  background: color-mix(in srgb, var(--g-del) 18%, transparent);
-}
-.cell.empty {
-  background: color-mix(in srgb, var(--g-dim) 8%, transparent);
-}
 .row.picked {
   box-shadow: inset 3px 0 0 var(--g-focus);
 }
@@ -330,4 +286,23 @@ button:focus-visible,
   outline: 1px solid var(--g-focus);
   outline-offset: -1px;
   background: inherit;
+}
+[hidden] {
+  display: none;
+}
+.preview {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 20px;
+}
+.preview:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.preview-note {
+  color: var(--g-dim);
+  margin: 0 0 12px;
+}
+.modes.views {
+  margin-right: 4px;
 }

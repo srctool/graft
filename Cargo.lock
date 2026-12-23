@@ -74,11 +74,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-hosting"
+version = "0.1.0"
+dependencies = [
+ "graft-hosting",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "graft-sidecar"
 version = "0.1.0"
 dependencies = [
  "base64",
  "graft-core",
+ "graft-hosting",
  "regex",
  "serde",
  "serde_json",

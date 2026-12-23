@@ -14,6 +14,15 @@ import type { ViewHost } from "./host.ts";
 export const STATUS_CHANGED = "srctool.graft.statusChanged";
 export const SNAPSHOT_CHANGED = "srctool.graft.snapshotChanged";
 
+/** Croft's own topic: the selected tab belongs to another project. The payload is the `Project`, `{ id, name }`. */
+export const PROJECT_ACTIVATED = "project.activated";
+
+/** The project root, `croft://local/<id>/`, that a `project.activated` payload names; `null` for anything else. */
+export function activatedRoot(payload: unknown): string | null {
+  const id = (payload as { id?: unknown } | null)?.id;
+  return typeof id === "string" && id !== "" ? `croft://local/${encodeURIComponent(id)}/` : null;
+}
+
 type Listener = (payload: unknown) => void;
 
 const listening = new WeakMap<ViewHost, Map<string, Set<Listener>>>();

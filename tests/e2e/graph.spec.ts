@@ -5,8 +5,8 @@ import { execFileSync } from "node:child_process";
 import { expect, type FrameLocator, type Page, test } from "@playwright/test";
 import { makeRepo, type Repo, sandboxEnv, startHost } from "./host.ts";
 
-async function open(page: Page, repo: Repo) {
-  const host = await startHost(repo);
+async function open(page: Page, repo: Repo, others: Record<string, Repo> = {}) {
+  const host = await startHost(repo, others);
   await page.exposeFunction("sidecarCall", host.sidecarCall);
   await page.goto(host.graphUrl);
   return { host, view: page.frameLocator("iframe[title=graph]") };
@@ -198,6 +198,57 @@ test("a failed read shows the code and Retry reads again", async ({ page }) => {
     await expect(view.getByRole("alert")).toContainText("GIT-X-RUN-FAIL");
     await view.getByRole("button", { name: "Retry" }).click();
     await expect(view.getByRole("option")).toHaveCount(5);
+  } finally {
+    await host.close();
+  }
+});
+
+test("the history follows a project switch, and each project keeps its own selection", async ({ page }) => {
+  const one = historyRepo();
+  const two = makeRepo({ "x.txt": "x\n" });
+  two.write("y.txt", "y\n");
+  two.git("add", "y.txt");
+  two.git("commit", "-q", "-m", "Second project work");
+  const { host, view } = await open(page, one, { q: two });
+  try {
+    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
+    await view.getByRole("option", { name: /^Add b,/ }).click();
+    const details = view.getByRole("complementary", { name: "Commit details" });
+    await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
+
+    // The user selects a tab of project q: its history, with nothing selected.
+    host.projectActivated("q");
+    await expect(view.getByRole("option", { name: /^Second project work,/ })).toBeVisible();
+    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toHaveCount(0);
+    await expect(details.getByText("Select a commit to see its details.")).toBeVisible();
+
+    // And back to p: its history, and the commit selected as it was left.
+    host.projectActivated("p");
+    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
+    await expect(view.getByRole("option", { name: /^Second project work,/ })).toHaveCount(0);
+    await expect(view.getByRole("option", { name: /^Add b,/ })).toHaveAttribute("aria-selected", "true");
+    await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});
+
+test("a commit made in the project on screen shows; one made in the other project waits until it is shown", async ({
+  page,
+}) => {
+  const one = historyRepo();
+  const two = makeRepo({ "x.txt": "x\n" });
+  const { host, view } = await open(page, one, { q: two });
+  try {
+    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
+    host.projectActivated("q");
+    await expect(view.getByRole("option", { name: /^initial,/ })).toBeVisible();
+    // A commit in q, while q is on screen, and the refs moved: its history follows.
+    two.write("z.txt", "z\n");
+    two.git("add", "z.txt");
+    two.git("commit", "-q", "-m", "Added while shown");
+    host.fsChanged(["z.txt"], "q");
+    await expect(view.getByRole("option", { name: /^Added while shown,/ })).toBeVisible();
   } finally {
     await host.close();
   }

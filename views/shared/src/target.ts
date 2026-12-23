@@ -124,3 +124,45 @@ export function parseReviewUri(uri: string): Review | null {
   if (!id || rest.length > 0 || paths.length === 0) return null;
   return { root: `${url.protocol}//${url.host}/${id}/`, paths };
 }
+
+/**
+ * The pull request or issue a URI names: the project's root with `?pull=<number>` or `?issue=<number>`, as the
+ * lists hand it to `openers.open`. `null` for anything else, so Graft's opener leaves it to the next one.
+ */
+export interface PullTarget {
+  root: string;
+  number: number;
+}
+export type IssueTarget = PullTarget;
+
+function parseNumbered(uri: string, name: "pull" | "issue"): PullTarget | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "croft:") return null;
+  const [id, ...rest] = url.pathname.split("/").filter((part) => part !== "");
+  const raw = url.searchParams.get(name) ?? "";
+  if (!id || rest.length > 0 || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
+  return { root: `${url.protocol}//${url.host}/${id}/`, number: Number(raw) };
+}
+
+export const parsePullUri = (uri: string): PullTarget | null => parseNumbered(uri, "pull");
+export const parseIssueUri = (uri: string): IssueTarget | null => parseNumbered(uri, "issue");
+
+/** The two lists that have a command and an opener of their own. */
+export type ListName = "pulls" | "issues";
+
+/** The list a URI asks for, `croft://local/<id>/?pulls=open` or `?issues=open`; `null` when it is something else. */
+export function parseListUri(uri: string): ListName | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "croft:" || url.pathname.split("/").filter((part) => part !== "").length !== 1) return null;
+  return (["pulls", "issues"] as const).find((list) => url.searchParams.get(list) === "open") ?? null;
+}

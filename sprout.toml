@@ -11,7 +11,10 @@ source = "github:srctool/graft"
 id = "graft"
 required = true
 memory = { views = "40MB", sidecar = "30MB" }
-permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git"] }
+# `network` and `secrets` are for the GitHub account (S1b-8): the sidecar asks Croft to call api.github.com (Croft makes
+# the request, the token travels only in its Authorization header) and keeps the token in Croft's keychain under one
+# name. `gh` is run only to read its sign-in (`gh auth token`), when the user picks it.
+permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git", "gh"], network = ["api.github.com"], secrets = ["github-token"] }
 
 [interfaces]
 provides = ["scm"]
@@ -41,6 +44,59 @@ part = "graft"
 view = "diff"
 title = "Diff"
 
+# The pull requests view: a repository's pull requests on GitHub, read only (S1b-11).
+[[contributes.views]]
+id = "pulls"
+part = "graft"
+area = "main"
+entry = "views/pulls/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pulls"
+part = "graft"
+view = "pulls"
+title = "Pull requests"
+
+# The pull request view: one pull request, laid out like GitHub's page in Graft's style, read only (S1b-12). The
+# list opens it: `openers.open` with croft://local/<id>/?pull=<number>.
+[[contributes.views]]
+id = "pull"
+part = "graft"
+area = "main"
+entry = "views/pull/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pull"
+part = "graft"
+view = "pull"
+title = "Pull request"
+
+# The issues view and the issue view: a repository's issues on GitHub, read only (S1b-14). The list opens an issue:
+# `openers.open` with croft://local/<id>/?issue=<number>.
+[[contributes.views]]
+id = "issues"
+part = "graft"
+area = "main"
+entry = "views/issues/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issues"
+part = "graft"
+view = "issues"
+title = "Issues"
+
+[[contributes.views]]
+id = "issue"
+part = "graft"
+area = "main"
+entry = "views/issue/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issue"
+part = "graft"
+view = "issue"
+title = "Issue"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -53,6 +109,23 @@ id = "graph"
 part = "graft"
 view = "graph"
 title = "History"
+
+# The palette's and the menu's way to the GitHub lists (S1b-16). Croft tells Graft's open views which command was
+# chosen, and the changes view opens the list: `openers.open` with croft://local/<id>/?pulls=open or ?issues=open.
+[[contributes.commands]]
+id = "srctool.graft.pulls"
+part = "graft"
+title = "Graft: Pull requests"
+
+[[contributes.commands]]
+id = "srctool.graft.issues"
+part = "graft"
+title = "Graft: Issues"
+
+[[contributes.commands]]
+id = "srctool.graft.signIn"
+part = "graft"
+title = "Graft: Sign in to GitHub"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
@@ -105,10 +178,46 @@ input = "protocol/mcp/commit.json"
 # and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
 #   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
+#   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
+#   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
+#   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
+#   issues: croft://local/<id>/?issues=open                              the list of issues
 [[contributes.openers]]
 part = "graft"
 id = "diff"
 view = "diff"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pull"
+view = "pull"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issue"
+view = "issue"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pulls"
+view = "pulls"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issues"
+view = "issues"
 patterns = ["*"]
 rank = -10
 access = "read"

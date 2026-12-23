@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The rendered Markdown (markdown-view.ts). It uses the view's own --g-* colors, so it follows the theme. */
+.markdown {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  max-width: 82ch;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown h1,
+.markdown h2 {
+  border-bottom: 1px solid var(--g-line);
+  padding-bottom: 0.25em;
+}
+.markdown h1 {
+  font-size: 1.6em;
+}
+.markdown h2 {
+  font-size: 1.3em;
+}
+.markdown h3 {
+  font-size: 1.1em;
+}
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-size: 1em;
+}
+.markdown p.tight {
+  margin: 0;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 2em;
+}
+.markdown li.task {
+  list-style: none;
+  margin-left: -1.4em;
+}
+.markdown li.task > input {
+  margin: 0 0.4em 0 0;
+  vertical-align: middle;
+}
+.markdown blockquote {
+  margin-left: 0;
+  padding: 0 1em;
+  border-left: 3px solid var(--g-line);
+  color: var(--g-dim);
+}
+.markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  background: var(--g-active);
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+}
+.markdown pre {
+  background: var(--g-active);
+  padding: 0.6em 0.8em;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+.markdown pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+}
+.markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--g-line);
+  padding: 0.3em 0.7em;
+}
+.markdown th {
+  background: var(--g-active);
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--g-line);
+}
+.markdown a {
+  color: var(--g-focus);
+}
+.markdown .md-image {
+  color: var(--g-dim);
+  border: 1px dashed var(--g-line);
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+.markdown .md-front {
+  color: var(--g-dim);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 0.3em 0.6em;
+  margin-bottom: 1em;
+}
+.markdown .md-front-row {
+  display: flex;
+  gap: 0.8em;
+}
+.markdown .md-front-key {
+  min-width: 6em;
+  font-weight: 600;
+}
+.md-large {
+  padding: 1em;
+  color: var(--g-dim);
+}
+
+/* The Changes mode: added tinted, removed struck through, changed words highlighted. */
+.markdown .md-added {
+  background: color-mix(in srgb, var(--g-add, var(--g-pass)) 16%, transparent);
+}
+.markdown .md-removed {
+  background: color-mix(in srgb, var(--g-del, var(--g-fail)) 12%, transparent);
+}
+.markdown details.md-removed > summary {
+  color: var(--g-dim);
+  cursor: default;
+  padding: 2px 6px;
+}
+.markdown details.md-removed > :not(summary),
+.markdown li.md-removed,
+.markdown tr.md-removed {
+  text-decoration: line-through;
+}
+.markdown ins {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--g-add, var(--g-pass)) 32%, transparent);
+}
+.markdown del.md-cut {
+  background: color-mix(in srgb, var(--g-del, var(--g-fail)) 24%, transparent);
+}

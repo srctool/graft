@@ -24,6 +24,10 @@ const VIEWS: Record<string, string> = {
   "/view/": join(REPO_ROOT, "views/changes/dist"),
   "/diff/": join(REPO_ROOT, "views/diff/dist"),
   "/graph/": join(REPO_ROOT, "views/graph/dist"),
+  "/pulls/": join(REPO_ROOT, "views/pulls/dist"),
+  "/pull/": join(REPO_ROOT, "views/pull/dist"),
+  "/issues/": join(REPO_ROOT, "views/issues/dist"),
+  "/issue/": join(REPO_ROOT, "views/issue/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -168,7 +172,39 @@ class SidecarProcess {
   }
 }
 
+/** One answer of the fake GitHub: the first route whose needle is in the request's URL or body wins. */
+export interface GithubRoute {
+  needle: string;
+  status: number;
+  headers: Record<string, string>;
+  /** A string is sent as text, anything else as JSON. */
+  body: unknown;
+}
+
+/**
+ * What Croft's `secrets` and `http.request` do for the sidecar, with a GitHub that knows a few tokens. Nothing here
+ * touches the network or the real keychain.
+ */
+export interface FakeGithub {
+  /** The keychain's entries by name. */
+  vault: Map<string, string>;
+  /** The tokens GitHub accepts, with the login each belongs to. */
+  tokens: Map<string, string>;
+  /** Answers besides `GET /user`; replace the array to change them. */
+  routes: GithubRoute[];
+  /** `url body` of every request the sidecar had Croft make, with the token left out. */
+  requests: string[];
+}
+
 export interface Host {
+  /** A page with the pull requests view alone. */
+  pullsUrl: string;
+  /** A page with the pull request view alone; `?uri=` is handed to it as `openers.handle`. */
+  pullUrl: string;
+  /** A page with the issues list alone, and one with the issue view alone. */
+  issuesUrl: string;
+  issueUrl: string;
+  github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
   graphUrl: string;
@@ -185,7 +221,9 @@ export interface Host {
   /** The dock badge the sidecar sets by `ui.badge`: the count, or null when it is clear. */
   badge(): number | null;
   /** What Croft's file watcher does: tells the sidecar these paths (relative to the project) changed. */
-  fsChanged(paths: string[]): void;
+  fsChanged(paths: string[], project?: string): void;
+  /** The user selects a tab of another project: the host's `project.activated`. */
+  projectActivated(id: string): void;
   close(): Promise<void>;
 }
 
@@ -213,6 +251,7 @@ const PAGE = `<!doctype html>
   const send = (frame, message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
   // What the host does for \`openers.open\`: show the diff view and hand it the URI (\`openers.handle\`).
   let pending = null;
+  window.opened = [];
   function openDiff(uri) {
     pending = uri;
     if (diff.hidden) {
@@ -235,8 +274,8 @@ const PAGE = `<!doctype html>
     if (!frame) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
-    if (method === "projects.active") return send(frame, { id, result: { project: { id: "p", name: "demo" } } });
-    if (method === "openers.open") { openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
+    if (method === "projects.active") return send(frame, { id, result: { project: (await window.sidecarCall("host.active")).result } });
+    if (method === "openers.open") { window.opened.push(params); if (!params.uri.endsWith("=open")) openDiff(params.uri); return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } }); }
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       (frame.topics ||= new Set()).add(params.topic);
@@ -267,6 +306,50 @@ const PAGE = `<!doctype html>
   }
 </script>`;
 
+// A GitHub view alone: a list, or one pull request or issue (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
+type HostingView = "pulls" | "pull" | "issues" | "issue";
+const hostingPage = (view: HostingView) => `<!doctype html>
+<meta charset="utf-8">
+<title>Graft test host: ${view}</title>
+<style>html,body{margin:0;height:100%} iframe{border:0;width:1000px;height:600px}</style>
+<iframe id="view" title="${view}" sandbox="allow-scripts" src="/${view}/index.html"></iframe>
+<script>
+  const frame = document.getElementById("view");
+  const uri = new URLSearchParams(location.search).get("uri");
+  window.opened = [];
+  const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const topics = new Set();
+  window.addEventListener("message", async (event) => {
+    if (event.source !== frame.contentWindow) return;
+    const { id, method, params, result } = event.data;
+    if (id === 2 && typeof method !== "string") window.handled = result;
+    if (typeof method !== "string" || id === undefined) return;
+    if (method === "projects.active") return send({ id, result: { project: (await window.sidecarCall("host.active")).result } });
+    if (method === "events.subscribe") {
+      await window.sidecarCall("host.subscribe", { topic: params.topic });
+      topics.add(params.topic);
+      return send({ id, result: null });
+    }
+    if (method === "openers.open") { window.opened.push(params); return send({ id, result: { opened: true, sproutId: "srctool.graft" } }); }
+    if (method === "sidecar.call") {
+      const reply = await window.sidecarCall(params.method, params.params);
+      return send(reply.ok ? { id, result: reply.result } : { id, error: reply.error });
+    }
+    send({ id, error: { code: -32601, message: "Method not found: " + method } });
+  });
+  setInterval(async () => {
+    const reply = await window.sidecarCall("host.events");
+    for (const { topic, payload } of reply.result || []) {
+      if (topics.has(topic)) send({ method: "events.event", params: { topic, payload } });
+    }
+  }, 100);
+  frame.addEventListener("load", () => {
+    send({ id: 1, method: "initialize", params: { sprout: "srctool.graft" } });
+    send({ method: "initialized" });
+    if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "${view}", reason: "open" } });
+  });
+</script>`;
+
 // The graph view alone, with the host calls it makes: the active project, event subscription and the sidecar.
 const GRAPH_PAGE = `<!doctype html>
 <meta charset="utf-8">
@@ -281,7 +364,7 @@ const GRAPH_PAGE = `<!doctype html>
     if (event.source !== graph.contentWindow) return;
     const { id, method, params } = event.data;
     if (typeof method !== "string" || id === undefined) return;
-    if (method === "projects.active") return send({ id, result: { project: { id: "p", name: "demo" } } });
+    if (method === "projects.active") return send({ id, result: { project: (await window.sidecarCall("host.active")).result } });
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       topics.add(params.topic);
@@ -305,13 +388,62 @@ const GRAPH_PAGE = `<!doctype html>
   });
 </script>`;
 
+/** `http.request` for the sidecar: `GET /user` by token, else the first route that matches. */
+function fakeGithub(github: FakeGithub, params: Record<string, unknown>): { result: unknown } {
+  const url = String(params.url);
+  const headers = (params.headers ?? {}) as Record<string, string>;
+  const body = (params.body as { data?: string } | undefined)?.data;
+  const sent = body ? Buffer.from(body, "base64").toString("utf8") : "";
+  const token = /^Bearer (.+)$/.exec(headers.Authorization ?? "")?.[1] ?? "";
+  github.requests.push(`${url} ${sent}`);
+  const login = github.tokens.get(token);
+  let status = 200;
+  let extra: Record<string, string> = {};
+  let payload: unknown;
+  if (url.endsWith("/user")) {
+    if (login) payload = { login, avatar_url: "https://avatars.example/u/1", id: 1 };
+    else {
+      status = 401;
+      payload = { message: "Bad credentials" };
+    }
+  } else if (!login) {
+    status = 401;
+    payload = { message: "Bad credentials" };
+  } else if (/\/repos\/srctool\/graft$/.test(url)) {
+    payload = { full_name: "srctool/graft", default_branch: "main" };
+  } else {
+    const route = github.routes.find((r) => url.includes(r.needle) || sent.includes(r.needle));
+    if (!route) throw new Error(`no fake GitHub route for ${url} ${sent.slice(0, 200)}`);
+    status = route.status;
+    extra = route.headers;
+    payload = route.body;
+  }
+  const data = typeof payload === "string" ? payload : JSON.stringify(payload);
+  return {
+    result: {
+      status,
+      headers: { "content-type": "application/json", ...extra },
+      body: { data, encoding: "utf8" },
+    },
+  };
+}
+
+/**
+ * `others` are more projects the user can switch to, by project id: `host.projectActivated("q")` selects the one
+ * whose repository is `others.q`, and the views then see `croft://local/q/` as the project root.
+ */
 export async function startHost(
   repo: Repo,
+  others: Record<string, Repo> = {},
 ): Promise<Host & { sidecarCall(method: string, params: unknown): Promise<Reply> }> {
   const sidecar = new SidecarProcess(sandboxEnv(repo.home));
   await sidecar.request("initialize", { protocolVersion: "0.1" });
   const failing = new Set<string>();
   const calls: string[] = [];
+  // The folders behind the projects the host knows, by root; the active project is the selected tab's.
+  const folders = new Map<string, string>([[PROJECT, repo.dir]]);
+  for (const [id, other] of Object.entries(others)) folders.set(`croft://local/${id}/`, other.dir);
+  let active = "p";
   const replies: string[] = [];
 
   // What Croft does for a sidecar: place the project's folder (`fs.localPath`), accept a watch, and hand the
@@ -321,21 +453,31 @@ export async function startHost(
   const subscribed = new Set<string>();
   const items: Record<string, { text: string; tooltip: string }> = {};
   let badge: number | null = null;
+  const github: FakeGithub = { vault: new Map(), tokens: new Map(), routes: [], requests: [] };
   sidecar.onFromSidecar = (message) => {
     const method = message.method as string;
     const params = (message.params ?? {}) as Record<string, unknown>;
     hostCalls.push(method);
     if (method === "fs.localPath") {
-      return params.uri === PROJECT
-        ? { result: { path: repo.dir } }
-        : { error: { code: -32002, message: "No such project." } };
+      const path = folders.get(String(params.uri));
+      return path !== undefined ? { result: { path } } : { error: { code: -32002, message: "No such project." } };
     }
-    if (method === "fs.watch") return { result: { watchId: "w1" } };
+    if (method === "fs.watch") return { result: { watchId: `w:${String(params.uri)}` } };
     if (method === "ui.statusItem") {
       const id = String(params.id);
       if (params.hidden === true) delete items[id];
       else items[id] = { text: String(params.text ?? ""), tooltip: String(params.tooltip ?? "") };
     }
+    if (method === "secrets.get") return { result: { value: github.vault.get(String(params.name)) ?? null } };
+    if (method === "secrets.set") {
+      github.vault.set(String(params.name), String(params.value));
+      return { result: null };
+    }
+    if (method === "secrets.delete") {
+      github.vault.delete(String(params.name));
+      return { result: null };
+    }
+    if (method === "http.request") return fakeGithub(github, params);
     if (method === "ui.badge") badge = typeof params.count === "number" ? params.count : null;
     if (method === "events.publish") {
       // Croft lets a sprout publish only topics that start with its id.
@@ -350,6 +492,7 @@ export async function startHost(
   const sidecarCall = async (method: string, params: unknown): Promise<Reply> => {
     // The page asks for the events that arrived since it last asked, and delivers them to its frames.
     if (method === "host.events") return { ok: true, result: queued.splice(0) };
+    if (method === "host.active") return { ok: true, result: { id: active, name: active } };
     if (method === "host.subscribe") {
       subscribed.add(String((params as { topic: string }).topic));
       return { ok: true, result: null };
@@ -374,9 +517,22 @@ export async function startHost(
     const url = new URL(req.url ?? "/", "http://localhost");
     // The frame is sandboxed, so its origin is opaque and every script and style it loads needs CORS.
     res.setHeader("Access-Control-Allow-Origin", "*");
-    if (url.pathname === "/" || url.pathname === "/graph-host") {
+    if (
+      url.pathname === "/" ||
+      url.pathname === "/graph-host" ||
+      url.pathname === "/pulls-host" ||
+      url.pathname === "/pull-host" ||
+      url.pathname === "/issues-host" ||
+      url.pathname === "/issue-host"
+    ) {
       res.setHeader("Content-Type", "text/html");
-      res.end(url.pathname === "/" ? PAGE : GRAPH_PAGE);
+      res.end(
+        url.pathname === "/"
+          ? PAGE
+          : url.pathname === "/graph-host"
+            ? GRAPH_PAGE
+            : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
+      );
       return;
     }
     const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
@@ -397,16 +553,26 @@ export async function startHost(
   return {
     url: `http://127.0.0.1:${port}/`,
     graphUrl: `http://127.0.0.1:${port}/graph-host`,
+    pullsUrl: `http://127.0.0.1:${port}/pulls-host`,
+    pullUrl: `http://127.0.0.1:${port}/pull-host`,
+    issuesUrl: `http://127.0.0.1:${port}/issues-host`,
+    issueUrl: `http://127.0.0.1:${port}/issue-host`,
+    github,
     calls,
     replies,
     hostCalls,
     statusItems: () => ({ ...items }),
     badge: () => badge,
-    fsChanged: (paths) => {
-      const uris = paths.map((p) => PROJECT + p);
-      sidecar.notify("fs.changed", { watchId: "w1", root: PROJECT, paths: uris, kind: "modified" });
+    fsChanged: (paths, project = "p") => {
+      const root = `croft://local/${project}/`;
+      const uris = paths.map((p) => root + p);
+      sidecar.notify("fs.changed", { watchId: `w:${root}`, root, paths: uris, kind: "modified" });
       // The views hear it too, as the host's own `fs.changed` topic.
-      queued.push({ topic: "fs.changed", payload: { root: PROJECT, paths: uris, kind: "modified" } });
+      queued.push({ topic: "fs.changed", payload: { root, paths: uris, kind: "modified" } });
+    },
+    projectActivated: (id) => {
+      active = id;
+      queued.push({ topic: "project.activated", payload: { id, name: id } });
     },
     failNext: (method) => failing.add(method),
     sidecarCall,

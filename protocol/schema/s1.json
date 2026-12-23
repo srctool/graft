@@ -8,6 +8,11 @@
       "params": "RootParams",
       "result": "OpenResult"
     },
+    "graft.activate": {
+      "description": "The selected tab is another project (Croft's project.activated, or projects.active at start): the status item and the dock badge speak for this croft:// root from now on. The first root opened is active until this says otherwise. Nothing else changes; a root that isn't a croft:// one is ignored.",
+      "params": "RootParams",
+      "result": "EmptyResult"
+    },
     "graft.close": {
       "params": "RootParams",
       "result": "EmptyResult"
@@ -23,6 +28,10 @@
     "graft.diff": {
       "params": "DiffParams",
       "result": "DiffResult"
+    },
+    "graft.file": {
+      "params": "FileParams",
+      "result": "FileResult"
     },
     "graft.stage": {
       "params": "StageParams",
@@ -67,6 +76,54 @@
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
+    },
+    "graft.hosting.account": {
+      "params": "EmptyResult",
+      "result": "HostingAccount"
+    },
+    "graft.hosting.signIn": {
+      "params": "SignInParams",
+      "result": "HostingAccount"
+    },
+    "graft.hosting.signOut": {
+      "params": "EmptyResult",
+      "result": "HostingAccount"
+    },
+    "graft.hosting.repo": {
+      "params": "RootParams",
+      "result": "HostingRepoResult"
+    },
+    "graft.pulls.list": {
+      "params": "ListParams",
+      "result": "PullsPage"
+    },
+    "graft.pulls.get": {
+      "params": "NumberParams",
+      "result": "PullDetailResult"
+    },
+    "graft.pulls.commits": {
+      "params": "PagedParams",
+      "result": "CommitsPage"
+    },
+    "graft.pulls.files": {
+      "params": "PagedParams",
+      "result": "FilesPage"
+    },
+    "graft.pulls.checks": {
+      "params": "NumberParams",
+      "result": "ChecksResult"
+    },
+    "graft.issues.list": {
+      "params": "ListParams",
+      "result": "IssuesPage"
+    },
+    "graft.issues.get": {
+      "params": "NumberParams",
+      "result": "IssueDetailResult"
+    },
+    "graft.hosting.file": {
+      "params": "HostedFileParams",
+      "result": "HostedFileResult"
     }
   },
   "x-host-requests": {
@@ -93,6 +150,7 @@
   "x-events": {
     "srctool.graft.snapshotChanged": "SnapshotChangedEvent",
     "srctool.graft.statusChanged": "StatusChangedEvent",
+    "srctool.graft.hostingChanged": "HostingChangedEvent",
     "$/progress": "Progress"
   },
   "$defs": {
@@ -618,6 +676,63 @@
         "hunks",
         "binary",
         "tooLarge"
+      ],
+      "additionalProperties": false
+    },
+    "FileParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "side": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "index",
+                "worktree"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "side"
+      ]
+    },
+    "FileResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "size"
       ],
       "additionalProperties": false
     },
@@ -1548,11 +1663,1105 @@
             ],
             "additionalProperties": false
           }
+        },
+        "status": {
+          "type": "integer",
+          "description": "With GRAFT-S-HOSTING-GITHUB: the HTTP status GitHub answered with."
+        },
+        "resetsAt": {
+          "type": "integer",
+          "description": "With GRAFT-S-HOSTING-RATELIMIT: when the allowance renews, in seconds since 1970."
+        },
+        "sso": {
+          "type": "boolean",
+          "description": "With GRAFT-S-HOSTING-FORBIDDEN: the organisation needs the token authorised for single sign-on."
         }
       },
       "required": [
         "code"
       ]
+    },
+    "HostingAccount": {
+      "type": "object",
+      "properties": {
+        "signedIn": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "avatarUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tokenRejected": {
+          "type": "boolean"
+        },
+        "ghAvailable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "signedIn",
+        "login",
+        "avatarUrl",
+        "tokenRejected",
+        "ghAvailable"
+      ],
+      "additionalProperties": false
+    },
+    "SignInParams": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "gh"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "HostingChangedEvent": {
+      "type": "object",
+      "properties": {
+        "signedIn": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "signedIn",
+        "login"
+      ],
+      "additionalProperties": false
+    },
+    "HostedRepo": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "owner",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Person": {
+      "type": "object",
+      "properties": {
+        "login": {
+          "type": "string"
+        },
+        "avatarUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "login",
+        "avatarUrl"
+      ],
+      "additionalProperties": false
+    },
+    "Label": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "CheckState": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "success",
+        "failure",
+        "neutral",
+        "skipped",
+        "cancelled",
+        "actionRequired"
+      ]
+    },
+    "ChecksSummary": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ChangeRequest": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "merged"
+          ]
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "author": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Person"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "headRef": {
+          "type": "string"
+        },
+        "baseRef": {
+          "type": "string"
+        },
+        "headSha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headRepo": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HostedRepo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Label"
+          }
+        },
+        "comments": {
+          "type": "integer"
+        },
+        "review": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "changesRequested",
+            "reviewRequired",
+            "none"
+          ]
+        },
+        "checks": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ChecksSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "state",
+        "draft",
+        "author",
+        "headRef",
+        "baseRef",
+        "headSha",
+        "headRepo",
+        "labels",
+        "comments",
+        "review",
+        "checks",
+        "createdAt",
+        "updatedAt",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "Issue": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "author": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Person"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Label"
+          }
+        },
+        "assignees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Person"
+          }
+        },
+        "comments": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "state",
+        "author",
+        "labels",
+        "assignees",
+        "comments",
+        "createdAt",
+        "updatedAt",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "Check": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "state",
+        "summary",
+        "url",
+        "startedAt",
+        "completedAt",
+        "required"
+      ],
+      "additionalProperties": false
+    },
+    "ChangedFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "previousPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "added",
+            "removed",
+            "modified",
+            "renamed",
+            "copied"
+          ]
+        },
+        "additions": {
+          "type": "integer"
+        },
+        "deletions": {
+          "type": "integer"
+        },
+        "patch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "previousPath",
+        "status",
+        "additions",
+        "deletions",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "Commit": {
+      "type": "object",
+      "properties": {
+        "sha": {
+          "type": "string"
+        },
+        "headline": {
+          "type": "string"
+        },
+        "author": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Person"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authoredAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sha",
+        "headline",
+        "author",
+        "authoredAt"
+      ],
+      "additionalProperties": false
+    },
+    "TimelineItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "comment"
+              ]
+            },
+            "author": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Person"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "body": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "author",
+            "body",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "review"
+              ]
+            },
+            "author": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Person"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "approved",
+                "changesRequested",
+                "commented",
+                "dismissed",
+                "pending"
+              ]
+            },
+            "body": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "author",
+            "verdict",
+            "body",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "event"
+              ]
+            },
+            "actor": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Person"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "event": {
+              "type": "string",
+              "enum": [
+                "closed",
+                "merged",
+                "reopened",
+                "readyForReview",
+                "convertedToDraft",
+                "labeled",
+                "unlabeled"
+              ]
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "event",
+            "detail",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "IssueRef": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "RateLimit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "remaining": {
+              "type": "integer"
+            },
+            "resetsAt": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "limit",
+            "remaining",
+            "resetsAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "PullDetailResult": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/ChangeRequest"
+        },
+        "body": {
+          "type": "string"
+        },
+        "mergeable": {
+          "type": "string",
+          "enum": [
+            "mergeable",
+            "conflicting",
+            "unknown"
+          ]
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Person"
+          }
+        },
+        "assignees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Person"
+          }
+        },
+        "milestone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "additions": {
+          "type": "integer"
+        },
+        "deletions": {
+          "type": "integer"
+        },
+        "changedFiles": {
+          "type": "integer"
+        },
+        "commits": {
+          "type": "integer"
+        },
+        "closingIssues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IssueRef"
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimelineItem"
+          }
+        },
+        "timelineTruncated": {
+          "type": "boolean"
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "request",
+        "body",
+        "mergeable",
+        "reviewers",
+        "assignees",
+        "milestone",
+        "additions",
+        "deletions",
+        "changedFiles",
+        "commits",
+        "closingIssues",
+        "timeline",
+        "timelineTruncated",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "IssueDetailResult": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "#/$defs/Issue"
+        },
+        "body": {
+          "type": "string"
+        },
+        "milestone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimelineItem"
+          }
+        },
+        "timelineTruncated": {
+          "type": "boolean"
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "issue",
+        "body",
+        "milestone",
+        "timeline",
+        "timelineTruncated",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "PullsPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeRequest"
+          }
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "items",
+        "next",
+        "total",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "IssuesPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Issue"
+          }
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "items",
+        "next",
+        "total",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "CommitsPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Commit"
+          }
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "items",
+        "next",
+        "total",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "FilesPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          }
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "items",
+        "next",
+        "total",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "ChecksResult": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ChecksSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "summary",
+        "checks",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "HostedFileResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "text",
+        "size",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "HostingRepoResult": {
+      "type": "object",
+      "properties": {
+        "remote": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HostedRepo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HostedRepo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "defaultBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "remote",
+        "target",
+        "defaultBranch",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "RepoRef": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "owner",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ListParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        },
+        "listing": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ]
+        },
+        "filter": {
+          "type": "string",
+          "enum": [
+            "all",
+            "author",
+            "reviewRequested",
+            "assigned"
+          ]
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "additionalProperties": false
+    },
+    "NumberParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        },
+        "number": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ],
+      "additionalProperties": false
+    },
+    "PagedParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ],
+      "additionalProperties": false
+    },
+    "HostedFileParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        },
+        "path": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "ref"
+      ],
+      "additionalProperties": false
     }
   }
 }

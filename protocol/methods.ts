@@ -108,6 +108,23 @@ export interface DiffParams extends PathRef {
   context?: number;
 }
 
+export interface FileParams extends PathRef {
+  root: Root;
+  /** The same sides as `graft.diff`: the file as it is on disk, as staged, or in a commit. */
+  side: "index" | "worktree" | { commit: string };
+}
+
+/**
+ * A file's text. Errors say why there is none: `GIT-R-FILE-NOTFOUND` (-32002), and `GRAFT-S-FILE-NOTAFILE`,
+ * `GRAFT-S-FILE-NOTTEXT` and `GRAFT-S-FILE-TOOLARGE` (-32021, with `data.size` and `data.limit`, over 8 MiB).
+ */
+export interface FileResult {
+  /** UTF-8, without a byte-order mark. */
+  text: string;
+  /** Bytes on that side. */
+  size: number;
+}
+
 export interface DiffLine {
   /** Present on added and removed lines; the id to stage that line. */
   id: string | null;
@@ -369,15 +386,255 @@ export interface DetailsResult {
   files: CommitFile[];
 }
 
+// ----------------------------------------------------------- the hosting account
+
+/**
+ * Who is signed in to GitHub. The token is never here: it lives in Croft's keychain (`secrets`, "github-token")
+ * and in the sidecar's memory, and no method, event or error returns it.
+ */
+export interface HostingAccount {
+  signedIn: boolean;
+  login: string | null;
+  avatarUrl: string | null;
+  /** A token is stored but GitHub refuses it (revoked or expired): the account is signed out until a new one. */
+  tokenRejected: boolean;
+  /** The GitHub CLI is installed and signed in to github.com, so `signIn { source: "gh" }` can take its token. */
+  ghAvailable: boolean;
+}
+
+/**
+ * A personal access token the user typed, or `source: "gh"` for the GitHub CLI's. Errors (-32030): `GRAFT-S-HOSTING-`
+ * `BADTOKEN` (not a token's shape, or GitHub refuses it), `NETWORK`, `DENIED` (Croft did not allow
+ * api.github.com), `NOKEYCHAIN`, `NOGH`, `GITHUB` (another status, in `data.status`).
+ */
+export interface SignInParams {
+  token?: string;
+  source?: "gh";
+}
+
+// ------------------------------------------------------------- reading GitHub (S1b-10)
+
+/** A repository on a host. Only `github.com` is served in S1b. */
+export interface HostedRepo {
+  host: string;
+  owner: string;
+  name: string;
+}
+
+export interface Person {
+  login: string;
+  avatarUrl: string | null;
+}
+
+export interface Label {
+  name: string;
+  /** Six hex digits, no `#`. */
+  color: string;
+}
+
+export type CheckState =
+  | "queued"
+  | "running"
+  | "success"
+  | "failure"
+  | "neutral"
+  | "skipped"
+  | "cancelled"
+  | "actionRequired";
+
+export interface ChecksSummary {
+  state: CheckState;
+}
+
+/** One row of the pull request list. Times are the ISO-8601 text GitHub sent. */
+export interface ChangeRequest {
+  number: number;
+  title: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  author: Person | null;
+  headRef: string;
+  baseRef: string;
+  headSha: string | null;
+  /** The head branch's repository when it is another one (a fork). */
+  headRepo: HostedRepo | null;
+  labels: Label[];
+  comments: number;
+  review: "approved" | "changesRequested" | "reviewRequired" | "none";
+  checks: ChecksSummary | null;
+  createdAt: string;
+  updatedAt: string;
+  url: string;
+}
+
+export interface Issue {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  author: Person | null;
+  labels: Label[];
+  assignees: Person[];
+  comments: number;
+  createdAt: string;
+  updatedAt: string;
+  url: string;
+}
+
+export interface Check {
+  name: string;
+  state: CheckState;
+  summary: string | null;
+  url: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  required: boolean;
+}
+
+export interface ChangedFile {
+  path: string;
+  previousPath: string | null;
+  status: "added" | "removed" | "modified" | "renamed" | "copied";
+  additions: number;
+  deletions: number;
+  /** The unified diff of the file; null for a binary file or one GitHub found too large. */
+  patch: string | null;
+}
+
+export interface Commit {
+  sha: string;
+  headline: string;
+  author: Person | null;
+  authoredAt: string | null;
+}
+
+export type TimelineItem =
+  | { kind: "comment"; author: Person | null; body: string; createdAt: string }
+  | {
+      kind: "review";
+      author: Person | null;
+      verdict: "approved" | "changesRequested" | "commented" | "dismissed" | "pending";
+      body: string;
+      createdAt: string;
+    }
+  | {
+      kind: "event";
+      actor: Person | null;
+      event: "closed" | "merged" | "reopened" | "readyForReview" | "convertedToDraft" | "labeled" | "unlabeled";
+      /** A label's name, for `labeled` and `unlabeled`. */
+      detail: string | null;
+      createdAt: string;
+    };
+
+export interface IssueRef {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** What GitHub allows and what is left, as of its last answer; `null` before any. Every read answer carries it. */
+export type RateLimit = { limit: number; remaining: number; resetsAt: number } | null;
+
+export interface HostingRepoResult {
+  /** The repository the folder's remotes name (`upstream`, else `origin`), or null with none on github.com. */
+  remote: HostedRepo | null;
+  /** The repository whose pull requests and issues are listed: a fork's parent. Equals `remote` when signed out. */
+  target: HostedRepo | null;
+  defaultBranch: string | null;
+  rateLimit: RateLimit;
+}
+
+/** A page; `next` goes back as `after`. */
+export interface Paged<T> {
+  items: T[];
+  next: string | null;
+  total: number | null;
+  rateLimit: RateLimit;
+}
+
+export type PullsPage = Paged<ChangeRequest>;
+export type IssuesPage = Paged<Issue>;
+export type CommitsPage = Paged<Commit>;
+export type FilesPage = Paged<ChangedFile>;
+
+export interface ListParams {
+  repo: HostedRepo;
+  /** Default "open"; "closed" for pull requests includes merged ones. */
+  listing?: "open" | "closed" | "all";
+  /** "author" is the signed-in account's own; "reviewRequested" is pull requests only, "assigned" issues only. */
+  filter?: "all" | "author" | "reviewRequested" | "assigned";
+  after?: string;
+}
+
+export interface NumberParams {
+  repo: HostedRepo;
+  number: number;
+}
+
+export interface PagedParams {
+  repo: HostedRepo;
+  number: number;
+  after?: string;
+}
+
+export interface HostedFileParams {
+  repo: HostedRepo;
+  path: string;
+  /** A commit or branch: the pull request's `headSha`. */
+  ref: string;
+}
+
+export interface PullDetailResult {
+  request: ChangeRequest;
+  /** Markdown, as written. */
+  body: string;
+  mergeable: "mergeable" | "conflicting" | "unknown";
+  reviewers: Person[];
+  assignees: Person[];
+  milestone: string | null;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  commits: number;
+  closingIssues: IssueRef[];
+  timeline: TimelineItem[];
+  /** There is more conversation than the first hundred entries. */
+  timelineTruncated: boolean;
+  rateLimit: RateLimit;
+}
+
+export interface IssueDetailResult {
+  issue: Issue;
+  body: string;
+  milestone: string | null;
+  timeline: TimelineItem[];
+  timelineTruncated: boolean;
+  rateLimit: RateLimit;
+}
+
+export interface ChecksResult {
+  summary: ChecksSummary | null;
+  checks: Check[];
+  rateLimit: RateLimit;
+}
+
+/** `GRAFT-S-HOSTING-NOTFOUND`, `-NOTTEXT` and `-TOOLARGE` say why a file did not come. */
+export interface HostedFileResult {
+  text: string;
+  size: number;
+  rateLimit: RateLimit;
+}
+
 // -------------------------------------------------------------- the registry
 
 /** Every method: its parameters and its result. */
 export interface GraftMethods {
   "graft.open": { params: RootParams; result: OpenResult };
   "graft.close": { params: RootParams; result: EmptyResult };
+  "graft.activate": { params: RootParams; result: EmptyResult };
   "graft.snapshot": { params: RootParams; result: Snapshot };
   "graft.status": { params: StatusParams; result: StatusResult };
   "graft.diff": { params: DiffParams; result: DiffResult };
+  "graft.file": { params: FileParams; result: FileResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -389,6 +646,18 @@ export interface GraftMethods {
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
+  "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
+  "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.repo": { params: RootParams; result: HostingRepoResult };
+  "graft.pulls.list": { params: ListParams; result: PullsPage };
+  "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
+  "graft.pulls.commits": { params: PagedParams; result: CommitsPage };
+  "graft.pulls.files": { params: PagedParams; result: FilesPage };
+  "graft.pulls.checks": { params: NumberParams; result: ChecksResult };
+  "graft.issues.list": { params: ListParams; result: IssuesPage };
+  "graft.issues.get": { params: NumberParams; result: IssueDetailResult };
+  "graft.hosting.file": { params: HostedFileParams; result: HostedFileResult };
 }
 
 /**
@@ -401,15 +670,19 @@ export interface GraftEvents {
   "srctool.graft.snapshotChanged": Snapshot & { root: Root };
   /** The list of changed files changed: read `graft.status` again. */
   "srctool.graft.statusChanged": { root: Root; statusVersion: number };
+  /** The account signed in or out: read `graft.hosting.account` again. */
+  "srctool.graft.hostingChanged": { signedIn: boolean; login: string | null };
   "$/progress": { token: string | number; value: Progress };
 }
 
 export const METHODS = [
   "graft.open",
   "graft.close",
+  "graft.activate",
   "graft.snapshot",
   "graft.status",
   "graft.diff",
+  "graft.file",
   "graft.stage",
   "graft.unstage",
   "graft.commit",
@@ -421,9 +694,25 @@ export const METHODS = [
   "graft.checkout",
   "graft.graph",
   "graft.commit.details",
+  "graft.hosting.account",
+  "graft.hosting.signIn",
+  "graft.hosting.signOut",
+  "graft.hosting.repo",
+  "graft.pulls.list",
+  "graft.pulls.get",
+  "graft.pulls.commits",
+  "graft.pulls.files",
+  "graft.pulls.checks",
+  "graft.issues.list",
+  "graft.issues.get",
+  "graft.hosting.file",
 ] as const satisfies readonly (keyof GraftMethods)[];
 
-export const EVENTS = ["srctool.graft.snapshotChanged", "srctool.graft.statusChanged"] as const satisfies readonly (keyof GraftEvents)[];
+export const EVENTS = [
+  "srctool.graft.snapshotChanged",
+  "srctool.graft.statusChanged",
+  "srctool.graft.hostingChanged",
+] as const satisfies readonly (keyof GraftEvents)[];
 
 /** JSON-RPC `error.code` values, with the `data.code` each carries (see `graft-sidecar/src/error.rs`). */
 export const ERRORS = {
@@ -452,6 +741,12 @@ export interface ErrorData {
   detail?: unknown;
   /** With `ERRORS.guardBlocked`. */
   findings?: Finding[];
+  /** With `GRAFT-S-HOSTING-GITHUB`: the HTTP status GitHub answered with. */
+  status?: number;
+  /** With `GRAFT-S-HOSTING-RATELIMIT`: when the allowance renews, in seconds since 1970. */
+  resetsAt?: number;
+  /** With `GRAFT-S-HOSTING-FORBIDDEN`: the organisation needs the token authorised for single sign-on. */
+  sso?: boolean;
   /** With `ERRORS.pushRejected`. */
   rejections?: {
     localRef: string;

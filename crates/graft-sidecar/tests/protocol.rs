@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::time::Duration;
 
+use base64::Engine as _;
 use graft_core::session::SessionConfig;
 use graft_core::testing::{Repo, Sandbox};
 use graft_sidecar::frame::{read_frame, write_frame};
@@ -132,6 +133,9 @@ fn check(root: &Value, def: &str, value: &Value, what: &str) {
 
 // ----------------------------------------------------------------- client
 
+/// A fake GitHub answer: the needle, the status, the headers and the body.
+type Route = (String, u16, Vec<(String, String)>, Value);
+
 struct Client {
     schema: Value,
     write: WriteHalf<DuplexStream>,
@@ -145,11 +149,34 @@ struct Client {
     host_calls: Vec<(String, Value)>,
     /// The fake host refuses `fs.localPath`.
     deny_places: bool,
+    /// The fake host's keychain (`secrets.*`), by name.
+    vault: HashMap<String, String>,
+    /// The tokens the fake GitHub accepts, with the login each belongs to.
+    github_tokens: HashMap<String, String>,
+    /// Whether the fake host refuses `http.request` (Croft's user said no).
+    deny_http: bool,
+    /// What the fake GitHub answers besides `GET /user`: the first route whose needle is in the request's URL
+    /// or body wins. A string body is sent as raw text, anything else as JSON.
+    routes: Vec<Route>,
+    /// Everything the sidecar sent that the host could show: answers, errors, notifications and the payload of
+    /// every event it published. (Its requests to the keychain and to `http.request` are for the host's eyes only.)
+    visible: Vec<String>,
 }
 
 impl Client {
     async fn start(sandbox: &Sandbox, config: SessionConfig) -> Self {
+        Self::start_with(sandbox, config, None).await
+    }
+
+    /// `gh`: a program that stands for the GitHub CLI.
+    async fn start_with(
+        sandbox: &Sandbox,
+        config: SessionConfig,
+        gh: Option<std::path::PathBuf>,
+    ) -> Self {
         let server = Server::new(sandbox.runner().clone(), config);
+        // A test never runs the real GitHub CLI of whoever runs it.
+        server.set_gh_program(gh.unwrap_or_else(|| "/nonexistent/gh".into()));
         let (client_io, server_io) = tokio::io::duplex(1 << 20);
         let (server_read, server_write) = tokio::io::split(server_io);
         tokio::spawn(serve(server, BufReader::new(server_read), server_write));
@@ -164,6 +191,11 @@ impl Client {
             places: HashMap::new(),
             host_calls: Vec::new(),
             deny_places: false,
+            vault: HashMap::new(),
+            github_tokens: HashMap::new(),
+            deny_http: false,
+            routes: Vec::new(),
+            visible: Vec::new(),
         }
     }
 
@@ -197,9 +229,76 @@ impl Client {
                     }
                 },
                 "fs.watch" => json!({ "jsonrpc": "2.0", "id": id, "result": { "watchId": "w1" } }),
+                "secrets.get" => {
+                    let value = self.vault.get(params["name"].as_str().unwrap());
+                    json!({ "jsonrpc": "2.0", "id": id, "result": { "value": value } })
+                }
+                "secrets.set" => {
+                    self.vault.insert(
+                        params["name"].as_str().unwrap().to_owned(),
+                        params["value"].as_str().unwrap().to_owned(),
+                    );
+                    json!({ "jsonrpc": "2.0", "id": id, "result": null })
+                }
+                "secrets.delete" => {
+                    self.vault.remove(params["name"].as_str().unwrap());
+                    json!({ "jsonrpc": "2.0", "id": id, "result": null })
+                }
+                "http.request" if self.deny_http => {
+                    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "not allowed" } })
+                }
+                "http.request" => {
+                    let url = params["url"].as_str().unwrap().to_owned();
+                    let sent_body = params["body"]["data"]
+                        .as_str()
+                        .map(|b| {
+                            String::from_utf8(
+                                base64::engine::general_purpose::STANDARD.decode(b).unwrap(),
+                            )
+                            .unwrap()
+                        })
+                        .unwrap_or_default();
+                    let header = params["headers"]["Authorization"].as_str().unwrap_or("");
+                    let login = header
+                        .strip_prefix("Bearer ")
+                        .and_then(|token| self.github_tokens.get(token));
+                    let route = self.routes.iter().find(|(needle, ..)| {
+                        url.contains(needle.as_str()) || sent_body.contains(needle.as_str())
+                    });
+                    let (status, headers, body) = if url.ends_with("/user") {
+                        match login {
+                            Some(login) => (
+                                200,
+                                vec![],
+                                json!({ "login": login, "avatar_url": "https://avatars.example/u/1", "id": 1, "email": "private@example.com" }),
+                            ),
+                            None => (401, vec![], json!({ "message": "Bad credentials" })),
+                        }
+                    } else if login.is_none() {
+                        (401, vec![], json!({ "message": "Bad credentials" }))
+                    } else if let Some((_, status, headers, body)) = route {
+                        (*status, headers.clone(), body.clone())
+                    } else {
+                        panic!("no fake GitHub route for {url} {sent_body}")
+                    };
+                    let text = match &body {
+                        Value::String(raw) => raw.clone(),
+                        other => other.to_string(),
+                    };
+                    let headers: serde_json::Map<String, Value> =
+                        std::iter::once(("content-type".to_owned(), json!("application/json")))
+                            .chain(headers.into_iter().map(|(k, v)| (k, json!(v))))
+                            .collect();
+                    json!({ "jsonrpc": "2.0", "id": id, "result": {
+                        "status": status, "headers": headers,
+                        "body": { "data": text, "encoding": "utf8" } } })
+                }
                 _ => json!({ "jsonrpc": "2.0", "id": id, "result": null }),
             };
             self.host_calls.push((method.clone(), params.clone()));
+            if method == "events.publish" {
+                self.visible.push(params.to_string());
+            }
             self.raw(&answer).await;
             if method == "events.publish" {
                 let topic = params["topic"].as_str().unwrap().to_owned();
@@ -214,6 +313,7 @@ impl Client {
             }
             return;
         }
+        self.visible.push(message.to_string());
         match message.get("id").and_then(Value::as_i64) {
             Some(id) if message.get("method").is_none() => {
                 self.responses.insert(id, message);
@@ -283,6 +383,15 @@ impl Client {
             check(&self.schema, def, result, &format!("{method} result"));
         }
         answer
+    }
+
+    /// An answer that must be an error, for parameters the schema would refuse.
+    async fn call_unchecked(&mut self, method: &str, params: Value) -> Value {
+        let id = self.send_unchecked(method, params).await;
+        match self.wait(id).await {
+            Err(error) => error,
+            Ok(result) => panic!("{method} should have failed, got {result:#}"),
+        }
     }
 
     async fn ok(&mut self, method: &str, params: Value) -> Value {
@@ -1329,7 +1438,7 @@ async fn the_first_push_of_a_branch_names_it_so_the_upstream_can_be_set() {
 
 // ------------------------------------------------------- Croft's UI and providers
 
-const BRANCH_ITEM: &str = "graft.branch:croft://local/p1/";
+const BRANCH_ITEM: &str = "graft.branch";
 
 #[tokio::test]
 async fn a_croft_root_gets_a_branch_item_and_a_badge_that_follow_the_repository_and_go_when_it_closes(
@@ -1381,6 +1490,88 @@ async fn a_croft_root_gets_a_branch_item_and_a_badge_that_follow_the_repository_
         .host_until(mark, "ui.badge", |p| p == &json!({}))
         .await;
     assert_eq!(badge, json!({}));
+}
+
+#[tokio::test]
+async fn the_item_and_the_badge_speak_for_the_active_project_only() {
+    const OTHER: &str = "croft://local/p2/";
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let one = sandbox.repo("active-one");
+    one.commit("init", |t| t.file("a.txt", "a\n"));
+    std::fs::write(one.path().join("x1.txt"), "1\n").unwrap();
+    std::fs::write(one.path().join("x2.txt"), "2\n").unwrap();
+    let two = sandbox.repo("active-two");
+    two.commit("init", |t| t.file("b.txt", "b\n"));
+    two.git(&["checkout", "-q", "-b", "other"]);
+    std::fs::write(two.path().join("y1.txt"), "1\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&one));
+    client.places.insert(OTHER.to_owned(), root(&two));
+
+    // The first root opened is active until a view says otherwise; a second one open adds nothing to the bar.
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    client.host_until(0, "ui.badge", |p| p["count"] == 2).await;
+    let mark = client.host_calls.len();
+    client.ok("graft.open", json!({ "root": OTHER })).await;
+    // Let the other project's count settle, then check it was not shown.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let shown: Vec<_> = client.host_calls[mark..]
+        .iter()
+        .filter(|(m, p)| {
+            (m == "ui.statusItem" && p["text"] == "other") || (m == "ui.badge" && p["count"] == 1)
+        })
+        .collect();
+    assert!(shown.is_empty(), "{shown:?}");
+
+    // The selected tab is the other project: its branch and its count replace them.
+    let mark = client.host_calls.len();
+    client.ok("graft.activate", json!({ "root": OTHER })).await;
+    let item = client
+        .host_until(mark, "ui.statusItem", |p| p["text"] == "other")
+        .await;
+    assert_eq!(item["id"], BRANCH_ITEM);
+    client
+        .host_until(mark, "ui.badge", |p| p["count"] == 1)
+        .await;
+
+    // A project Graft has not opened has nothing to show: the item goes and the badge clears.
+    let mark = client.host_calls.len();
+    client
+        .ok("graft.activate", json!({ "root": "croft://local/p3/" }))
+        .await;
+    client
+        .host_until(mark, "ui.statusItem", |p| p["hidden"] == true)
+        .await;
+    client
+        .host_until(mark, "ui.badge", |p| p == &json!({}))
+        .await;
+
+    // Back to the first: its item and badge return.
+    let mark = client.host_calls.len();
+    client
+        .ok("graft.activate", json!({ "root": CROFT_ROOT }))
+        .await;
+    client
+        .host_until(mark, "ui.statusItem", |p| p["text"] == "main")
+        .await;
+    client
+        .host_until(mark, "ui.badge", |p| p["count"] == 2)
+        .await;
+
+    // Closing the other, which is not active, changes nothing on screen.
+    let mark = client.host_calls.len();
+    client.ok("graft.close", json!({ "root": OTHER })).await;
+    assert!(
+        !client.host_calls[mark..]
+            .iter()
+            .any(|(m, _)| m == "ui.statusItem" || m == "ui.badge"),
+        "{:?}",
+        &client.host_calls[mark..]
+    );
+    // A root that isn't a croft:// one is ignored.
+    client
+        .ok("graft.activate", json!({ "root": root(&one) }))
+        .await;
 }
 
 #[tokio::test]
@@ -1710,4 +1901,603 @@ async fn tool_calls_that_cannot_work_say_why() {
         .err("mcp.call", json!({ "tool": "push", "input": {} }))
         .await;
     assert_eq!(unknown["code"], -32601);
+}
+
+#[tokio::test]
+async fn a_file_is_read_as_text_on_each_side_and_refused_with_a_reason() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("files");
+    repo.commit("one", |t| t.file("docs/a.md", "# one\n"));
+    repo.commit("two", |t| {
+        t.file("docs/a.md", "# two\n");
+        t.file("latin.md", b"caf\xe9\n");
+        t.file("big.md", vec![b'a'; 8 * 1024 * 1024 + 1]);
+    });
+    std::fs::write(repo.path().join("docs/a.md"), "# staged\n").unwrap();
+    repo.git(&["add", "docs/a.md"]);
+    std::fs::write(repo.path().join("docs/a.md"), "# disk\n").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+    let read = |side: Value, path: &str| json!({ "root": r, "path": path, "side": side });
+
+    for (side, text) in [
+        (json!("worktree"), "# disk\n"),
+        (json!("index"), "# staged\n"),
+        (json!({ "commit": "HEAD" }), "# two\n"),
+        (json!({ "commit": "HEAD~1" }), "# one\n"),
+    ] {
+        let got = client
+            .ok("graft.file", read(side.clone(), "docs/a.md"))
+            .await;
+        assert_eq!(got["text"], text, "{side}");
+        assert_eq!(got["size"], text.len(), "{side}");
+    }
+
+    let missing = client
+        .err("graft.file", read(json!("worktree"), "nope.md"))
+        .await;
+    assert_eq!(code(&missing), "GIT-R-FILE-NOTFOUND");
+    assert_eq!(missing["code"], -32002);
+    let folder = client.err("graft.file", read(json!("index"), "docs")).await;
+    assert_eq!(code(&folder), "GRAFT-S-FILE-NOTAFILE");
+    let latin = client
+        .err("graft.file", read(json!({ "commit": "HEAD" }), "latin.md"))
+        .await;
+    assert_eq!(code(&latin), "GRAFT-S-FILE-NOTTEXT");
+    assert_eq!(latin["code"], -32021);
+    let big = client
+        .err("graft.file", read(json!("worktree"), "big.md"))
+        .await;
+    assert_eq!(code(&big), "GRAFT-S-FILE-TOOLARGE");
+    assert_eq!(big["data"]["limit"], 8 * 1024 * 1024);
+    assert_eq!(big["data"]["size"], 8 * 1024 * 1024 + 1);
+
+    // Bad requests change nothing and say why.
+    for params in [
+        read(json!("elsewhere"), "docs/a.md"),
+        read(json!({ "commit": "--output=x" }), "docs/a.md"),
+        read(json!("worktree"), "../outside.md"),
+        read(json!("worktree"), "/etc/passwd"),
+        json!({ "root": r, "side": "worktree" }),
+    ] {
+        let id = client.send_unchecked("graft.file", params.clone()).await;
+        let bad = client.wait(id).await.unwrap_err();
+        assert_eq!(code(&bad), "GRAFT-S-PARAMS-INVALID", "{params}");
+    }
+    // The same file by its bytes.
+    let by_bytes = client
+        .ok(
+            "graft.file",
+            json!({ "root": r, "pathB64": "ZG9jcy9hLm1k", "side": "index" }),
+        )
+        .await;
+    assert_eq!(by_bytes["text"], "# staged\n");
+}
+
+// ------------------------------------------------------------ the hosting account (S1b-8)
+
+const TOKEN: &str = "ghp_Tk9xQ2mV7bLw3ZsR8uYdE1aHnC4fJ6pXo0Ik";
+const OTHER_TOKEN: &str = "github_pat_11ABCDEFG0Zq8rT5vWxYz_KlMnOpQrStUvWxYz";
+
+fn assert_no_token(client: &Client, tokens: &[&str]) {
+    for text in &client.visible {
+        for token in tokens {
+            assert!(
+                !text.contains(token),
+                "a token reached something the host can show: {text}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn signing_in_checks_the_token_keeps_it_in_the_keychain_and_never_shows_it() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+
+    let before = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(before["signedIn"], false);
+    assert_eq!(before["tokenRejected"], false);
+
+    // A wrong token: GitHub says 401, nothing is stored, and the token is not in the error.
+    let bad = c
+        .err("graft.hosting.signIn", json!({ "token": OTHER_TOKEN }))
+        .await;
+    assert_eq!(bad["data"]["code"], "GRAFT-S-HOSTING-BADTOKEN");
+    assert!(c.vault.is_empty(), "a refused token must not be stored");
+
+    // Not a token's shape: refused before any request leaves.
+    let calls = c.host_calls.len();
+    let shaped = c
+        .err(
+            "graft.hosting.signIn",
+            json!({ "token": "hunter2 hunter2" }),
+        )
+        .await;
+    assert_eq!(shaped["data"]["code"], "GRAFT-S-HOSTING-BADTOKEN");
+    assert!(!c.host_calls[calls..]
+        .iter()
+        .any(|(m, _)| m == "http.request"));
+
+    // The good one: the account comes back (login and avatar only), the keychain holds the token.
+    let account = c
+        .ok("graft.hosting.signIn", json!({ "token": TOKEN }))
+        .await;
+    assert_eq!(account["signedIn"], true);
+    assert_eq!(account["login"], "octocat");
+    assert_eq!(account["avatarUrl"], "https://avatars.example/u/1");
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    let changed = c
+        .note(|n| n["method"] == "srctool.graft.hostingChanged")
+        .await;
+    assert_eq!(
+        changed["params"],
+        json!({ "signedIn": true, "login": "octocat" })
+    );
+    // The token went to Croft in an Authorization header and in `secrets.set`, and nowhere else.
+    let request = c
+        .host_calls
+        .iter()
+        .find(|(m, p)| {
+            m == "http.request" && p["headers"]["Authorization"] == format!("Bearer {TOKEN}")
+        })
+        .expect("the check asks Croft to call GitHub");
+    assert_eq!(request.1["method"], "GET");
+
+    // The account is not looked up twice, and it does not carry the e-mail GitHub sent.
+    let again = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(again["login"], "octocat");
+    assert!(!c.visible.iter().any(|t| t.contains("private@example.com")));
+
+    // Signing out removes it from the keychain.
+    let out = c.ok("graft.hosting.signOut", json!({})).await;
+    assert_eq!(out["signedIn"], false);
+    assert!(c.vault.is_empty());
+
+    assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
+}
+
+#[tokio::test]
+async fn a_token_in_the_keychain_signs_in_on_the_next_run_and_a_revoked_one_is_reported_not_returned(
+) {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.vault.insert("github-token".to_owned(), TOKEN.to_owned());
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["signedIn"], true);
+    assert_eq!(account["login"], "octocat");
+
+    // A new run, the token has been revoked since.
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.vault.insert("github-token".to_owned(), TOKEN.to_owned());
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["signedIn"], false);
+    assert_eq!(account["tokenRejected"], true);
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn croft_refusing_the_request_is_an_error_about_croft_not_about_the_token() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, SessionConfig::default()).await;
+    c.deny_http = true;
+    let denied = c
+        .err("graft.hosting.signIn", json!({ "token": TOKEN }))
+        .await;
+    assert_eq!(denied["data"]["code"], "GRAFT-S-HOSTING-DENIED");
+    assert!(c.vault.is_empty());
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_github_cli_can_supply_the_token() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Sandbox::new();
+    let gh = sandbox.work_dir().join("gh");
+    std::fs::create_dir_all(sandbox.work_dir()).unwrap();
+    std::fs::write(
+        &gh,
+        format!("#!/bin/sh\nif [ \"$2\" = token ]; then echo {TOKEN}; fi\nexit 0\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut c = Client::start_with(&sandbox, SessionConfig::default(), Some(gh)).await;
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+
+    let before = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(before["signedIn"], false);
+    assert_eq!(before["ghAvailable"], true);
+
+    let account = c
+        .ok("graft.hosting.signIn", json!({ "source": "gh" }))
+        .await;
+    assert_eq!(account["login"], "octocat");
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn without_the_github_cli_asking_for_it_is_an_error_that_says_what_to_do() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start_with(
+        &sandbox,
+        SessionConfig::default(),
+        Some("/nonexistent/gh".into()),
+    )
+    .await;
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(account["ghAvailable"], false);
+    let error = c
+        .err("graft.hosting.signIn", json!({ "source": "gh" }))
+        .await;
+    assert_eq!(error["data"]["code"], "GRAFT-S-HOSTING-NOGH");
+}
+
+// ---------------------------------------------------------- reading GitHub (S1b-10)
+
+fn gh_pull(number: u64, state: &str) -> Value {
+    json!({
+        "number": number, "title": format!("PR {number}"), "state": state, "isDraft": false,
+        "url": format!("https://github.com/srctool/graft/pull/{number}"),
+        "createdAt": "2026-12-01T08:00:00Z", "updatedAt": "2026-12-02T09:30:00Z",
+        "author": { "login": "wiki", "avatarUrl": "https://avatars.example/w" },
+        "headRefName": "feat/x", "baseRefName": "main", "headRefOid": "0123456789abcdef0123456789abcdef01234567",
+        "isCrossRepository": true, "headRepository": { "nameWithOwner": "wiki/graft" },
+        "reviewDecision": "APPROVED", "comments": { "totalCount": 2 }, "labels": { "nodes": [{ "name": "ui", "color": "1d76db" }] },
+        "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] }
+    })
+}
+
+fn gh_issue(number: u64) -> Value {
+    json!({ "number": number, "title": format!("Issue {number}"), "state": "OPEN",
+        "url": format!("https://github.com/srctool/graft/issues/{number}"),
+        "createdAt": "2026-11-01T00:00:00Z", "updatedAt": "2026-11-02T00:00:00Z", "author": null,
+        "comments": { "totalCount": 0 }, "labels": { "nodes": [] }, "assignees": { "nodes": [{ "login": "ana" }] } })
+}
+
+fn gh_page(field: &str, nodes: Vec<Value>, next: Option<&str>) -> Value {
+    json!({ "data": { "repository": { field: { "totalCount": nodes.len(),
+        "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next }, "nodes": nodes } } } })
+}
+
+fn ghr() -> Value {
+    json!({ "host": "github.com", "owner": "srctool", "name": "graft" })
+}
+
+/// A client signed in as `octocat` with the fake GitHub's routes set.
+async fn signed_in_reader(sandbox: &Sandbox) -> Client {
+    let mut c = Client::start(sandbox, SessionConfig::default()).await;
+    c.vault.insert("github-token".to_owned(), TOKEN.to_owned());
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    c
+}
+
+#[tokio::test]
+async fn the_repository_of_a_folder_is_its_upstream_or_origin_and_a_fork_lists_its_parent() {
+    let sandbox = Sandbox::new();
+    let mut c = signed_in_reader(&sandbox).await;
+    c.routes.push((
+        "/repos/wiki/graft".to_owned(),
+        200,
+        vec![],
+        json!({ "full_name": "wiki/graft", "default_branch": "trunk", "parent": { "full_name": "srctool/graft" } }),
+    ));
+    let repo = sandbox.repo("forked");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    repo.git(&["remote", "add", "origin", "git@github.com:wiki/graft.git"]);
+    repo.git(&[
+        "remote",
+        "add",
+        "elsewhere",
+        "https://gitlab.com/wiki/graft.git",
+    ]);
+    c.open(&repo).await;
+    let answer = c
+        .ok("graft.hosting.repo", json!({ "root": root(&repo) }))
+        .await;
+    assert_eq!(
+        answer["remote"],
+        json!({ "host": "github.com", "owner": "wiki", "name": "graft" })
+    );
+    assert_eq!(answer["target"], ghr());
+    assert_eq!(answer["defaultBranch"], "trunk");
+    assert!(
+        answer["rateLimit"].is_null(),
+        "the fake sent no rate limit headers"
+    );
+
+    // Signed out: the remote itself stands and nothing is asked of GitHub.
+    let mut out = Client::start(&sandbox, SessionConfig::default()).await;
+    out.open(&repo).await;
+    let answer = out
+        .ok("graft.hosting.repo", json!({ "root": root(&repo) }))
+        .await;
+    assert_eq!(answer["target"], answer["remote"]);
+    assert!(answer["defaultBranch"].is_null());
+
+    // No GitHub remote at all.
+    let bare = sandbox.repo("bare");
+    bare.commit("init", |t| t.file("a.txt", "a\n"));
+    out.open(&bare).await;
+    let answer = out
+        .ok("graft.hosting.repo", json!({ "root": root(&bare) }))
+        .await;
+    assert!(answer["remote"].is_null() && answer["target"].is_null());
+    assert_no_token(&c, &[TOKEN]);
+    assert_no_token(&out, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn the_lists_the_details_the_checks_the_files_and_a_file_at_the_head_all_answer_in_their_schemas(
+) {
+    let sandbox = Sandbox::new();
+    let mut c = signed_in_reader(&sandbox).await;
+    let a = json!({ "login": "ana", "avatarUrl": "https://avatars.example/ana" });
+    let mut detail = gh_pull(42, "OPEN");
+    detail["body"] = json!("Adds preview");
+    detail["mergeable"] = json!("MERGEABLE");
+    detail["commitCount"] = json!({ "totalCount": 2 });
+    detail["timelineItems"] = json!({ "totalCount": 1, "nodes": [
+        { "__typename": "PullRequestReview", "author": a, "state": "APPROVED", "body": "", "createdAt": "2026-12-02T11:00:00Z" }] });
+    let mut issue = gh_issue(7);
+    issue["body"] = json!("A preview, please.");
+    issue["timelineItems"] = json!({ "totalCount": 0, "nodes": [] });
+    let limit = [
+        ("x-ratelimit-limit", "5000"),
+        ("x-ratelimit-remaining", "450"),
+        ("x-ratelimit-reset", "1766400000"),
+    ]
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .to_vec();
+    c.routes = vec![
+        (
+            "\"q\":".to_owned(),
+            200,
+            limit.clone(),
+            json!({ "data": { "search": { "totalCount": 1,
+            "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [gh_pull(5, "OPEN")] } } }),
+        ),
+        (
+            "timelineItems(first: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW".to_owned(),
+            200,
+            limit.clone(),
+            json!({ "data": { "repository": { "pullRequest": detail } } }),
+        ),
+        (
+            "ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT".to_owned(),
+            200,
+            limit.clone(),
+            json!({ "data": { "repository": { "issue": issue } } }),
+        ),
+        (
+            "statusCheckRollup { state contexts".to_owned(),
+            200,
+            limit.clone(),
+            json!({ "data": { "repository": { "pullRequest": {
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE", "contexts": { "nodes": [
+                { "__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "FAILURE",
+                  "detailsUrl": "https://github.com/x", "title": "boom", "startedAt": "2026-12-02T09:00:00Z",
+                  "completedAt": "2026-12-02T09:03:00Z", "isRequired": true }] } } } }] } } } } }),
+        ),
+        (
+            "pullRequests(states".to_owned(),
+            200,
+            limit.clone(),
+            gh_page(
+                "pullRequests",
+                vec![gh_pull(8, "OPEN"), gh_pull(7, "MERGED")],
+                Some("CUR"),
+            ),
+        ),
+        (
+            "issues(states".to_owned(),
+            200,
+            limit.clone(),
+            gh_page("issues", vec![gh_issue(7)], None),
+        ),
+        (
+            "/pulls/42/commits".to_owned(),
+            200,
+            limit.clone(),
+            json!([
+            { "sha": "aaa", "commit": { "message": "feat: one", "author": { "date": "2026-12-01T00:00:00Z" } }, "author": { "login": "wiki" } }]),
+        ),
+        (
+            "/pulls/42/files".to_owned(),
+            200,
+            [("link", "<https://api.github.com/x?page=2>; rel=\"next\"")]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .to_vec(),
+            json!([{ "filename": "README.md", "status": "modified", "additions": 1, "deletions": 1, "patch": "@@ -1 +1 @@\n-a\n+b" }]),
+        ),
+        (
+            "/contents/README.md".to_owned(),
+            200,
+            vec![],
+            json!("# Hello\n"),
+        ),
+    ];
+
+    let list = c.ok("graft.pulls.list", json!({ "repo": ghr() })).await;
+    assert_eq!(list["items"][0]["number"], 8);
+    assert_eq!(list["items"][1]["state"], "merged");
+    assert_eq!(list["items"][0]["headRepo"]["owner"], "wiki");
+    assert_eq!(list["next"], "CUR");
+    assert_eq!(
+        list["rateLimit"],
+        json!({ "limit": 5000, "remaining": 450, "resetsAt": 1_766_400_000_u64 })
+    );
+
+    // A filtered list is a search for the signed-in account's login.
+    let mine = c
+        .ok(
+            "graft.pulls.list",
+            json!({ "repo": ghr(), "listing": "closed", "filter": "author" }),
+        )
+        .await;
+    assert_eq!(mine["items"][0]["number"], 5);
+    let search = c
+        .host_calls
+        .iter()
+        .rev()
+        .find(|(m, _)| m == "http.request")
+        .unwrap();
+    let sent = String::from_utf8(
+        base64::engine::general_purpose::STANDARD
+            .decode(search.1["body"]["data"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(sent.contains("is:pr is:closed author:octocat"), "{sent}");
+
+    let got = c
+        .ok("graft.pulls.get", json!({ "repo": ghr(), "number": 42 }))
+        .await;
+    assert_eq!(got["request"]["number"], 42);
+    assert_eq!(got["mergeable"], "mergeable");
+    assert_eq!(got["commits"], 2);
+    assert_eq!(got["timeline"][0]["verdict"], "approved");
+
+    let checks = c
+        .ok("graft.pulls.checks", json!({ "repo": ghr(), "number": 42 }))
+        .await;
+    assert_eq!(checks["summary"]["state"], "failure");
+    assert_eq!(checks["checks"][0]["required"], true);
+
+    let commits = c
+        .ok(
+            "graft.pulls.commits",
+            json!({ "repo": ghr(), "number": 42 }),
+        )
+        .await;
+    assert_eq!(commits["items"][0]["headline"], "feat: one");
+    let files = c
+        .ok("graft.pulls.files", json!({ "repo": ghr(), "number": 42 }))
+        .await;
+    assert_eq!(files["items"][0]["path"], "README.md");
+    assert_eq!(files["next"], "2");
+    c.ok(
+        "graft.pulls.files",
+        json!({ "repo": ghr(), "number": 42, "after": "2" }),
+    )
+    .await;
+    let url = c
+        .host_calls
+        .iter()
+        .rev()
+        .find(|(m, _)| m == "http.request")
+        .unwrap()
+        .1["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(url.ends_with("page=2"), "{url}");
+
+    let issues = c.ok("graft.issues.list", json!({ "repo": ghr() })).await;
+    assert_eq!(issues["items"][0]["assignees"][0]["login"], "ana");
+    let one = c
+        .ok("graft.issues.get", json!({ "repo": ghr(), "number": 7 }))
+        .await;
+    assert_eq!(one["body"], "A preview, please.");
+
+    let file = c
+        .ok(
+            "graft.hosting.file",
+            json!({ "repo": ghr(), "path": "README.md", "ref": "0123456789abcdef" }),
+        )
+        .await;
+    assert_eq!(file["text"], "# Hello\n");
+    assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn a_bad_request_is_refused_before_anything_is_sent_and_signed_out_reads_say_so() {
+    let sandbox = Sandbox::new();
+    let mut c = signed_in_reader(&sandbox).await;
+    for params in [
+        json!({ "repo": { "host": "gitlab.com", "owner": "a", "name": "b" } }),
+        json!({ "repo": { "host": "github.com", "owner": "a/../b", "name": "b" } }),
+        json!({ "repo": { "host": "github.com", "owner": "a b", "name": "b" } }),
+        json!({ "repo": ghr(), "listing": "everything" }),
+        json!({ "repo": ghr(), "filter": "assigned" }),
+    ] {
+        let e = c.call_unchecked("graft.pulls.list", params).await;
+        assert_eq!(e["data"]["code"], "GRAFT-S-PARAMS-INVALID");
+    }
+    for path in ["../secret", "/etc/passwd", ""] {
+        let e = c
+            .call_unchecked(
+                "graft.hosting.file",
+                json!({ "repo": ghr(), "path": path, "ref": "abc" }),
+            )
+            .await;
+        assert_eq!(e["data"]["code"], "GRAFT-S-PARAMS-INVALID", "{path}");
+    }
+    let e = c
+        .call_unchecked(
+            "graft.pulls.files",
+            json!({ "repo": ghr(), "number": 1, "after": "abc" }),
+        )
+        .await;
+    assert_eq!(e["data"]["code"], "GRAFT-S-PARAMS-INVALID");
+    assert!(
+        !c.host_calls
+            .iter()
+            .any(|(m, _)| m == "http.request" || m == "secrets.get"),
+        "nothing was asked of the keychain or GitHub"
+    );
+
+    let mut out = Client::start(&sandbox, SessionConfig::default()).await;
+    let e = out.err("graft.pulls.list", json!({ "repo": ghr() })).await;
+    assert_eq!(e["data"]["code"], "GRAFT-S-HOSTING-SIGNEDOUT");
+}
+
+#[tokio::test]
+async fn a_token_github_refuses_midway_ends_the_sign_in_and_a_rate_limit_says_when_it_renews() {
+    let sandbox = Sandbox::new();
+    let mut c = signed_in_reader(&sandbox).await;
+    c.routes = vec![(
+        "pullRequests(states".to_owned(),
+        403,
+        [
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1766400000"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .to_vec(),
+        json!({ "message": "API rate limit exceeded" }),
+    )];
+    let e = c.err("graft.pulls.list", json!({ "repo": ghr() })).await;
+    assert_eq!(e["data"]["code"], "GRAFT-S-HOSTING-RATELIMIT");
+    assert_eq!(e["data"]["resetsAt"], 1_766_400_000_u64);
+    assert_eq!(
+        c.ok("graft.hosting.account", json!({})).await["signedIn"],
+        true
+    );
+
+    // The token is revoked at GitHub between two reads.
+    c.github_tokens.clear();
+    let e = c.err("graft.pulls.list", json!({ "repo": ghr() })).await;
+    assert_eq!(e["data"]["code"], "GRAFT-S-HOSTING-SIGNEDOUT");
+    let account = c.ok("graft.hosting.account", json!({})).await;
+    assert_eq!(
+        (
+            account["signedIn"].as_bool(),
+            account["tokenRejected"].as_bool()
+        ),
+        (Some(false), Some(true))
+    );
+    let changed = c
+        .note(|n| n["method"] == "srctool.graft.hostingChanged")
+        .await;
+    assert_eq!(changed["params"]["signedIn"], false);
+    assert_no_token(&c, &[TOKEN]);
 }
