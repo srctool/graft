@@ -2,4 +2,40 @@
 
 ## Unreleased
 
-- Sprout repository layout (S0-1).
+## 0.1.0 (2026-12-23)
+
+The first release of Graft as a Croft sprout. Needs Croft 0.7 and Git 2.38 or newer.
+
+### Working copy
+
+- Changed files by group, including submodules, following the active project.
+- Unified and side-by-side diffs; stage and unstage files, hunks and lines.
+- Commit, amend and sign off, with checks before the commit.
+- Fetch, pull and push; switch and create branches. A forced push always uses a lease.
+- A status bar item and a dock badge for the active project.
+
+### History
+
+- A commit graph with a details pane.
+
+### GitHub (read only, github.com)
+
+- Sign in with a token or your `gh` sign-in; the token is kept in the system keychain.
+- Pull requests and issues: lists and pages, with a pull request's commits, checks and changed files.
+- CI status on lists and pull requests, and the current branch's pull request in the Changes view.
+- Commands: "Graft: Pull requests", "Graft: Issues" and "Graft: Sign in to GitHub".
+
+### Markdown
+
+- A changed Markdown file as a diff, as a rendered preview, or rendered with its changes marked.
+
+### For other tools
+
+- MCP tools `graft_status`, `graft_diff`, `graft_stage` and `graft_commit`.
+- "Review in Graft" from Farmhand, and the `scm` interface for other sprouts.
+
+### Known limits
+
+- The packages are unsigned: Croft warns before installing.
+- A command chosen while no Graft view is open may do nothing.
+- No file tree decorations yet (#330).
