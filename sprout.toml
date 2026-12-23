@@ -1,7 +1,7 @@
 id = "srctool.graft"
 name = "Graft"
 version = "0.1.0"
-api = "^0.1"                      # plugin API v0 until 1.0
+api = "^0.7"                      # plugin API v0 until 1.0
 license = "GPL-3.0-or-later"
 
 [updates]
@@ -11,14 +11,222 @@ source = "github:srctool/graft"
 id = "graft"
 required = true
 memory = { views = "40MB", sidecar = "30MB" }
+# `network` and `secrets` are for the GitHub account (S1b-8): the sidecar asks Croft to call api.github.com (Croft makes
+# the request, the token travels only in its Authorization header) and keeps the token in Croft's keychain under one
+# name. `gh` is run only to read its sign-in (`gh auth token`), when the user picks it.
+permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git", "gh"], network = ["api.github.com"], secrets = ["github-token"] }
 
 [interfaces]
-provides = []
+provides = ["scm"]
 recommends = []
 
 [sidecar]
 command = "bin/graft-sidecar"     # per platform inside the .sprout
 keepAlive = false
 
-[permissions]
-fs = ["project:read"]
+# The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
+[[contributes.views]]
+id = "changes"
+part = "graft"
+area = "side"
+entry = "views/changes/dist/index.html"
+
+# The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
+[[contributes.views]]
+id = "diff"
+part = "graft"
+area = "main"
+entry = "views/diff/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "diff"
+part = "graft"
+view = "diff"
+title = "Diff"
+
+# The pull requests view: a repository's pull requests on GitHub, read only (S1b-11).
+[[contributes.views]]
+id = "pulls"
+part = "graft"
+area = "main"
+entry = "views/pulls/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pulls"
+part = "graft"
+view = "pulls"
+title = "Pull requests"
+
+# The pull request view: one pull request, laid out like GitHub's page in Graft's style, read only (S1b-12). The
+# list opens it: `openers.open` with croft://local/<id>/?pull=<number>.
+[[contributes.views]]
+id = "pull"
+part = "graft"
+area = "main"
+entry = "views/pull/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "pull"
+part = "graft"
+view = "pull"
+title = "Pull request"
+
+# The issues view and the issue view: a repository's issues on GitHub, read only (S1b-14). The list opens an issue:
+# `openers.open` with croft://local/<id>/?issue=<number>.
+[[contributes.views]]
+id = "issues"
+part = "graft"
+area = "main"
+entry = "views/issues/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issues"
+part = "graft"
+view = "issues"
+title = "Issues"
+
+[[contributes.views]]
+id = "issue"
+part = "graft"
+area = "main"
+entry = "views/issue/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "issue"
+part = "graft"
+view = "issue"
+title = "Issue"
+
+# The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
+[[contributes.views]]
+id = "graph"
+part = "graft"
+area = "main"
+entry = "views/graph/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "graph"
+part = "graft"
+view = "graph"
+title = "History"
+
+# The palette's and the menu's way to the GitHub lists (S1b-16). Croft tells Graft's open views which command was
+# chosen, and the changes view opens the list: `openers.open` with croft://local/<id>/?pulls=open or ?issues=open.
+[[contributes.commands]]
+id = "srctool.graft.pulls"
+part = "graft"
+title = "Graft: Pull requests"
+
+[[contributes.commands]]
+id = "srctool.graft.issues"
+part = "graft"
+title = "Graft: Issues"
+
+[[contributes.commands]]
+id = "srctool.graft.signIn"
+part = "graft"
+title = "Graft: Sign in to GitHub"
+
+# Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
+# the dock shows it; the diff view type opens in the main area beside the history.
+[[contributes.workbench.layouts]]
+id = "graft"
+part = "graft"
+title = "Graft"
+views = ["side:changes", "main:graph"]
+
+# The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
+# Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.
+[[contributes.providers]]
+part = "graft"
+interface = "scm"
+
+# Graft's tools for agents, through Croft's one MCP server (S1-16): an agent sees them as graft_status, graft_diff,
+# graft_stage and graft_commit. `act` tools ask the user the first time in each session. None can push, force,
+# amend, skip the commit guard or change configuration (Threat Model, T11).
+[[contributes.mcpTools]]
+name = "status"
+part = "graft"
+title = "The branch and the changed files of a project"
+kind = "read"
+input = "protocol/mcp/status.json"
+
+[[contributes.mcpTools]]
+name = "diff"
+part = "graft"
+title = "One file's changes, unstaged, staged or in a commit"
+kind = "read"
+input = "protocol/mcp/diff.json"
+
+[[contributes.mcpTools]]
+name = "stage"
+part = "graft"
+title = "Stage or unstage whole files"
+kind = "act"
+input = "protocol/mcp/stage.json"
+
+[[contributes.mcpTools]]
+name = "commit"
+part = "graft"
+title = "Commit what is staged, after the commit guard"
+kind = "act"
+input = "protocol/mcp/commit.json"
+
+# What Farmhand (and Graft's own changes view) hands over through `openers.open` (S1-17). Croft matches an opener by the
+# file name (`patterns`) and takes the better `rank` first: a negative rank keeps Graft behind Tend for an ordinary
+# click on a file, while a caller that names Graft (`preferSprout = "srctool.graft"`) gets it. Both match everything
+# and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
+#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
+#   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
+#   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
+#   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
+#   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
+#   issues: croft://local/<id>/?issues=open                              the list of issues
+[[contributes.openers]]
+part = "graft"
+id = "diff"
+view = "diff"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pull"
+view = "pull"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issue"
+view = "issue"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "pulls"
+view = "pulls"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "issues"
+view = "issues"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "review"
+view = "changes"
+patterns = ["*"]
+rank = -10
+access = "read"
+

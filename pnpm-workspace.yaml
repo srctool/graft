@@ -1,0 +1,4 @@
+packages:
+  - "views/*"
+  - "protocol"
+  - "tests/e2e"

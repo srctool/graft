@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+/**
+ * The graph view's state: windows of rows from `graft.graph`, the selected row and its details. No DOM here.
+ *
+ * The sidecar lays the whole history out once and serves it in windows of `CHUNK` rows; the view asks only for
+ * the windows it shows (and one on each side), keeps up to `MAX_CHUNKS` of them, and ignores an answer that arrives
+ * after a reload or after the selection moved on.
+ */
+
+import type { DetailsResult, GraphRow, Root, Run } from "@srctool/graft-protocol";
+import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
+import { CHUNK, chunkOf, chunksFor, MAX_CHUNKS, type Range } from "./geometry.ts";
+
+export interface Problem {
+  message: string;
+  code: string;
+  detail: string | null;
+}
+
+export function problemOf(error: unknown): Problem {
+  if (error instanceof RpcFailure) {
+    const detail = error.data?.detail;
+    return {
+      message: error.message,
+      code: error.code,
+      detail: detail === undefined ? null : typeof detail === "string" ? detail : JSON.stringify(detail, null, 2),
+    };
+  }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    code: "GRAFT-V-GRAPH-UNKNOWN",
+    detail: null,
+  };
+}
+
+export type Details =
+  | { phase: "none" }
+  | { phase: "loading"; hash: string }
+  | { phase: "ready"; hash: string; commit: DetailsResult }
+  | { phase: "failed"; hash: string; problem: Problem };
+
+export interface State {
+  phase: "loading" | "ready" | "failed";
+  total: number;
+  /** The most lanes any loaded row spans. */
+  widest: number;
+  /** The selected row, which the keyboard also acts on. */
+  selected: number | null;
+  details: Details;
+  failure: Problem | null;
+  /** Bumps whenever rows arrive, so a view knows to draw again. */
+  version: number;
+}
+
+export type Move = "next" | "previous" | "first" | "last" | "pageDown" | "pageUp";
+
+export interface StoreOptions {
+  /** Wait this long after the selection settles before asking for its details (ms). */
+  detailsDelay?: number;
+  /** Rows a page move covers. */
+  page?: () => number;
+}
+
+export class GraphStore {
+  readonly #sidecar: Sidecar;
+  readonly #root: Root;
+  readonly #delay: number;
+  readonly #page: () => number;
+  readonly #chunks = new Map<number, { rows: GraphRow[]; runs: Run[] }>();
+  readonly #inflight = new Map<number, Promise<void>>();
+  readonly #listeners = new Set<(state: State) => void>();
+  #generation = 0;
+  #refsVersion = -1;
+  #state: State = {
+    phase: "loading",
+    total: 0,
+    widest: 1,
+    selected: null,
+    details: { phase: "none" },
+    failure: null,
+    version: 0,
+  };
+
+  constructor(sidecar: Sidecar, root: Root, options: StoreOptions = {}) {
+    this.#sidecar = sidecar;
+    this.#root = root;
+    this.#delay = options.detailsDelay ?? 0;
+    this.#page = options.page ?? (() => 20);
+  }
+
+  get state(): State {
+    return this.#state;
+  }
+
+  subscribe(listener: (state: State) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #set(patch: Partial<State>): void {
+    this.#state = { ...this.#state, ...patch };
+    for (const listener of this.#listeners) listener(this.#state);
+  }
+
+  /** The row at `index` when its window is loaded. */
+  row(index: number): GraphRow | undefined {
+    return this.#chunks.get(chunkOf(index))?.rows[index - chunkOf(index) * CHUNK];
+  }
+
+  /** The lines passing through a window's lanes (rows `first..=last`, absolute). */
+  runs(chunk: number): Run[] {
+    return this.#chunks.get(chunk)?.runs ?? [];
+  }
+
+  /**
+   * Loads the first window, forgetting the others: the history changed or the view opened. Keeps the selected
+   * commit when it is still in the first window.
+   */
+  async load(): Promise<void> {
+    const generation = ++this.#generation;
+    this.#inflight.clear();
+    if (this.#state.phase !== "ready") this.#set({ phase: "loading", failure: null });
+    try {
+      const [first, snapshot] = await Promise.all([
+        this.#fetch(0, generation),
+        this.#sidecar.call("graft.snapshot", { root: this.#root }),
+      ]);
+      if (generation !== this.#generation || !first) return;
+      this.#refsVersion = snapshot.refsVersion;
+      // Read now, not when the load started: the user may have selected a row while the answer was on its way.
+      const keep = this.selectedRow()?.hash ?? null;
+      this.#chunks.clear();
+      this.#chunks.set(0, first.chunk);
+      const total = first.total;
+      let selected: number | null = null;
+      if (keep) {
+        const at = first.chunk.rows.findIndex((r) => r.hash === keep);
+        selected = at < 0 ? null : at;
+      }
+      this.#set({
+        phase: "ready",
+        total,
+        widest: Math.max(1, ...first.chunk.rows.map((r) => r.width)),
+        selected,
+        details: selected === null ? { phase: "none" } : this.#state.details,
+        failure: null,
+        version: this.#state.version + 1,
+      });
+    } catch (error) {
+      if (generation !== this.#generation) return;
+      if (this.#state.phase === "ready") return;
+      this.#set({ phase: "failed", failure: problemOf(error) });
+    }
+  }
+
+  async #fetch(
+    chunk: number,
+    generation: number,
+  ): Promise<{ chunk: { rows: GraphRow[]; runs: Run[] }; total: number } | null> {
+    const result = await this.#sidecar.call("graft.graph", { root: this.#root, from: chunk * CHUNK, count: CHUNK });
+    if (generation !== this.#generation) return null;
+    return { chunk: { rows: result.rows, runs: result.runs }, total: result.total };
+  }
+
+  /** Reads the history again only when the sidecar's refs version moved since the last load (the view came back, or took focus). */
+  async refreshIfStale(): Promise<void> {
+    if (this.#state.phase !== "ready") return;
+    try {
+      const snapshot = await this.#sidecar.call("graft.snapshot", { root: this.#root });
+      if (snapshot.refsVersion !== this.#refsVersion) await this.load();
+    } catch {
+      // Not being able to look is not a reason to disturb what is on screen.
+    }
+  }
+
+  /** Loads what rows `range` need, and one window on each side. */
+  async ensure(range: Range): Promise<void> {
+    if (this.#state.phase !== "ready") return;
+    const wanted = new Set(chunksFor(range));
+    const before = chunkOf(range.first) - 1;
+    const after = chunkOf(range.last) + 1;
+    if (before >= 0) wanted.add(before);
+    if (after * CHUNK < this.#state.total) wanted.add(after);
+    await Promise.all([...wanted].map((c) => this.#chunk(c)));
+    this.#evict(range);
+  }
+
+  #chunk(chunk: number): Promise<void> {
+    if (this.#chunks.has(chunk)) return Promise.resolve();
+    const running = this.#inflight.get(chunk);
+    if (running) return running;
+    const generation = this.#generation;
+    const run = (async () => {
+      try {
+        const got = await this.#fetch(chunk, generation);
+        if (!got) return;
+        this.#chunks.set(chunk, got.chunk);
+        const widest = Math.max(this.#state.widest, ...got.chunk.rows.map((r) => r.width));
+        this.#set({ widest, total: got.total, version: this.#state.version + 1 });
+      } catch {
+        // A window that fails stays blank and is asked for again at the next scroll.
+      } finally {
+        this.#inflight.delete(chunk);
+      }
+    })();
+    this.#inflight.set(chunk, run);
+    return run;
+  }
+
+  #evict(range: Range): void {
+    if (this.#chunks.size <= MAX_CHUNKS) return;
+    const middle = (chunkOf(range.first) + chunkOf(range.last)) / 2;
+    const far = [...this.#chunks.keys()].sort((a, b) => Math.abs(b - middle) - Math.abs(a - middle));
+    for (const c of far.slice(0, this.#chunks.size - MAX_CHUNKS)) this.#chunks.delete(c);
+  }
+
+  selectedRow(): GraphRow | undefined {
+    const at = this.#state.selected;
+    return at === null ? undefined : this.row(at);
+  }
+
+  /** Selects a row (its window is loaded first) and, after the delay, reads its details. */
+  async select(index: number | null): Promise<void> {
+    if (index === null) {
+      this.#set({ selected: null, details: { phase: "none" } });
+      return;
+    }
+    const { total } = this.#state;
+    if (total === 0) return;
+    const at = Math.max(0, Math.min(total - 1, index));
+    if (!this.row(at)) await this.#chunk(chunkOf(at));
+    const row = this.row(at);
+    if (!row) return;
+    if (at === this.#state.selected && this.#state.details.phase !== "none") return;
+    this.#set({ selected: at, details: { phase: "loading", hash: row.hash } });
+    if (this.#delay > 0) {
+      // Holding an arrow key moves the selection faster than details can be read: only the row it rests on is asked for.
+      await new Promise<void>((done) => setTimeout(done, this.#delay));
+      if (this.#state.selected !== at) return;
+    }
+    await this.#readDetails(row.hash);
+  }
+
+  async #readDetails(hash: string): Promise<void> {
+    try {
+      const commit = await this.#sidecar.call("graft.commit.details", { root: this.#root, hash });
+      if (this.#state.details.phase !== "loading" || this.#state.details.hash !== hash) return;
+      this.#set({ details: { phase: "ready", hash, commit } });
+    } catch (error) {
+      if (this.#state.details.phase !== "loading" || this.#state.details.hash !== hash) return;
+      this.#set({ details: { phase: "failed", hash, problem: problemOf(error) } });
+    }
+  }
+
+  /** Reads the selected commit's details again (Retry). */
+  async retryDetails(): Promise<void> {
+    const row = this.selectedRow();
+    if (!row) return;
+    this.#set({ details: { phase: "loading", hash: row.hash } });
+    await this.#readDetails(row.hash);
+  }
+
+  async move(to: Move): Promise<void> {
+    const { selected, total } = this.#state;
+    if (total === 0) return;
+    const page = Math.max(1, this.#page() - 1);
+    const at = selected ?? -1;
+    const target = {
+      next: at + 1,
+      previous: at < 0 ? 0 : at - 1,
+      first: 0,
+      last: total - 1,
+      pageDown: at + page,
+      pageUp: Math.max(0, at - page),
+    }[to];
+    await this.select(Math.max(0, Math.min(total - 1, target)));
+  }
+
+  /** Selects a commit by its hash when it is in a loaded window. */
+  async selectHash(hash: string): Promise<boolean> {
+    for (const [c, { rows }] of this.#chunks) {
+      const at = rows.findIndex((r) => r.hash === hash);
+      if (at >= 0) {
+        await this.select(c * CHUNK + at);
+        return true;
+      }
+    }
+    return false;
+  }
+}

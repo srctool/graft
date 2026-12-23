@@ -1,0 +1,28 @@
+[package]
+name = "graft-core"
+version = "0.1.0"
+description = "Graft's Git engine: runs the user's git and parses its machine-readable output"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Test support (sandboxed git environment, repository builder) for this crate's and the sidecar's tests.
+testing = ["dep:tempfile"]
+
+[dependencies]
+thiserror = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "perf"] }
+tempfile = { version = "3", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+graft-core = { path = ".", features = ["testing"] }
+tempfile = "3"
+
+# S0-6 spike: generates a big repository and serves lane rows to the throwaway canvas view.
+[[example]]
+name = "graph_spike"
+required-features = ["testing"]

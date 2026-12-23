@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_status",
+  "description": "The branch, its upstream and ahead/behind counts, and every changed file with its staged and unstaged change.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

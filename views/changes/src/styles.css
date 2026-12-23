@@ -1,0 +1,498 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Colors and sizes come from the host's theme variables when it sets them; the fallbacks are Atom One. */
+:root {
+  color-scheme: light dark;
+  --g-bg: var(--croft-surface, #fafafa);
+  --g-fg: var(--croft-on-surface, #383a42);
+  --g-dim: var(--croft-on-surface-variant, #696c77);
+  --g-line: var(--croft-outline-variant, #dbdbdc);
+  --g-active: var(--croft-surface-container-high, #e5e5e6);
+  --g-focus: var(--croft-primary, #4078f2);
+  --g-add: #50a14f;
+  --g-mod: #c18401;
+  --g-del: #e45649;
+  --g-new: #0184bc;
+  --g-conflict: #a626a4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-bg: var(--croft-surface, #21252b);
+    --g-fg: var(--croft-on-surface, #abb2bf);
+    --g-dim: var(--croft-on-surface-variant, #7f848e);
+    --g-line: var(--croft-outline-variant, #3a3f4b);
+    --g-active: var(--croft-surface-container-high, #2c313a);
+    --g-add: #98c379;
+    --g-mod: #e5c07b;
+    --g-del: #e06c75;
+    --g-new: #56b6c2;
+    --g-conflict: #c678dd;
+  }
+}
+body {
+  margin: 0;
+  background: var(--g-bg);
+  color: var(--g-fg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+}
+.changes {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--g-line);
+}
+.list {
+  flex: 1;
+  overflow: auto;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+.list:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.list[aria-busy="true"] {
+  cursor: progress;
+}
+.group-head {
+  padding: 6px 8px 2px;
+  font-weight: 600;
+}
+.section-head {
+  padding: 6px 8px 2px;
+  color: var(--g-dim);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  cursor: default;
+  white-space: nowrap;
+}
+.row.active {
+  background: var(--g-active);
+}
+.list:focus .row.active {
+  outline: 1px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row .dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--g-dim);
+  flex: 1;
+  min-width: 0;
+}
+.row .act {
+  visibility: hidden;
+  padding: 0 6px;
+  line-height: 18px;
+}
+.row:hover .act,
+.row.active .act {
+  visibility: visible;
+}
+.letter {
+  width: 14px;
+  text-align: center;
+  font:
+    600 11px / 1 ui-monospace,
+    monospace;
+}
+.letter-M,
+.letter-T {
+  color: var(--g-mod);
+}
+.letter-A,
+.letter-C {
+  color: var(--g-add);
+}
+.letter-D {
+  color: var(--g-del);
+}
+.letter-R,
+.letter-q {
+  color: var(--g-new);
+}
+.letter-U {
+  color: var(--g-conflict);
+}
+.empty,
+.problem {
+  margin: 12px 8px;
+  color: var(--g-dim);
+}
+.problem {
+  color: var(--g-fg);
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin: 6px 8px;
+}
+.problem p {
+  margin: 0 0 4px;
+}
+.problem .code {
+  font-family: ui-monospace, monospace;
+  color: var(--g-dim);
+}
+.problem .actions {
+  display: flex;
+  gap: 4px;
+}
+.problem .output {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 160px;
+  background: var(--g-active);
+  padding: 6px;
+  border-radius: 4px;
+}
+.status {
+  padding: 2px 8px;
+  color: var(--g-dim);
+  min-height: 18px;
+}
+/* No spinner for under 300 ms: the skeleton fades in only if loading takes longer. */
+.skeleton {
+  opacity: 0;
+  animation: appear 120ms 300ms forwards;
+}
+.skeleton .bar {
+  display: block;
+  height: 10px;
+  width: 60%;
+  background: var(--g-active);
+  border-radius: 3px;
+}
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation-duration: 1ms;
+  }
+}
+
+/* The commit box */
+.pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.commit-box {
+  border-top: 1px solid var(--g-line);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.commit-box input[type="text"],
+.commit-box textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 3px 6px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.commit-box textarea {
+  resize: vertical;
+}
+.commit-box input:focus-visible,
+.commit-box textarea:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hint {
+  color: var(--g-dim);
+  min-height: 0;
+}
+.hint.long {
+  color: var(--g-mod);
+}
+.options {
+  display: flex;
+  gap: 12px;
+  color: var(--g-dim);
+}
+.guard {
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finding {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--g-line);
+}
+.finding:last-child {
+  border-bottom: 0;
+}
+.finding-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.badge {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+}
+.badge.block {
+  color: var(--g-del);
+}
+.badge.warn {
+  color: var(--g-mod);
+}
+.finding .message {
+  margin: 2px 0;
+}
+.finding .masked {
+  display: inline-block;
+  background: var(--g-active);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.finding .where {
+  color: var(--g-dim);
+  font-family: ui-monospace, monospace;
+}
+.finding .actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.allowed {
+  color: var(--g-dim);
+  padding-top: 2px;
+}
+.commit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.commit-row .commit {
+  background: var(--g-focus);
+  color: #fff;
+  border-color: transparent;
+  padding: 3px 12px;
+}
+.commit-row .commit:disabled {
+  background: transparent;
+  color: var(--g-dim);
+  border-color: var(--g-line);
+}
+.commit-row .why {
+  color: var(--g-dim);
+}
+
+/* The toolbar */
+.syncbar {
+  border-bottom: 1px solid var(--g-line);
+  padding: 4px 8px;
+  position: relative;
+}
+.syncbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.syncbar-row .grow {
+  flex: 1;
+}
+.branch-button {
+  font-weight: 600;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.counts {
+  color: var(--g-dim);
+}
+.syncbar button.more {
+  padding: 0 4px;
+  margin-left: -4px;
+}
+.syncbar .menu {
+  position: absolute;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--g-bg, Canvas);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 2px;
+}
+.syncbar .menu[hidden],
+.syncbar .popup[hidden] {
+  display: none;
+}
+.syncbar .popup {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  background: var(--g-bg, Canvas);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 4px;
+  margin-top: 2px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+.syncbar .filter {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.syncbar .filter:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.branch-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+.branch-list .option {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: default;
+}
+.branch-list .option.active {
+  background: var(--g-active);
+}
+.branch-list .option.disabled {
+  color: var(--g-dim);
+}
+.branch-list .option.current .name {
+  font-weight: 600;
+}
+.branch-list .detail,
+.branch-list .empty {
+  color: var(--g-dim);
+}
+.syncbar-status {
+  color: var(--g-dim);
+  min-height: 0;
+}
+.syncbar-problem .problem {
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-top: 4px;
+}
+.syncbar-problem pre {
+  white-space: pre-wrap;
+  margin: 4px 0;
+}
+
+.review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+  background: var(--croft-surface-2, #2c313a);
+}
+.branch-pull {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--g-line);
+  border-radius: 0;
+  padding: 4px 8px;
+  text-align: left;
+}
+.branch-pull .number,
+.branch-pull .words {
+  color: var(--g-dim);
+  white-space: nowrap;
+}
+.branch-pull .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-pull .dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--g-dim);
+  box-sizing: border-box;
+}
+.branch-pull .dot.pass {
+  background: var(--g-add);
+  border-color: var(--g-add);
+}
+.branch-pull .dot.fail {
+  background: var(--g-del);
+  border-color: var(--g-del);
+}
+.branch-pull .dot.wait {
+  background: var(--g-mod);
+  border-color: var(--g-mod);
+}

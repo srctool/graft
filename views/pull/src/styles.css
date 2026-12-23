@@ -1,0 +1,170 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.lines {
+  margin-left: auto;
+}
+.pull-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--g-line);
+  flex-wrap: wrap;
+}
+.pull-tabs .tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 12px;
+}
+.pull-tabs .tab[aria-selected="true"] {
+  border-bottom-color: var(--g-focus);
+  background: transparent;
+  font-weight: 600;
+}
+.status-box {
+  padding: 4px 12px;
+}
+.status-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.rows {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+}
+.rows li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--g-line);
+}
+.rows li:last-child {
+  border-bottom: 0;
+}
+.rows .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows .meta {
+  color: var(--g-dim);
+}
+.path,
+.sha {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+.letter {
+  font-weight: 700;
+  width: 1em;
+}
+.rows .added {
+  color: var(--g-pass);
+}
+.rows .removed {
+  color: var(--g-fail);
+}
+.letter.modified {
+  color: var(--g-wait);
+}
+.state-body {
+  overflow: auto;
+}
+.error {
+  color: var(--g-fail);
+}
+.files-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .files-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rows.files li {
+  padding: 0;
+}
+.rows .file {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px;
+  text-align: left;
+}
+.rows .file[aria-current="true"] {
+  background: var(--g-active);
+}
+.filepane {
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  min-width: 0;
+}
+.filebar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--g-line);
+}
+.filebar .title-path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.filebar .modes {
+  display: flex;
+}
+.filebar .modes button[aria-pressed="true"] {
+  background: var(--g-active);
+  font-weight: 600;
+}
+.difftext {
+  font:
+    12px / 20px ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre;
+  overflow: hidden;
+}
+.difftext .row {
+  display: flex;
+  min-height: 20px;
+}
+.difftext .row.hunk {
+  display: block;
+  padding: 2px 8px;
+  background: var(--g-active);
+  color: var(--g-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-note {
+  margin: 0;
+  padding: 8px 12px;
+}
+.filepane .preview-page {
+  padding: 8px 16px;
+}
+.rows .duration {
+  color: var(--g-dim);
+  white-space: nowrap;
+}
+.rows .chip.required {
+  font-size: 11px;
+  color: var(--g-dim);
+}
+.required-left {
+  color: var(--g-fail);
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@srctool/graft-graph",
+  "version": "0.0.0",
+  "description": "The graph view: the commit graph on a canvas, with a details pane",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

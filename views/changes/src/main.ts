@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+import { hostSidecar, ProjectContext, parseReviewUri, ViewHost } from "@srctool/graft-shared";
+import { commandUri } from "./commands.ts";
+import { ProjectPanel } from "./panel.ts";
+import "./styles.css";
+
+const host = new ViewHost();
+const app = document.getElementById("app");
+if (!app) throw new Error("index.html has no #app");
+const sidecar = hostSidecar(host);
+const context = new ProjectContext(host);
+
+/** A panel for every project this view has shown, by root: switching back finds the commit box as it was left. */
+const panels = new Map<string, ProjectPanel>();
+let shown: ProjectPanel | null = null;
+/** The list cursor the host gave back (`lifecycle.restoreState`), for the first panel drawn. */
+let restoredCursor: string | null = null;
+
+function show(project: { root: string } | null): void {
+  // The same project again (the answer to `start` after the event that already showed it): nothing to redraw.
+  if (project && shown?.root === project.root && shown.attached) return;
+  shown?.detach();
+  shown = null;
+  if (!app) return;
+  if (!project) {
+    app.textContent = "No project is open. Open a folder to see its changes.";
+    return;
+  }
+  // The status item and the dock badge speak for the active project: whichever the user selects. The sidecar can't ask
+  // the host which project is active, so the view tells it. A failure leaves the old project's item.
+  void sidecar.call("graft.activate", { root: project.root }).catch(() => {});
+  let panel = panels.get(project.root);
+  if (!panel) {
+    panel = new ProjectPanel(host, sidecar, project.root);
+    panels.set(project.root, panel);
+    if (restoredCursor) {
+      panel.store.setCursor(restoredCursor);
+      restoredCursor = null;
+    }
+  }
+  panel.attach(app);
+  shown = panel;
+}
+
+// A command from the palette or the menu. It opens on the project on screen; without one there is nothing to open.
+host.handle("commands.execute", (params) => {
+  const uri = shown && commandUri((params as { id: string }).id, shown.root);
+  if (uri) void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+  return null;
+});
+
+async function start(): Promise<void> {
+  context.subscribe((change) => show(change.project));
+  show(await context.start());
+
+  // Farmhand's "Review in Graft": the host hands over one URI with the chat's files. The list narrows to them and the
+  // first one's diff opens. A URI that is not a review of the project on screen is not ours: the host tries the next
+  // opener.
+  host.handle("openers.handle", async (params) => {
+    const { uris } = params as { uris?: string[] };
+    const review = (uris ?? []).map(parseReviewUri).find((r) => r !== null);
+    const panel = shown;
+    if (!review || !panel || review.root !== panel.root) return { handled: false };
+    const first = await panel.store.review(review.paths);
+    if (first) panel.openDiff(first);
+    return { handled: true };
+  });
+  host.handle("lifecycle.shown", () => shown?.look());
+  host.handle("lifecycle.saveState", () => ({ state: { cursor: shown?.store.state.cursor ?? null } }));
+  host.handle("lifecycle.restoreState", (params) => {
+    const state = (params as { state?: { cursor?: string | null } }).state;
+    if (!state?.cursor) return null;
+    if (shown) shown.store.setCursor(state.cursor);
+    else restoredCursor = state.cursor;
+    return null;
+  });
+}
+
+void start();

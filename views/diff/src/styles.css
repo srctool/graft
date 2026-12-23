@@ -1,0 +1,308 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Colors and sizes come from the host's theme variables when it sets them; the fallbacks are Atom One. */
+:root {
+  color-scheme: light dark;
+  --g-bg: var(--croft-surface, #fafafa);
+  --g-fg: var(--croft-on-surface, #383a42);
+  --g-dim: var(--croft-on-surface-variant, #696c77);
+  --g-line: var(--croft-outline-variant, #dbdbdc);
+  --g-active: var(--croft-surface-container-high, #e5e5e6);
+  --g-focus: var(--croft-primary, #4078f2);
+  --g-add: #50a14f;
+  --g-mod: #c18401;
+  --g-del: #e45649;
+  --g-new: #0184bc;
+  --g-conflict: #a626a4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-bg: var(--croft-surface, #21252b);
+    --g-fg: var(--croft-on-surface, #abb2bf);
+    --g-dim: var(--croft-on-surface-variant, #7f848e);
+    --g-line: var(--croft-outline-variant, #3a3f4b);
+    --g-active: var(--croft-surface-container-high, #2c313a);
+    --g-add: #98c379;
+    --g-mod: #e5c07b;
+    --g-del: #e06c75;
+    --g-new: #56b6c2;
+    --g-conflict: #c678dd;
+  }
+}
+body {
+  margin: 0;
+  background: var(--g-bg);
+  color: var(--g-fg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+}
+.changes {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--g-line);
+}
+.list {
+  flex: 1;
+  overflow: auto;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+.list:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.list[aria-busy="true"] {
+  cursor: progress;
+}
+.group-head {
+  padding: 6px 8px 2px;
+  font-weight: 600;
+}
+.section-head {
+  padding: 6px 8px 2px;
+  color: var(--g-dim);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  cursor: default;
+  white-space: nowrap;
+}
+.row.active {
+  background: var(--g-active);
+}
+.list:focus .row.active {
+  outline: 1px solid var(--g-focus);
+  outline-offset: -1px;
+}
+.row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row .dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--g-dim);
+  flex: 1;
+  min-width: 0;
+}
+.row .act {
+  visibility: hidden;
+  padding: 0 6px;
+  line-height: 18px;
+}
+.row:hover .act,
+.row.active .act {
+  visibility: visible;
+}
+.letter {
+  width: 14px;
+  text-align: center;
+  font:
+    600 11px / 1 ui-monospace,
+    monospace;
+}
+.letter-M,
+.letter-T {
+  color: var(--g-mod);
+}
+.letter-A,
+.letter-C {
+  color: var(--g-add);
+}
+.letter-D {
+  color: var(--g-del);
+}
+.letter-R,
+.letter-q {
+  color: var(--g-new);
+}
+.letter-U {
+  color: var(--g-conflict);
+}
+.empty,
+.problem {
+  margin: 12px 8px;
+  color: var(--g-dim);
+}
+.problem {
+  color: var(--g-fg);
+  border: 1px solid var(--g-del);
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin: 6px 8px;
+}
+.problem p {
+  margin: 0 0 4px;
+}
+.problem .code {
+  font-family: ui-monospace, monospace;
+  color: var(--g-dim);
+}
+.problem .actions {
+  display: flex;
+  gap: 4px;
+}
+.problem .output {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 160px;
+  background: var(--g-active);
+  padding: 6px;
+  border-radius: 4px;
+}
+.status {
+  padding: 2px 8px;
+  color: var(--g-dim);
+  min-height: 18px;
+}
+/* No spinner for under 300 ms: the skeleton fades in only if loading takes longer. */
+.skeleton {
+  opacity: 0;
+  animation: appear 120ms 300ms forwards;
+}
+.skeleton .bar {
+  display: block;
+  height: 10px;
+  width: 60%;
+  background: var(--g-active);
+  border-radius: 3px;
+}
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation-duration: 1ms;
+  }
+}
+
+/* The diff */
+.diff {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.diffbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--g-line);
+}
+.diffbar .title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.chip {
+  color: var(--g-dim);
+  white-space: nowrap;
+}
+.modes {
+  display: flex;
+}
+.modes button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.modes button:last-child {
+  border-radius: 0 4px 4px 0;
+  border-left: 0;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--g-active);
+}
+.diff .row {
+  height: auto;
+  min-height: 20px;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+  font:
+    12px / 20px ui-monospace,
+    monospace;
+  white-space: pre;
+}
+.row.hunk {
+  background: var(--g-active);
+  color: var(--g-dim);
+  align-items: center;
+  padding: 0 8px;
+  justify-content: space-between;
+  height: 24px;
+}
+.row.hunk .head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row.hunk .hunk-act {
+  visibility: hidden;
+  font:
+    12px system-ui,
+    sans-serif;
+  padding: 0 6px;
+}
+.row.hunk:hover .hunk-act,
+.row.hunk.active .hunk-act {
+  visibility: visible;
+}
+.row.picked {
+  box-shadow: inset 3px 0 0 var(--g-focus);
+}
+.row.picked .cell.added,
+.row.picked .cell.removed {
+  filter: saturate(1.6);
+}
+.diff .list .row.active {
+  outline: 1px solid var(--g-focus);
+  outline-offset: -1px;
+  background: inherit;
+}
+[hidden] {
+  display: none;
+}
+.preview {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 20px;
+}
+.preview:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.preview-note {
+  color: var(--g-dim);
+  margin: 0 0 12px;
+}
+.modes.views {
+  margin-right: 4px;
+}

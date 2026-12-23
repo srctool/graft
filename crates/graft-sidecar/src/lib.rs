@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+//! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
+//! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
+
+mod contrib;
+pub mod error;
+pub mod frame;
+mod hosting;
+mod mcp;
+mod methods;
+pub mod server;
+pub mod wire;
+
+pub use server::{serve, Server};
+
+/// Every method this sidecar answers, in the order of the Sidecar Protocol note. The protocol files list the
+/// same names; a test compares them.
+pub const METHODS: &[&str] = &[
+    "graft.open",
+    "graft.close",
+    "graft.activate",
+    "graft.snapshot",
+    "graft.status",
+    "graft.diff",
+    "graft.file",
+    "graft.stage",
+    "graft.unstage",
+    "graft.commit",
+    "graft.guardCheck",
+    "graft.fetch",
+    "graft.pull",
+    "graft.push",
+    "graft.branches",
+    "graft.checkout",
+    "graft.graph",
+    "graft.commit.details",
+    "graft.hosting.account",
+    "graft.hosting.signIn",
+    "graft.hosting.signOut",
+    "graft.hosting.repo",
+    "graft.pulls.list",
+    "graft.pulls.get",
+    "graft.pulls.commits",
+    "graft.pulls.files",
+    "graft.pulls.checks",
+    "graft.issues.list",
+    "graft.issues.get",
+    "graft.hosting.file",
+];
+
+/// The events it sends (notifications).
+pub const EVENTS: &[&str] = &[
+    "srctool.graft.snapshotChanged",
+    "srctool.graft.statusChanged",
+    "srctool.graft.hostingChanged",
+];
+
+/// The tools Graft adds to Croft's MCP server, as `sprout.toml` declares them (an agent sees `graft_` before each).
+/// A test compares this list with the manifest and the input schemas in `protocol/mcp/`.
+pub const MCP_TOOLS: &[&str] = &["status", "diff", "stage", "commit"];

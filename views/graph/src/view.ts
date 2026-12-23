@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+/**
+ * The graph view's DOM: the history on a canvas with a list of the visible rows over it, and the details pane.
+ *
+ * The canvas is what is seen. Over it sits a `listbox` (the scroller) whose options are the rows in view, each at
+ * the place its row is drawn, with the same text in a transparent color: the list is what the keyboard,
+ * pointer and screen readers use, and it can't disagree with the picture because both come from the same rows.
+ */
+
+import type { DetailsResult } from "@srctool/graft-protocol";
+import { button, el } from "@srctool/graft-shared";
+import { draw, readTheme } from "./draw.ts";
+import {
+  countsText,
+  fileLabel,
+  personText,
+  rowLabel,
+  shortHash,
+  signatureText,
+  statusLetter,
+  timeOf,
+} from "./format.ts";
+import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
+import type { GraphStore, Problem, State } from "./store.ts";
+
+/** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
+export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => number; dispose: () => void } {
+  const status = el("div", { class: "status", attrs: { role: "status" } });
+  const canvas = el("canvas", { attrs: { "aria-hidden": "true" } });
+  const spacer = el("div", { class: "spacer" });
+  const scroller = el("div", {
+    class: "scroller",
+    attrs: { role: "listbox", tabindex: "0", "aria-label": "Commits", "aria-orientation": "vertical" },
+  });
+  scroller.append(spacer);
+  const viewport = el("div", { class: "viewport" }, [canvas, scroller]);
+  const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [status, viewport]);
+  const aside = el("aside", { class: "details", attrs: { "aria-label": "Commit details" } });
+  app.replaceChildren(history, aside);
+
+  const ctx = canvas.getContext("2d");
+  const options = new Map<number, HTMLElement>();
+  let cssW = 0;
+  let cssH = 0;
+  let shownDetails: unknown = null;
+  let lastSelected: number | null = null;
+  let scheduled = false;
+
+  const page = () => Math.max(1, Math.floor(cssH / ROW_H));
+
+  function resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    cssW = scroller.clientWidth;
+    cssH = scroller.clientHeight;
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    schedule();
+  }
+
+  function schedule(): void {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      render();
+    });
+  }
+
+  function render(): void {
+    const state = store.state;
+    renderStatus(state);
+    spacer.style.height = `${state.total * ROW_H}px`;
+    const range = visibleRange(scroller.scrollTop, cssH, state.total);
+    // Drop the options of rows that left the view, add those that entered.
+    for (const [index, node] of options) {
+      if (!range || index < range.first || index > range.last) {
+        node.remove();
+        options.delete(index);
+      }
+    }
+    if (range) {
+      void store.ensure(range);
+      for (let i = range.first; i <= range.last; i++) {
+        const row = store.row(i);
+        let node = options.get(i);
+        if (!row) {
+          node?.remove();
+          options.delete(i);
+          continue;
+        }
+        if (!node) {
+          node = el("div", { class: "option", attrs: { role: "option", id: `commit-${i}` } });
+          node.style.top = `${i * ROW_H}px`;
+          node.addEventListener("click", () => {
+            scroller.focus();
+            void store.select(i);
+          });
+          spacer.append(node);
+          options.set(i, node);
+        }
+        const label = rowLabel(row);
+        if (node.getAttribute("aria-label") !== label) {
+          node.setAttribute("aria-label", label);
+          node.textContent = label;
+        }
+        node.setAttribute("aria-posinset", String(i + 1));
+        node.setAttribute("aria-setsize", String(state.total));
+        node.setAttribute("aria-selected", String(i === state.selected));
+      }
+    }
+    if (state.selected !== null && options.has(state.selected)) {
+      scroller.setAttribute("aria-activedescendant", `commit-${state.selected}`);
+    } else {
+      scroller.removeAttribute("aria-activedescendant");
+    }
+    if (ctx && range && cssW > 0) {
+      draw(ctx, store, readTheme(document.documentElement), {
+        width: cssW,
+        height: cssH,
+        scrollTop: scroller.scrollTop,
+        range,
+        selected: state.selected,
+        focused: document.activeElement === scroller,
+      });
+    } else if (ctx) {
+      ctx.clearRect(0, 0, cssW, cssH);
+    }
+    if (state.details !== shownDetails) {
+      shownDetails = state.details;
+      renderDetails(state);
+    }
+  }
+
+  function renderStatus(state: State): void {
+    status.replaceChildren();
+    status.hidden = false;
+    if (state.phase === "loading") {
+      status.textContent = "Loading history…";
+    } else if (state.phase === "failed" && state.failure) {
+      status.append(problemBlock("The history couldn't be read.", state.failure, () => void store.load()));
+    } else if (state.total === 0) {
+      status.textContent = "No commits yet. Make the first commit and it shows here.";
+    } else {
+      status.hidden = true;
+    }
+  }
+
+  function problemBlock(title: string, problem: Problem, retry: () => void): HTMLElement {
+    const block = el("div", { class: "problem", attrs: { role: "alert" } }, [
+      el("p", { text: `${title} ${problem.message}` }),
+      el("p", { class: "code", text: problem.code }),
+    ]);
+    if (problem.detail) {
+      block.append(el("details", {}, [el("summary", { text: "Show output" }), el("pre", { text: problem.detail })]));
+    }
+    block.append(button("Retry", "Retry", retry));
+    return block;
+  }
+
+  function renderDetails(state: State): void {
+    const d = state.details;
+    aside.replaceChildren();
+    if (d.phase === "none") {
+      aside.append(el("p", { class: "hint", text: state.total > 0 ? "Select a commit to see its details." : "" }));
+    } else if (d.phase === "loading") {
+      aside.append(el("p", { class: "hint", text: `Loading ${shortHash(d.hash)}…` }));
+    } else if (d.phase === "failed") {
+      aside.append(problemBlock("The commit couldn't be read.", d.problem, () => void store.retryDetails()));
+    } else {
+      aside.append(...detailsNodes(d.commit));
+    }
+  }
+
+  // Input.
+  scroller.addEventListener("scroll", schedule, { passive: true });
+  scroller.addEventListener("focus", schedule);
+  scroller.addEventListener("blur", schedule);
+  scroller.addEventListener("keydown", (event) => {
+    const moves: Record<string, Parameters<GraphStore["move"]>[0]> = {
+      ArrowDown: "next",
+      ArrowUp: "previous",
+      PageDown: "pageDown",
+      PageUp: "pageUp",
+      Home: "first",
+      End: "last",
+    };
+    const move = moves[event.key];
+    if (!move || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    void store.move(move);
+  });
+  const observer = new ResizeObserver(resize);
+  observer.observe(scroller);
+
+  const unsubscribe = store.subscribe((state) => {
+    // A selection moved by the keyboard scrolls into view, in the same frame as it is drawn.
+    if (state.selected !== null && state.selected !== lastSelected) {
+      scroller.scrollTop = scrollToShow(state.selected, scroller.scrollTop, cssH);
+    }
+    lastSelected = state.selected;
+    schedule();
+  });
+  resize();
+  return {
+    page,
+    dispose: () => {
+      observer.disconnect();
+      unsubscribe();
+    },
+  };
+}
+
+function section(title: string, ...nodes: Node[]): HTMLElement {
+  return el("section", { class: "block" }, [el("h3", { text: title }), ...nodes]);
+}
+
+function detailsNodes(c: DetailsResult): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const body = c.message.startsWith(c.subject) ? c.message.slice(c.subject.length).replace(/^\n+/, "") : c.message;
+  out.push(el("h2", { class: "subject", text: c.subject || "(no message)" }));
+  if (body.trim() !== "") out.push(el("pre", { class: "message", text: body.trimEnd() }));
+
+  const people = el("dl", { class: "facts" });
+  const fact = (term: string, value: string) => people.append(el("dt", { text: term }), el("dd", { text: value }));
+  fact("Author", `${personText(c.author)}, ${timeOf(c.author.time, c.author.offsetMinutes)}`);
+  if (
+    c.committer.name !== c.author.name ||
+    c.committer.email !== c.author.email ||
+    c.committer.time !== c.author.time
+  ) {
+    fact("Committer", `${personText(c.committer)}, ${timeOf(c.committer.time, c.committer.offsetMinutes)}`);
+  }
+  fact("Commit", c.id);
+  fact("Parents", c.parents.length === 0 ? "none (a root commit)" : c.parents.map(shortHash).join(", "));
+  const signature = signatureText(c.signature);
+  if (signature) fact("Signature", signature);
+  out.push(people);
+
+  if (c.trailers.length > 0) {
+    const dl = el("dl", { class: "facts" });
+    for (const t of c.trailers) dl.append(el("dt", { text: t.key }), el("dd", { text: t.value }));
+    out.push(section("Trailers", dl));
+  }
+
+  const list = el("ul", { class: "files", attrs: { "aria-label": "Changed files" } });
+  for (const f of c.files) {
+    const li = el("li", { attrs: { "aria-label": fileLabel(f) } }, [
+      el("span", { class: `letter s-${f.status}`, text: statusLetter(f.status), attrs: { "aria-hidden": "true" } }),
+      el("span", {
+        class: "path",
+        text: f.oldPath ? `${f.oldPath} → ${f.path}` : f.path,
+        attrs: { "aria-hidden": "true" },
+      }),
+      el("span", { class: "counts", text: countsText(f), attrs: { "aria-hidden": "true" } }),
+    ]);
+    list.append(li);
+  }
+  out.push(
+    section(
+      c.files.length === 1 ? "1 changed file" : `${c.files.length} changed files`,
+      c.files.length === 0 ? el("p", { class: "hint", text: "No file changes (an empty or merge commit)." }) : list,
+    ),
+  );
+  return out;
+}
