@@ -39,6 +39,7 @@ pub const METHODS: &[&str] = &[
     "graft.graph",
     "graft.commit.details",
     "graft.history.list",
+    "graft.history.files",
     "graft.history.snapshot",
     "graft.history.restore",
     "graft.discard",

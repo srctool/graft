@@ -85,6 +85,10 @@
       "params": "HistoryListParams",
       "result": "HistoryListResult"
     },
+    "graft.history.files": {
+      "params": "HistoryFilesParams",
+      "result": "HistoryFilesResult"
+    },
     "graft.history.snapshot": {
       "params": "SnapshotNowParams",
       "result": "SnapshotNowResult"
@@ -1222,6 +1226,28 @@
       "type": "object",
       "properties": { "entries": { "type": "array", "items": { "$ref": "#/$defs/HistoryEntry" } } },
       "required": ["entries"],
+      "additionalProperties": false
+    },
+    "HistoryFile": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "pathB64": { "type": "string" },
+        "change": { "enum": ["modified", "deleted", "added"] }
+      },
+      "required": ["path", "change"],
+      "additionalProperties": false
+    },
+    "HistoryFilesParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "string" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "HistoryFilesResult": {
+      "type": "object",
+      "properties": { "files": { "type": "array", "items": { "$ref": "#/$defs/HistoryFile" } } },
+      "required": ["files"],
       "additionalProperties": false
     },
     "SnapshotNowParams": {

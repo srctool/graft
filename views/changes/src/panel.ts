@@ -90,7 +90,11 @@ export class ProjectPanel {
       }),
     );
     lookForPull();
-    this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row)));
+    const history = () => {
+      const uri = `${this.root}?history=open`;
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    };
+    this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row), history));
     // The guards look at what is staged: check again whenever the list of staged files changes.
     this.#stop.push(
       this.store.subscribe((state) => {

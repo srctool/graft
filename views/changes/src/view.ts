@@ -11,8 +11,16 @@ const rowId = (index: number) => `change-row-${index}`;
 
 const PAGE = 10;
 
+/** A file with changes that are not staged. A conflict is resolved, and a submodule is not a file. */
+const canDiscard = (row: Row) => row.section === "unstaged" && row.canToggle && !row.file.submodule;
+
 /** Draws the store into `host` and keeps drawing as it changes. Returns a function that stops it. */
-export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row: Row) => void = () => {}): () => void {
+export function mountChanges(
+  host: HTMLElement,
+  store: ChangesStore,
+  open: (row: Row) => void = () => {},
+  history: () => void = () => {},
+): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
   const problem = el("div", { class: "problem-slot" });
@@ -21,14 +29,39 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
     class: "list",
     attrs: { role: "listbox", tabindex: "0", "aria-label": "Changed files", "aria-orientation": "vertical" },
   });
-  host.replaceChildren(toolbar, review, problem, list, status);
+  const confirm = el("div", { class: "confirm-slot" });
+  host.replaceChildren(toolbar, review, problem, confirm, list, status);
 
   // The toolbar's buttons are made once and only enabled or disabled: a click that lands while the list reloads
   // (the window gaining focus triggers one) would be lost if the button under the pointer were replaced.
   const refresh = button("Refresh", "Refresh changes", () => void store.load());
   const stageAll = button("Stage all", "Stage all changes", () => void store.all("unstaged"));
   const unstageAll = button("Unstage all", "Unstage all changes", () => void store.all("staged"));
-  toolbar.append(refresh, stageAll, unstageAll);
+  toolbar.append(refresh, stageAll, unstageAll, button("Local history", "Local history", history));
+  /** The row "Discard" asks about. */
+  let asking: string | null = null;
+  const ask = (row: Row | null) => {
+    asking = row?.key ?? null;
+    if (!row) {
+      confirm.replaceChildren();
+      return;
+    }
+    const what = row.letter === "?" ? "Delete" : "Discard the changes to";
+    confirm.replaceChildren(
+      el("div", { class: "review", attrs: { role: "alertdialog", "aria-label": "Discard changes" } }, [
+        el("span", { text: `${what} ${row.name}? A copy is kept in Local history.` }),
+        button("Discard", `Discard ${row.name}`, () => {
+          ask(null);
+          list.focus();
+          void store.discard(row.key);
+        }),
+        button("Cancel", "Cancel", () => {
+          ask(null);
+          list.focus();
+        }),
+      ]),
+    );
+  };
   let drawn: { phase: string; groups: unknown; cursor: string | null; failure: unknown } | null = null;
   let shownError: unknown = null;
 
@@ -54,6 +87,12 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
         case "End":
           store.move("last");
           return true;
+        case "Delete":
+        case "Backspace": {
+          const row = store.state.rows.find((r) => r.key === store.state.cursor);
+          if (row && canDiscard(row)) ask(row);
+          return true;
+        }
         case " ":
           void store.toggle();
           return true;
@@ -126,6 +165,19 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
         void store.toggle(row.key);
       });
       node.append(act);
+    }
+    if (canDiscard(row)) {
+      // Mouse only, like the button above: Delete on the row is the keyboard path.
+      const undo = el("button", {
+        class: "act",
+        text: "↶",
+        attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: `Discard ${row.name}` },
+      });
+      undo.addEventListener("click", (event) => {
+        event.stopPropagation();
+        ask(row);
+      });
+      node.append(undo);
     }
     node.addEventListener("click", () => {
       store.setCursor(row.key);
@@ -208,6 +260,7 @@ export function mountChanges(host: HTMLElement, store: ChangesStore, open: (row:
     )
       return;
     drawn = { phase: state.phase, groups: state.groups, cursor: state.cursor, failure: state.failure };
+    if (asking && !state.rows.some((r) => r.key === asking)) ask(null);
     list.removeAttribute("aria-activedescendant");
 
     if (state.phase === "loading") {

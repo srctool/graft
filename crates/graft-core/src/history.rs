@@ -38,6 +38,16 @@ pub struct Entry {
     pub head: Option<String>,
 }
 
+/// How a file of the working tree differs from a snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Since {
+    Modified,
+    /// In the snapshot, gone now.
+    Deleted,
+    /// Made after the snapshot: there is nothing in it to restore.
+    Added,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// Larger files are left out of snapshots, and so are never overwritten by a restore.
@@ -245,13 +255,52 @@ impl History<'_> {
         parse_entries(&self.run(self.runner, &GitCommand::read(args))?)
     }
 
+    /// The files that differ between snapshot `id` and the working tree as it is now.
+    pub fn changes(&self, id: &str) -> Result<Vec<(Since, GitPath)>, HistoryError> {
+        self.known(id)?;
+        let now = self.write_tree()?;
+        let command = GitCommand::read([
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--name-status",
+            "--end-of-options",
+            id,
+            &now,
+        ]);
+        let out = self.run(self.runner, &command)?;
+        // A file over the limit is in neither side as it is now, so nothing true can be said of it.
+        let large = self.oversized()?;
+        let mut fields = out.split(|b| *b == 0).filter(|f| !f.is_empty());
+        let mut changes = Vec::new();
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            let since = match status.first() {
+                Some(b'D') => Since::Deleted,
+                Some(b'A') => Since::Added,
+                _ => Since::Modified,
+            };
+            let path = GitPath::from_bytes(path.to_vec());
+            if !large.contains(&path.to_os_string()) {
+                changes.push((since, path));
+            }
+        }
+        Ok(changes)
+    }
+
+    fn known(&self, id: &str) -> Result<(), HistoryError> {
+        if self.list(None)?.iter().any(|e| e.id == id) {
+            Ok(())
+        } else {
+            Err(HistoryError::Unknown)
+        }
+    }
+
     /// Puts files back as they were in snapshot `id`; the index is left alone. No `files` means the whole
     /// tree: files the snapshot lacks are removed only if git tracks them, so later untracked ones stay.
     /// Take a snapshot first, so that this can be undone.
     pub fn restore(&self, id: &str, files: &[GitPath]) -> Result<(), HistoryError> {
-        if !self.list(None)?.iter().any(|e| e.id == id) {
-            return Err(HistoryError::Unknown);
-        }
+        self.known(id)?;
         let mut args: Vec<OsString> = ["restore", "--worktree"].map(OsString::from).to_vec();
         args.push(format!("--source={id}").into());
         args.push("--".into());

@@ -231,3 +231,7 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): automatic snapshots are a timer (soon after a repository opens, then every 5 minutes, only when the tree differs), not "after changes settle". Cost if wrong: a file made and deleted inside one interval is in no snapshot.
 - Ruling (2026-12-24): `graft.discard` refuses the whole request when one file is over the snapshot size limit, or is a folder. Cost if wrong: the user removes it outside Graft.
 - Ruling (2026-12-24): a discard to the last commit backs up the file as it is on disk; a staged version that differs from it is not kept. Cost if wrong: that staged version is recoverable only as a dangling blob.
+- S2 task 3 (#217): local history view (snapshots, what differs since one, restore a file or all, snapshot now with a name), Discard on unstaged files in Changes, `graft.history.files`, command "Graft: Local history".
+- Ruling (2026-12-24): the view shows no line diff against the current file and no restore of single hunks yet; both need a new diff side. Cost if wrong: the user restores a file to read the old text.
+- Ruling (2026-12-24): no per-file history entry and no search across snapshots yet. Cost if wrong: the user finds the snapshot by time.
+- S2 plan: #330 is re-scoped to the Changes companion (changed files only, the same tree as Changes, changelists; stash and shelves join in S3), so it is built after changelists (#219).

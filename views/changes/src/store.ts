@@ -208,6 +208,14 @@ export class ChangesStore {
     return this.#apply(row.section === "staged" ? "graft.unstage" : "graft.stage", row.groupKey, [row], next);
   }
 
+  /** Throws away a file's unstaged changes; the sidecar takes a snapshot of them first. */
+  discard(key: string): Promise<void> {
+    const row = this.#state.rows.find((r) => r.key === key);
+    if (!row || row.section !== "unstaged" || !row.canToggle) return Promise.resolve();
+    const next = successor(this.#state.rows, row.key);
+    return this.#apply("graft.discard", row.groupKey, [row], next);
+  }
+
   /** Stages every unstaged file, or unstages every staged one, of each working copy. */
   all(section: "staged" | "unstaged"): Promise<void> {
     const method = section === "staged" ? "graft.unstage" : "graft.stage";
@@ -244,7 +252,12 @@ export class ChangesStore {
     });
   }
 
-  #apply(method: "graft.stage" | "graft.unstage", groupKey: string, rows: Row[], next: string | null): Promise<void> {
+  #apply(
+    method: "graft.stage" | "graft.unstage" | "graft.discard",
+    groupKey: string,
+    rows: Row[],
+    next: string | null,
+  ): Promise<void> {
     const group = this.#state.groups.find((g) => g.key === groupKey);
     return this.#enqueue(async () => {
       this.#set({ actionError: null });
@@ -255,8 +268,10 @@ export class ChangesStore {
             ? this.#cannotReach(group)
             : new RpcFailure(ERRORS.notFound, "That file is no longer in the list.");
         }
-        await this.#sidecar.call(method, { root, selection: rows.map((r) => fileRef(r.file)) });
-        const verb = method === "graft.stage" ? "Staged" : "Unstaged";
+        const files = rows.map((r) => fileRef(r.file));
+        if (method === "graft.discard") await this.#sidecar.call(method, { root, files });
+        else await this.#sidecar.call(method, { root, selection: files });
+        const verb = { "graft.stage": "Staged", "graft.unstage": "Unstaged", "graft.discard": "Discarded" }[method];
         this.#set({ notice: `${verb} ${rows.map((r) => r.name).join(", ")}.` });
       } catch (error) {
         this.#set({ actionError: problemOf(error) });
