@@ -241,3 +241,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): changes are assigned to lists by file only; assigning single hunks (ADR-15, Changelists) is not built yet. Cost if wrong: two changes in one file can't go to different lists, and adding it later needs a second field in `changelists.json` that an older Graft would drop.
 - Ruling (2026-12-24): the view mode is per repository only; the app and profile levels wait for settings and profiles. Cost if wrong: it is turned on repository by repository.
 - S2 task 8 (#219), sidecar: `graft.changelists.*` (state, mode, lists, move, commit one list behind the commit guard).
+- S2 task 8 (#219), view: changelists in the Changes view (toggle, lists, move with M, create, rename, delete, discard, commit one list with its draft). Complete with the core and sidecar parts.
+- Ruling (2026-12-24): submodules keep staged and unstaged while the repository shows changelists, since lists are per working copy and only the repository's are wired. Cost if wrong: a submodule's changes can't be grouped.

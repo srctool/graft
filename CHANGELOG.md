@@ -8,6 +8,8 @@
 - Local history: Graft snapshots the working tree on a timer and before checkout, pull and discard. See what
   differs since a snapshot and restore one file or all of them.
 - Discard a file's unstaged changes, after a question; a copy stays in local history.
+- Changelists: a repository can group its changes into named lists in place of staged and unstaged, each with
+  its own commit message. Commit or discard one list at a time.
 
 ## 0.1.0 (2026-12-23)
 
