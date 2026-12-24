@@ -27,6 +27,7 @@ use graft_core::sync::{
     SyncError,
 };
 use graft_core::text::GitPath;
+use graft_core::worktree::{containing, list_worktrees};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
@@ -167,6 +168,7 @@ impl Server {
             "graft.pull" => self.pull(parse(params)?, &ctx).await,
             "graft.push" => self.push(parse(params)?, &ctx).await,
             "graft.branches" => self.branches(parse(params)?, &ctx).await,
+            "graft.worktree.list" => self.worktrees(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
@@ -191,9 +193,9 @@ impl Server {
     // ---------------------------------------------------------- providers
 
     /// `providers.call`: the host forwards another sprout's call to an interface Graft provides. Only `scm`,
-    /// with `status`, `diff` and `branch`, which answer as `graft.status`, `graft.diff` and `graft.snapshot` do
-    /// (the same parameters, `root` included, and the same results). Croft has no schema for `scm` yet, so the
-    /// shape is Graft's own until it does.
+    /// with `status`, `diff`, `branch` and `worktrees`, which answer as `graft.status`, `graft.diff`,
+    /// `graft.snapshot` and `graft.worktree.list` do (the same parameters, `root` included, and the same results).
+    /// Croft has no schema for `scm` yet, so the shape is Graft's own until it does.
     async fn provide(self: &Arc<Self>, p: ProvideParams, ctx: &Context) -> Result<Value, RpcError> {
         if p.interface != "scm" {
             return Err(RpcError::method_not_found(&format!(
@@ -201,6 +203,10 @@ impl Server {
                 p.interface, p.method
             )));
         }
+        if !["status", "diff", "branch", "worktrees"].contains(&p.method.as_str()) {
+            return Err(RpcError::method_not_found(&format!("scm/{}", p.method)));
+        }
+        self.open_for_caller(&p.params).await?;
         match p.method.as_str() {
             "status" => self.status(parse(p.params)?, ctx).await,
             "diff" => self.diff(parse(p.params)?, ctx).await,
@@ -208,8 +214,24 @@ impl Server {
                 let q: RootParams = parse(p.params)?;
                 Ok(snapshot_json(&self.session(&q.root)?.snapshot()))
             }
-            other => Err(RpcError::method_not_found(&format!("scm/{other}"))),
+            _ => self.worktrees(parse(p.params)?, ctx).await,
         }
+    }
+
+    /// The calling sprout can't send `graft.open`, and Graft may have no view open, so a provider call opens its
+    /// root itself. Only a `croft://` root, which the host places under Graft's permissions: a bare path would let
+    /// any caller have git run in a folder of its choosing (Threat Model).
+    async fn open_for_caller(self: &Arc<Self>, params: &Value) -> Result<(), RpcError> {
+        let Some(root) = params.get("root").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        if root.starts_with("croft://") && self.session(root).is_err() {
+            self.open(RootParams {
+                root: root.to_owned(),
+            })
+            .await?;
+        }
+        Ok(())
     }
 
     // ---------------------------------------------------------- session
@@ -603,6 +625,15 @@ impl Server {
             let branches = list_branches(r.runner(), r.cwd(), r.cancel_token())?;
             let recent = recent_branches(r.runner(), r.cwd(), 10, r.cancel_token())?;
             Ok(branches_json(&branches, &recent))
+        })
+        .await
+    }
+
+    async fn worktrees(self: &Arc<Self>, p: RootParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        read(session, ctx, |r| {
+            let list = list_worktrees(r.runner(), r.cwd(), r.cancel_token())?;
+            Ok(worktrees_json(&list, containing(&list, r.cwd())))
         })
         .await
     }
