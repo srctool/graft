@@ -256,3 +256,39 @@ fn discard_to_head_before_the_first_commit_deletes() {
     assert!(!repo.path().join("a.txt").exists());
     assert_eq!(repo.git(&["status", "--porcelain"]), "");
 }
+
+/// The same size and the same time as what git has recorded: only the index's own age says to read it again.
+#[test]
+fn a_change_git_cannot_see_from_the_file_times_is_still_recorded() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("racy");
+    repo.git(&["config", "core.trustctime", "false"]);
+    repo.git(&["config", "core.checkStat", "minimal"]);
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let stamp = |file: &str| {
+        fs::File::options()
+            .write(true)
+            .open(repo.path().join(file))
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    };
+    write(&repo, "a.txt", "one\n");
+    stamp("a.txt");
+    repo.git(&["add", "a.txt"]);
+    repo.git(&["commit", "-q", "-m", "init"]);
+    write(&repo, "a.txt", "two\n");
+    stamp("a.txt");
+    stamp(".git/index");
+    let paths = main_paths(&repo);
+    let cancel = CancelToken::new();
+    let history = History {
+        runner: sandbox.runner(),
+        paths: &paths,
+        cancel: &cancel,
+        options: Options::default(),
+    };
+
+    let taken = history.take("changes", None).unwrap().unwrap();
+    assert_eq!(repo.git(&["show", &format!("{}:a.txt", taken.id)]), "two\n");
+}
