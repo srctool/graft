@@ -3,9 +3,9 @@
 
 /** The changes view's state and the actions on it. No DOM here, so it is tested with a fake sidecar. */
 
-import { ERRORS } from "@srctool/graft-protocol";
+import { type Changelists, ERRORS } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-import { childRoot, fileRef, flatten, type Group, groupsOf, type Row, successor } from "./model.ts";
+import { childRoot, fileRef, flatten, type Group, groupsOf, type Row, successor, withLists } from "./model.ts";
 
 export type Phase = "loading" | "ready" | "notRepo" | "failed";
 
@@ -32,6 +32,8 @@ export interface State {
   notice: string | null;
   /** Set while the list is narrowed to the files of a review (S1-17): how many were asked for and how many are shown. */
   review: { asked: number; shown: number } | null;
+  /** The repository's changelists, and whether it shows them. */
+  lists: Changelists | null;
 }
 
 export function problemOf(error: unknown): Problem {
@@ -69,6 +71,7 @@ export class ChangesStore {
     actionError: null,
     notice: null,
     review: null,
+    lists: null,
   };
   /** The project-relative paths a review narrows the list to. */
   #review: Set<string> | null = null;
@@ -134,14 +137,24 @@ export class ChangesStore {
         return;
       }
       const status = await this.#sidecar.call("graft.status", { root: this.#root, includeSubmodules: true });
-      const text = JSON.stringify(status.groups);
+      const lists = (await this.#sidecar.call("graft.changelists.get", { root: this.#root })) ?? null;
+      const text = JSON.stringify([status.groups, lists]);
       const same = text === this.#seen && this.#state.phase === "ready";
       this.#seen = text;
-      const groups = same ? this.#state.groups : this.#narrow(groupsOf(status));
+      const groups = same ? this.#state.groups : this.#narrow(withLists(groupsOf(status), lists));
       const rows = same ? this.#state.rows : flatten(groups);
       const wanted = prefer ?? this.#state.cursor;
       const cursor = rows.some((r) => r.key === wanted) ? wanted : (rows[0]?.key ?? null);
-      this.#set({ phase: "ready", groups, rows, cursor, failure: null, review: this.#reviewState(rows) });
+      const review = this.#reviewState(rows);
+      this.#set({
+        phase: "ready",
+        groups,
+        rows,
+        cursor,
+        failure: null,
+        review,
+        lists: same ? this.#state.lists : lists,
+      });
     } catch (error) {
       if (this.#state.phase === "ready") this.#set({ actionError: problemOf(error) });
       else this.#set({ phase: "failed", failure: problemOf(error) });
@@ -154,8 +167,13 @@ export class ChangesStore {
     if (!wanted) return groups;
     const keep = (g: Group) => (r: Row) => wanted.has(g.root === "" ? r.file.path : `${g.root}/${r.file.path}`);
     return groups
-      .map((g) => ({ ...g, staged: g.staged.filter(keep(g)), unstaged: g.unstaged.filter(keep(g)) }))
-      .filter((g) => g.staged.length + g.unstaged.length > 0);
+      .map((g) => ({
+        ...g,
+        staged: g.staged.filter(keep(g)),
+        unstaged: g.unstaged.filter(keep(g)),
+        ...(g.lists ? { lists: g.lists.map((s) => ({ ...s, rows: s.rows.filter(keep(g)) })) } : {}),
+      }))
+      .filter((g) => flatten([g]).length > 0);
   }
 
   #reviewState(rows: Row[]): State["review"] {
@@ -200,6 +218,10 @@ export class ChangesStore {
   toggle(key: string | null = this.#state.cursor): Promise<void> {
     const row = this.#state.rows.find((r) => r.key === key);
     if (!row) return Promise.resolve();
+    if (row.section === "list") {
+      this.#set({ notice: "Changelists don't stage. Commit the list, or move the file with M." });
+      return Promise.resolve();
+    }
     if (!row.canToggle) {
       this.#set({ notice: `${row.name} has a conflict. Resolve it before staging.` });
       return Promise.resolve();
@@ -211,7 +233,8 @@ export class ChangesStore {
   /** Throws away a file's unstaged changes; the sidecar takes a snapshot of them first. */
   discard(key: string): Promise<void> {
     const row = this.#state.rows.find((r) => r.key === key);
-    if (!row || row.section !== "unstaged" || !row.canToggle) return Promise.resolve();
+    if (!row || row.section === "staged" || !row.canToggle) return Promise.resolve();
+    if (row.section === "list") return this.#discardRows([row], successor(this.#state.rows, row.key));
     const next = successor(this.#state.rows, row.key);
     return this.#apply("graft.discard", row.groupKey, [row], next);
   }
@@ -237,6 +260,68 @@ export class ChangesStore {
       }
       await this.#load(null);
     });
+  }
+
+  /** Runs a change to the lists, then reads everything again. A failure stays on screen. */
+  #change(job: () => Promise<unknown>, prefer: string | null = null): Promise<void> {
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        if (!(await this.#ensureOpen(this.#root))) return;
+        await job();
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      await this.#load(prefer);
+    });
+  }
+
+  setMode(enabled: boolean, stageActive = false): Promise<void> {
+    return this.#change(() =>
+      this.#sidecar.call("graft.changelists.setMode", { root: this.#root, enabled, stageActive }),
+    );
+  }
+
+  createList(name: string): Promise<void> {
+    return this.#change(() => this.#sidecar.call("graft.changelists.create", { root: this.#root, name }));
+  }
+
+  renameList(id: number, name: string): Promise<void> {
+    return this.#change(() => this.#sidecar.call("graft.changelists.edit", { root: this.#root, id, name }));
+  }
+
+  /** The files of a deleted list go to Default: nothing is lost. */
+  deleteList(id: number): Promise<void> {
+    return this.#change(() => this.#sidecar.call("graft.changelists.delete", { root: this.#root, id }));
+  }
+
+  activateList(id: number): Promise<void> {
+    return this.#change(() => this.#sidecar.call("graft.changelists.activate", { root: this.#root, id }));
+  }
+
+  moveToList(key: string, to: number): Promise<void> {
+    const row = this.#state.rows.find((r) => r.key === key);
+    if (row?.section !== "list") return Promise.resolve();
+    return this.#change(
+      () => this.#sidecar.call("graft.changelists.move", { root: this.#root, files: [fileRef(row.file)], to }),
+      key,
+    );
+  }
+
+  /** Throws away every change of a list's files, staged ones too; a copy goes to local history first. */
+  discardList(id: number): Promise<void> {
+    const rows = this.#state.rows.filter((r) => r.listId === id && r.canToggle && !r.file.submodule);
+    return rows.length === 0 ? Promise.resolve() : this.#discardRows(rows, null);
+  }
+
+  #discardRows(rows: Row[], next: string | null): Promise<void> {
+    return this.#change(async () => {
+      // Discard only touches what is not staged, so what Git's index holds of these files comes out of it first.
+      const staged = rows.filter((r) => r.file.index).map((r) => fileRef(r.file));
+      if (staged.length > 0) await this.#sidecar.call("graft.unstage", { root: this.#root, selection: staged });
+      await this.#sidecar.call("graft.discard", { root: this.#root, files: rows.map((r) => fileRef(r.file)) });
+      this.#set({ notice: `Discarded ${rows.map((r) => r.name).join(", ")}.` });
+    }, next);
   }
 
   #rootOf(groupKey: string): string | null {

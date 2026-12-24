@@ -4,7 +4,7 @@
 /** The changes view's DOM. It draws the store's state and sends keys and clicks back as store calls. */
 
 import { button, el } from "@srctool/graft-shared";
-import type { Group, Row } from "./model.ts";
+import type { Group, ListSection, Row } from "./model.ts";
 import type { ChangesStore, Problem, State } from "./store.ts";
 
 const rowId = (index: number) => `change-row-${index}`;
@@ -12,7 +12,7 @@ const rowId = (index: number) => `change-row-${index}`;
 const PAGE = 10;
 
 /** A file with changes that are not staged. A conflict is resolved, and a submodule is not a file. */
-const canDiscard = (row: Row) => row.section === "unstaged" && row.canToggle && !row.file.submodule;
+const canDiscard = (row: Row) => row.section !== "staged" && row.canToggle && !row.file.submodule;
 
 /** Draws the store into `host` and keeps drawing as it changes. Returns a function that stops it. */
 export function mountChanges(
@@ -37,7 +37,12 @@ export function mountChanges(
   const refresh = button("Refresh", "Refresh changes", () => void store.load());
   const stageAll = button("Stage all", "Stage all changes", () => void store.all("unstaged"));
   const unstageAll = button("Unstage all", "Unstage all changes", () => void store.all("staged"));
-  toolbar.append(refresh, stageAll, unstageAll, button("Local history", "Local history", history));
+  const mode = button("Changelists", "Changelists", () => {
+    if (!store.state.lists?.enabled) void store.setMode(true);
+    else askMode();
+  });
+  const newList = button("New list", "New changelist", () => askName("New changelist", "", (n) => store.createList(n)));
+  toolbar.append(refresh, stageAll, unstageAll, mode, newList, button("Local history", "Local history", history));
   /** The row "Discard" asks about. */
   let asking: string | null = null;
   const ask = (row: Row | null) => {
@@ -62,11 +67,79 @@ export function mountChanges(
       ]),
     );
   };
+  /** A question above the list, with its own Cancel. */
+  const question = (label: string, content: Node[]) => {
+    asking = null;
+    const cancel = button("Cancel", "Cancel", () => {
+      confirm.replaceChildren();
+      list.focus();
+    });
+    confirm.replaceChildren(
+      el("div", { class: "review", attrs: { role: "alertdialog", "aria-label": label } }, [...content, cancel]),
+    );
+  };
+  const done = (job: () => Promise<void>) => () => {
+    confirm.replaceChildren();
+    list.focus();
+    void job();
+  };
+  const askMode = () =>
+    question("Leave changelists", [
+      el("span", { text: "Back to staged and unstaged. Stage the active list's files?" }),
+      button(
+        "Stage them",
+        "Stage them",
+        done(() => store.setMode(false, true)),
+      ),
+      button(
+        "Leave unstaged",
+        "Leave unstaged",
+        done(() => store.setMode(false, false)),
+      ),
+    ]);
+  const askName = (label: string, name: string, use: (name: string) => Promise<void>) => {
+    const input = el("input", { attrs: { type: "text", "aria-label": "Changelist name", autocomplete: "off" } });
+    input.value = name;
+    const save = () => {
+      if (input.value.trim() === "") return;
+      done(() => use(input.value.trim()))();
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") save();
+    });
+    question(label, [input, button("Save", "Save name", save)]);
+    input.focus();
+  };
+  const askMove = (row: Row) => {
+    const lists = store.state.lists?.lists ?? [];
+    const pick = el(
+      "select",
+      { attrs: { "aria-label": "Move to changelist" } },
+      lists
+        .filter((l) => l.id !== row.listId)
+        .map((l) => el("option", { text: l.name, attrs: { value: String(l.id) } })),
+    );
+    if (pick.options.length === 0) {
+      question("Move file", [el("span", { text: "There is only one changelist. Make another with New list." })]);
+      return;
+    }
+    question("Move file", [
+      el("span", { text: `Move ${row.name} to` }),
+      pick,
+      button(
+        "Move",
+        `Move ${row.name}`,
+        done(() => store.moveToList(row.key, Number(pick.value))),
+      ),
+    ]);
+    pick.focus();
+  };
   let drawn: { phase: string; groups: unknown; cursor: string | null; failure: unknown } | null = null;
   let shownError: unknown = null;
 
   list.addEventListener("keydown", (event) => {
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    // A button or radio in a list's heading handles its own keys.
+    if (event.target !== list || event.altKey || event.metaKey || event.ctrlKey) return;
     const handled = ((): boolean => {
       switch (event.key) {
         case "ArrowDown":
@@ -91,6 +164,11 @@ export function mountChanges(
         case "Backspace": {
           const row = store.state.rows.find((r) => r.key === store.state.cursor);
           if (row && canDiscard(row)) ask(row);
+          return true;
+        }
+        case "m": {
+          const row = store.state.rows.find((r) => r.key === store.state.cursor);
+          if (row?.section === "list") askMove(row);
           return true;
         }
         case " ":
@@ -153,7 +231,18 @@ export function mountChanges(
         el("span", { class: "dir", text: row.dir, attrs: { "aria-hidden": "true" } }),
       ],
     );
-    if (row.canToggle) {
+    if (row.section === "list") {
+      const move = el("button", {
+        class: "act",
+        text: "⇄",
+        attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: `Move ${row.name} to another list` },
+      });
+      move.addEventListener("click", (event) => {
+        event.stopPropagation();
+        askMove(row);
+      });
+      node.append(move);
+    } else if (row.canToggle) {
       // Mouse only: the keyboard path is Space on the row, so the button is not another stop for a screen reader.
       const act = el("button", {
         class: "act",
@@ -197,6 +286,45 @@ export function mountChanges(
     );
   }
 
+  function listNode(s: ListSection, index: number, state: State): HTMLElement {
+    const { list: l, rows } = s;
+    const id = `list-${index}-${l.id}`;
+    const active = el("input", {
+      attrs: { type: "radio", name: `active-list-${index}`, "aria-label": `Make ${l.name} the active changelist` },
+    });
+    active.checked = state.lists?.active === l.id;
+    active.addEventListener("change", () => void store.activateList(l.id));
+    const head = el("div", { class: "section-head list-head" }, [
+      active,
+      el("span", { class: "list-name", text: `${l.name} ${rows.length}`, attrs: { id } }),
+      button("Rename", `Rename ${l.name}`, () =>
+        askName("Rename changelist", l.name, (n) => store.renameList(l.id, n)),
+      ),
+    ]);
+    // Default is the one with id 0: it is always there.
+    if (l.id !== 0) head.append(button("Delete", `Delete the list ${l.name}`, () => void store.deleteList(l.id)));
+    if (rows.length > 0) {
+      head.append(
+        button("Discard", `Discard the changes in ${l.name}`, () =>
+          question("Discard changelist", [
+            el("span", {
+              text: `Discard every change in ${l.name} (${rows.length})? A copy is kept in Local history.`,
+            }),
+            button(
+              "Discard",
+              "Discard them",
+              done(() => store.discardList(l.id)),
+            ),
+          ]),
+        ),
+      );
+    }
+    return el("div", { class: "section", attrs: { role: "group", "aria-labelledby": id, "data-section": "list" } }, [
+      head,
+      ...rows.map((row) => rowNode(row, state.rows.indexOf(row), row.key === state.cursor)),
+    ]);
+  }
+
   function groupNode(group: Group, index: number, many: boolean, state: State): HTMLElement[] {
     const nodes: HTMLElement[] = [];
     if (many)
@@ -207,6 +335,7 @@ export function mountChanges(
           attrs: { role: "presentation" },
         }),
       );
+    if (group.lists) return [...nodes, ...group.lists.map((s) => listNode(s, index, state))];
     if (group.staged.length > 0)
       nodes.push(section("Staged", `staged-${index}`, group.staged, state.rows, state.cursor));
     if (group.unstaged.length > 0)
@@ -220,6 +349,13 @@ export function mountChanges(
     refresh.disabled = state.busy;
     stageAll.disabled = state.busy || !hasUnstaged;
     unstageAll.disabled = state.busy || !hasStaged;
+    const listed = state.lists?.enabled ?? false;
+    mode.setAttribute("aria-pressed", String(listed));
+    mode.disabled = state.busy || state.phase !== "ready";
+    newList.disabled = state.busy;
+    newList.hidden = !listed;
+    stageAll.hidden = listed;
+    unstageAll.hidden = listed;
 
     if (shownError !== state.actionError) {
       shownError = state.actionError;
@@ -275,7 +411,7 @@ export function mountChanges(
       list.replaceChildren(
         el("p", { class: "empty", text: "This folder isn't a Git repository, so there are no changes to show." }),
       );
-    } else if (state.rows.length === 0) {
+    } else if (state.rows.length === 0 && !state.groups.some((g) => g.lists)) {
       list.replaceChildren(
         el("p", { class: "empty", text: "No changes in the working tree. Edit a file and it shows up here." }),
       );

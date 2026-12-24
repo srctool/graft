@@ -496,3 +496,21 @@ button:focus-visible,
   background: var(--g-mod);
   border-color: var(--g-mod);
 }
+.toolbar button[aria-pressed="true"] {
+  background: var(--g-active);
+}
+.toolbar button[hidden],
+.list-pick[hidden] {
+  display: none;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.list-head .list-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
