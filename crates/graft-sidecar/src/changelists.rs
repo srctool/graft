@@ -198,10 +198,22 @@ impl Server {
             sign_off: p.signoff,
             no_verify: p.no_verify,
         };
+        let files = p
+            .files
+            .map(|f| {
+                f.iter()
+                    .map(PathRef::resolve)
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?;
         write(session, ctx, move |w| {
             let (mut lists, now) = current(w, &paths)?;
-            let index =
-                ListIndex::build(w.runner(), &paths, lists.get(p.id)?, &now, w.cancel_token())?;
+            let list = lists.get(p.id)?;
+            let list = match &files {
+                Some(files) => list.only(files),
+                None => list.clone(),
+            };
+            let index = ListIndex::build(w.runner(), &paths, &list, &now, w.cancel_token())?;
             // The guard looks at exactly what would be committed.
             let report = check_staged(
                 index.runner(),

@@ -30,7 +30,7 @@ test("a guard finding blocks the commit and names the rule, with the secret mask
     await expect(finding.getByText(MASKED)).toBeVisible();
 
     await view.getByLabel("Commit summary").fill("Add config");
-    await expect(view.getByRole("button", { name: /^Commit/ })).toBeDisabled();
+    await expect(view.getByRole("button", { name: /^Commit(?! and)/ })).toBeDisabled();
     await expect(view.getByText("1 finding blocks this commit.")).toBeVisible();
 
     // The secret is nowhere: not on the screen, and the sidecar never sent it.
@@ -99,7 +99,7 @@ test("stage with the keyboard, write a message, and commit with Mod+Enter", asyn
   repo.write("a.txt", "two\n");
   const { host, view } = await open(page, repo);
   try {
-    await expect(view.getByRole("button", { name: "Commit" })).toBeDisabled();
+    await expect(view.getByRole("button", { name: "Commit", exact: true })).toBeDisabled();
     await expect(view.getByText("Stage changes to commit them.")).toBeVisible();
     await view.getByRole("option", { name: /^a\.txt/ }).click();
     await page.keyboard.press("Space");

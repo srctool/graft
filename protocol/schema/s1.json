@@ -1332,7 +1332,7 @@
     },
     "CommitListParams": {
       "type": "object",
-      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "integer" }, "message": { "type": "string" }, "amend": { "type": "boolean" }, "signoff": { "type": "boolean" }, "noVerify": { "type": "boolean" }, "allow": { "type": "array", "items": { "type": "string" } } },
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "integer" }, "files": { "type": "array", "items": { "$ref": "#/$defs/FileRef" } }, "message": { "type": "string" }, "amend": { "type": "boolean" }, "signoff": { "type": "boolean" }, "noVerify": { "type": "boolean" }, "allow": { "type": "array", "items": { "type": "string" } } },
       "required": ["root", "id"],
       "additionalProperties": false
     },

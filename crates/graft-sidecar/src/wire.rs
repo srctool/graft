@@ -285,6 +285,9 @@ pub struct MoveFilesParams {
 pub struct CommitListParams {
     pub root: String,
     pub id: u32,
+    /// Only these of the list's files; all of them when absent.
+    #[serde(default)]
+    pub files: Option<Vec<PathRef>>,
     #[serde(default)]
     pub message: String,
     #[serde(default)]

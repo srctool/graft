@@ -3,7 +3,7 @@
 
 /** The changes view's state and the actions on it. No DOM here, so it is tested with a fake sidecar. */
 
-import { type Changelists, ERRORS } from "@srctool/graft-protocol";
+import { type Changelists, ERRORS, type PathRef } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { childRoot, fileRef, flatten, type Group, groupsOf, type Row, successor, withLists } from "./model.ts";
 
@@ -34,6 +34,8 @@ export interface State {
   review: { asked: number; shown: number } | null;
   /** The repository's changelists, and whether it shows them. */
   lists: Changelists | null;
+  /** Keys of the list rows left out of the next commit of their list. */
+  excluded: ReadonlySet<string>;
 }
 
 export function problemOf(error: unknown): Problem {
@@ -72,6 +74,7 @@ export class ChangesStore {
     notice: null,
     review: null,
     lists: null,
+    excluded: new Set(),
   };
   /** The project-relative paths a review narrows the list to. */
   #review: Set<string> | null = null;
@@ -219,7 +222,10 @@ export class ChangesStore {
     const row = this.#state.rows.find((r) => r.key === key);
     if (!row) return Promise.resolve();
     if (row.section === "list") {
-      this.#set({ notice: "Changelists don't stage. Commit the list, or move the file with M." });
+      // Changelists don't stage: the tick says what the list's commit takes.
+      const excluded = new Set(this.#state.excluded);
+      if (!excluded.delete(row.key)) excluded.add(row.key);
+      this.#set({ excluded });
       return Promise.resolve();
     }
     if (!row.canToggle) {
@@ -228,6 +234,13 @@ export class ChangesStore {
     }
     const next = successor(this.#state.rows, row.key);
     return this.#apply(row.section === "staged" ? "graft.unstage" : "graft.stage", row.groupKey, [row], next);
+  }
+
+  /** The files a commit of this list takes, or null when it takes all of them. */
+  included(id: number): PathRef[] | null {
+    const rows = this.#state.rows.filter((r) => r.listId === id);
+    const kept = rows.filter((r) => !this.#state.excluded.has(r.key));
+    return kept.length === rows.length ? null : kept.map((r) => fileRef(r.file));
   }
 
   /** Throws away a file's unstaged changes; the sidecar takes a snapshot of them first. */

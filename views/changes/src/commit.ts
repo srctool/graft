@@ -9,7 +9,7 @@
  * a blocked commit through.
  */
 
-import { type Changelists, ERRORS, type Finding, type GraftMethods } from "@srctool/graft-protocol";
+import { type Changelists, ERRORS, type Finding, type GraftMethods, type PathRef } from "@srctool/graft-protocol";
 import { pathRef, RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { type Problem, problemOf } from "./store.ts";
 
@@ -89,6 +89,8 @@ export class CommitStore {
   #staging = { summary: "", description: "" };
   /** The draft as the sidecar has it, so an unchanged one is not written again. */
   #draft = "";
+  /** Which of a list's files its commit takes; null for all of them. */
+  #included: (id: number) => PathRef[] | null = () => null;
 
   /** `changed` reloads the changes list after the box changed the index or made a commit. */
   constructor(sidecar: Sidecar, root: string, changed: () => Promise<void>) {
@@ -124,8 +126,9 @@ export class CommitStore {
   }
 
   /** Called with every reload of the changes list. */
-  lists(lists: Changelists | null): void {
+  lists(lists: Changelists | null, included: (id: number) => PathRef[] | null = () => null): void {
     this.#lists = lists;
+    this.#included = included;
     this.#target();
   }
 
@@ -150,7 +153,7 @@ export class CommitStore {
     if (!list) return;
     const next = {
       id: list.id,
-      files: list.files.length,
+      files: this.#included(list.id)?.length ?? list.files.length,
       choices: lists.lists.map((l) => ({ id: l.id, name: l.name })),
     };
     if (was?.id === list.id) {
@@ -262,13 +265,15 @@ export class CommitStore {
     await this.#changed();
   }
 
-  async commit(): Promise<void> {
+  /** Commits, and says whether it did. */
+  async commit(): Promise<boolean> {
     const s = this.#state;
+    let done = false;
     const why = blockedReason(s);
     if (why) {
       // The sidecar refuses too; this keeps the round trip and tells the user why.
       this.#set({ error: { message: why, code: "GRAFT-V-COMMIT-BLOCKED", detail: null } });
-      return;
+      return false;
     }
     this.#set({ busy: true, error: null, notice: null });
     try {
@@ -279,10 +284,12 @@ export class CommitStore {
         signoff: s.signoff,
         allow: [...s.allowed],
       };
+      const files = s.list ? this.#included(s.list.id) : null;
       const { commit } = s.list
-        ? await this.#call("graft.changelists.commit", { ...request, id: s.list.id })
+        ? await this.#call("graft.changelists.commit", { ...request, id: s.list.id, ...(files ? { files } : {}) })
         : await this.#call("graft.commit", request);
       this.#draft = "";
+      done = true;
       this.#set({
         summary: "",
         description: "",
@@ -302,5 +309,6 @@ export class CommitStore {
       this.#set({ busy: false });
     }
     await this.#changed();
+    return done;
   }
 }

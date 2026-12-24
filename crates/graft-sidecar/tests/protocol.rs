@@ -1887,6 +1887,7 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
     let repo = sandbox.repo("lists");
     repo.commit("init", |t| t.file("a.txt", "one\n"));
     std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    std::fs::write(repo.path().join("later.txt"), "later\n").unwrap();
     client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
     client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
 
@@ -1903,7 +1904,10 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
         )
         .await;
     check(&client.schema, "Changelists", &on, "lists");
-    assert_eq!(on["lists"][0]["files"], json!([{ "path": "a.txt" }]));
+    assert_eq!(
+        on["lists"][0]["files"],
+        json!([{ "path": "a.txt" }, { "path": "later.txt" }])
+    );
 
     let made = client
         .ok(
@@ -1939,7 +1943,7 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
     let done = client
         .ok(
             "graft.changelists.commit",
-            json!({ "root": CROFT_ROOT, "id": 0, "message": "change a" }),
+            json!({ "root": CROFT_ROOT, "id": 0, "message": "change a", "files": [{ "path": "a.txt" }] }),
         )
         .await;
     check(&client.schema, "CommitResult", &done, "commit");
@@ -1947,7 +1951,10 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
         repo.git(&["show", "--name-only", "--format=%s", "HEAD"]),
         "change a\n\na.txt\n"
     );
-    assert_eq!(repo.git(&["status", "--porcelain"]), "?? key.pem\n");
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "?? key.pem\n?? later.txt\n"
+    );
 
     let back = client
         .ok(
@@ -1956,7 +1963,10 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
         )
         .await;
     assert_eq!(back["enabled"], false);
-    assert_eq!(repo.git(&["status", "--porcelain"]), "A  key.pem\n");
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "A  key.pem\n?? later.txt\n"
+    );
 }
 
 // ------------------------------------------------------------- MCP tools

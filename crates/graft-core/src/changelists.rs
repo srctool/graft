@@ -102,6 +102,16 @@ impl List {
     pub fn files(&self) -> Vec<GitPath> {
         self.files.iter().map(Stored::path).collect()
     }
+
+    /// The same list with only those of its files that are in `wanted`: what a commit of some of them takes.
+    #[must_use]
+    pub fn only(&self, wanted: &[GitPath]) -> List {
+        let wanted: BTreeSet<Stored> = wanted.iter().map(Stored::from).collect();
+        List {
+            files: self.files.intersection(&wanted).cloned().collect(),
+            ..self.clone()
+        }
+    }
 }
 
 /// One working tree's changelists.

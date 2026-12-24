@@ -10,6 +10,8 @@
 - Discard a file's unstaged changes, after a question; a copy stays in local history.
 - Changelists: a repository can group its changes into named lists in place of staged and unstaged, each with
   its own commit message. Commit or discard one list at a time.
+- Source control companion: the changes panel beside another sprout, such as Tend. Files open as diffs in Graft.
+- A tick on each file says what the commit takes, and **Commit and Push** does both.
 
 ## 0.1.0 (2026-12-23)
 

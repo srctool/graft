@@ -243,3 +243,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S2 task 8 (#219), sidecar: `graft.changelists.*` (state, mode, lists, move, commit one list behind the commit guard).
 - S2 task 8 (#219), view: changelists in the Changes view (toggle, lists, move with M, create, rename, delete, discard, commit one list with its draft). Complete with the core and sidecar parts.
 - Ruling (2026-12-24): submodules keep staged and unstaged while the repository shows changelists, since lists are per working copy and only the repository's are wired. Cost if wrong: a submodule's changes can't be grouped.
+- S2 task 10 (#330): source control companion (`contributes.companions`, `views/changes/companion.html`), include ticks, commit of some of a list's files, Commit and Push, diffs named to Graft. Stash and shelf sections come with S3 (#227, #228).
+- Ruling (2026-12-24): a companion gets no events from Croft, so while it is shown it asks for the project and status every 4 seconds. Cost if wrong: up to 4 seconds of delay and a little idle work; remove once Croft delivers events (srctool/croft#277).
+- Ruling (2026-12-24): in the staging area the tick is the staged state; with changelists it is kept in the view only, and every file starts ticked. Cost if wrong: ticks are forgotten when the view reloads.
+- Ruling (2026-12-24): "Rollback" is the existing **Discard** (a local history copy first), so one action has one name. Cost if wrong: a label change.
+- Ruling (2026-12-24): the companion leaves out the pull request strip. Cost if wrong: it is added back.

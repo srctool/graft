@@ -383,6 +383,8 @@ export interface MoveFilesParams {
 export interface CommitListParams {
   root: Root;
   id: number;
+  /** Only these of the list's files; all of them when absent. */
+  files?: FileRef[];
   message?: string;
   amend?: boolean;
   signoff?: boolean;

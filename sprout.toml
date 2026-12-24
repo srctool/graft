@@ -32,6 +32,14 @@ part = "graft"
 area = "side"
 entry = "views/changes/dist/index.html"
 
+# The same changes panel beside another sprout (ADR-52 to ADR-54): Croft opens it next to a sprout that asks for
+# `scm`, such as Tend. It names an `entry` of its own, not a view, so the workbench makes no second frame for it.
+[[contributes.companions]]
+id = "source-control"
+part = "graft"
+title = "Source control"
+entry = "views/changes/dist/companion.html"
+
 # The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
 [[contributes.views]]
 id = "diff"
