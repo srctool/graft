@@ -222,3 +222,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): `scm` calls now open a `croft://` root that no Graft view has opened, because a calling sprout cannot send `graft.open` (before, `status`, `diff` and `branch` answered "not open" without a Graft view). Bare paths are still refused. Cost if wrong: a session and its watcher stay open for a root only another sprout asked about.
 - Ruling (2026-12-24): no switch method. Croft has no call that opens or switches a project; graft#333's second point waits for Croft. Cost if wrong: Tend's pill lists worktrees but cannot switch.
 - Ruling (2026-12-24): a worktree path that is not UTF-8 is sent with replacement characters, as `Branch.worktree` already is. Cost if wrong: such a tree can be shown but not addressed.
+- S2 started (2026-12-24): `milestone/s2` cut from `milestone/s1c` (b978559); plan in `plans/S2.md`. The author asked for S1c through S5 in order, with one release after S5. Croft gap for worktree switching filed as srctool/croft#260.
+- S2 task 1 (#217): local history core built (`graft-core::history`).
+- Ruling (2026-12-24): the 1 GB budget of unique snapshot objects is not built; retention by age and the 10 MB file limit are. Cost if wrong: a repository with many large changing files under 10 MB grows until the snapshots age out.
+- Ruling (2026-12-24): thinning keeps the newest snapshot however old it is. Cost if wrong: one commit kept past 30 days.
+- Ruling (2026-12-24): a restore of the whole tree removes only tracked files the snapshot lacks; untracked files made later stay. Cost if wrong: the tree after "Restore all" has extra files the user deletes by hand.

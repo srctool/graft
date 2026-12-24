@@ -10,6 +10,7 @@ pub mod file;
 pub mod git;
 pub mod graph;
 pub mod guard;
+pub mod history;
 pub mod log;
 pub mod queue;
 pub mod session;
