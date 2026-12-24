@@ -90,8 +90,8 @@ pub struct History<'a> {
     pub options: Options,
 }
 
-/// The temporary index, removed however the snapshot ends.
-struct TempIndex(PathBuf);
+/// A temporary index, removed however its use ends.
+pub(crate) struct TempIndex(pub(crate) PathBuf);
 
 impl Drop for TempIndex {
     fn drop(&mut self) {

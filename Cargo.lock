@@ -69,6 +69,8 @@ dependencies = [
  "graft-core",
  "libc",
  "regex",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
