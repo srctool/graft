@@ -15,7 +15,7 @@ use base64::Engine;
 use graft_core::branch::{Branch, BranchKind};
 use graft_core::diff::{ChangedFile, FileDiff, FileStatus, Hunk, LineKind};
 use graft_core::guard::Check;
-use graft_core::history::Entry;
+use graft_core::history::{Entry, Since};
 use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
 use graft_core::session::{Operation, Snapshot};
 use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
@@ -230,6 +230,13 @@ pub struct SnapshotNowParams {
     pub root: String,
     #[serde(default)]
     pub label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryFilesParams {
+    pub root: String,
+    pub id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -597,6 +604,17 @@ pub fn history_json(entry: &Entry) -> Value {
         "label": entry.label,
         "head": entry.head,
     })
+}
+
+pub fn history_file_json(since: Since, path: &GitPath) -> Value {
+    let change = match since {
+        Since::Modified => "modified",
+        Since::Deleted => "deleted",
+        Since::Added => "added",
+    };
+    let mut object = json!({ "change": change });
+    put_path(&mut object, "path", path);
+    object
 }
 
 pub fn author_type_name(kind: AuthorType) -> &'static str {

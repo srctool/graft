@@ -6,11 +6,14 @@
  * (`commands.execute`); the changes view, which Graft's layout always has, answers for all of them.
  */
 
+import type { ListName } from "@srctool/graft-shared";
+
 /** What each command opens. Signing in is the pull requests view, which offers it while signed out. */
-const LISTS: Record<string, "pulls" | "issues"> = {
+const LISTS: Record<string, ListName> = {
   "srctool.graft.pulls": "pulls",
   "srctool.graft.issues": "issues",
   "srctool.graft.signIn": "pulls",
+  "srctool.graft.localHistory": "history",
 };
 
 export const COMMANDS = Object.keys(LISTS);

@@ -315,6 +315,22 @@ export interface HistoryListResult {
   entries: HistoryEntry[];
 }
 
+export interface HistoryFile {
+  path: string;
+  pathB64?: string;
+  /** How the folder now differs from the snapshot: `added` files were made after it. */
+  change: "modified" | "deleted" | "added";
+}
+
+export interface HistoryFilesParams {
+  root: Root;
+  id: string;
+}
+
+export interface HistoryFilesResult {
+  files: HistoryFile[];
+}
+
 export interface SnapshotNowParams {
   root: Root;
   label?: string;
@@ -716,6 +732,7 @@ export interface GraftMethods {
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.history.list": { params: HistoryListParams; result: HistoryListResult };
+  "graft.history.files": { params: HistoryFilesParams; result: HistoryFilesResult };
   "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
   "graft.history.restore": { params: RestoreParams; result: EmptyResult };
   "graft.discard": { params: DiscardParams; result: EmptyResult };
@@ -769,6 +786,7 @@ export const METHODS = [
   "graft.graph",
   "graft.commit.details",
   "graft.history.list",
+  "graft.history.files",
   "graft.history.snapshot",
   "graft.history.restore",
   "graft.discard",

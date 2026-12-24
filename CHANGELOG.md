@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Local history: Graft snapshots the working tree on a timer and before checkout, pull and discard. See what
+  differs since a snapshot and restore one file or all of them.
+- Discard a file's unstaged changes, after a question; a copy stays in local history.
+
 ## 0.1.0 (2026-12-23)
 
 The first release of Graft as a Croft sprout. Needs Croft 0.7 and Git 2.38 or newer.

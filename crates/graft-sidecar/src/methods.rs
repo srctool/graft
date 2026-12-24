@@ -196,6 +196,7 @@ impl Server {
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
             "graft.history.list" => self.history_list(parse(params)?, &ctx).await,
+            "graft.history.files" => self.history_files(parse(params)?, &ctx).await,
             "graft.history.snapshot" => self.history_snapshot(parse(params)?, &ctx).await,
             "graft.history.restore" => self.history_restore(parse(params)?, &ctx).await,
             "graft.discard" => self.discard(parse(params)?, &ctx).await,
@@ -720,6 +721,27 @@ impl Server {
         read(session, ctx, move |r| {
             let entries = history(r, &paths).list(Some(p.limit))?;
             Ok(json!({ "entries": entries.iter().map(history_json).collect::<Vec<_>>() }))
+        })
+        .await
+    }
+
+    /// A write: the working tree is stored as git objects to compare it.
+    async fn history_files(
+        self: &Arc<Self>,
+        p: HistoryFilesParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let id = plain_name(&p.id)?;
+        write(session, ctx, move |w| {
+            let changes = history(w, &paths).changes(&id)?;
+            Ok(json!({
+                "files": changes
+                    .iter()
+                    .map(|(since, path)| history_file_json(*since, path))
+                    .collect::<Vec<_>>()
+            }))
         })
         .await
     }

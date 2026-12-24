@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.history {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.columns {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.snapshots {
+  width: 40%;
+  max-width: 22em;
+  overflow: auto;
+  border-right: 1px solid var(--g-line);
+}
+.snapshots .row {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  border-bottom: 1px solid var(--g-line);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.snapshots .row[aria-current="true"],
+.snapshots .row:hover {
+  background: var(--g-active);
+}
+.detail {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+}
+.files {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.file .name {
+  flex: 1;
+  min-width: 0;
+}
+.empty {
+  color: var(--g-dim);
+  padding: 8px 12px;
+}

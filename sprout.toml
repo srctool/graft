@@ -97,6 +97,19 @@ part = "graft"
 view = "issue"
 title = "Issue"
 
+# Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
+[[contributes.views]]
+id = "history"
+part = "graft"
+area = "main"
+entry = "views/history/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "history"
+part = "graft"
+view = "history"
+title = "Local history"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -126,6 +139,11 @@ title = "Graft: Issues"
 id = "srctool.graft.signIn"
 part = "graft"
 title = "Graft: Sign in to GitHub"
+
+[[contributes.commands]]
+id = "srctool.graft.localHistory"
+part = "graft"
+title = "Graft: Local history"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
@@ -182,6 +200,7 @@ input = "protocol/mcp/commit.json"
 #   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
 #   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
 #   issues: croft://local/<id>/?issues=open                              the list of issues
+#   history: croft://local/<id>/?history=open                            local history
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -218,6 +237,14 @@ access = "read"
 part = "graft"
 id = "issues"
 view = "issues"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "history"
+view = "history"
 patterns = ["*"]
 rank = -10
 access = "read"

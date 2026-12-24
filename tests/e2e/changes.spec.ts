@@ -125,15 +125,21 @@ test("a failed load shows the code and Show output, and Retry loads the list", a
   }
 });
 
-test("the view offers no way to discard changes", async ({ page }) => {
+test("Discard asks first, then puts the file back and keeps a copy", async ({ page }) => {
   const repo = makeRepo({ "a.txt": "one\n" });
   repo.write("a.txt", "changed\n");
   const host = await open(page, repo);
   try {
     const view = page.frameLocator("iframe[title=changes]");
+    const list = view.getByRole("listbox", { name: "Changed files" });
     await expect(view.getByRole("option", { name: /^a\.txt/ })).toBeVisible();
-    await expect(view.getByRole("button", { name: /discard|revert|reset/i })).toHaveCount(0);
-    expect(host.calls.some((m) => /discard/.test(m))).toBe(false);
+    await list.focus();
+    await page.keyboard.press("Delete");
+    const dialog = view.getByRole("alertdialog", { name: "Discard changes" });
+    await expect(dialog).toContainText("A copy is kept in Local history.");
+    await dialog.getByRole("button", { name: "Discard a.txt" }).click();
+    await expect.poll(() => repo.git("status", "--porcelain")).toBe("");
+    expect(repo.git("show", "refs/graft/history/main:a.txt")).toBe("changed\n");
   } finally {
     await host.close();
   }

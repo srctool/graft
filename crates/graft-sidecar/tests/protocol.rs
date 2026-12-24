@@ -1817,6 +1817,41 @@ async fn snapshots_are_taken_on_their_own_and_before_a_checkout() {
     assert_eq!(triggers(&list), ["before checkout", "changes"]);
 }
 
+#[tokio::test]
+async fn a_snapshot_lists_what_differs_from_the_folder_now() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("since");
+    repo.commit("init", |t| {
+        t.file("gone.txt", "one\n");
+        t.file("kept.txt", "one\n");
+    });
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    let taken = client
+        .ok("graft.history.snapshot", json!({ "root": CROFT_ROOT }))
+        .await;
+    let id = taken["entry"]["id"].as_str().unwrap().to_owned();
+    std::fs::remove_file(repo.path().join("gone.txt")).unwrap();
+    std::fs::write(repo.path().join("kept.txt"), "two\n").unwrap();
+    std::fs::write(repo.path().join("new.txt"), "new\n").unwrap();
+
+    let listed = client
+        .ok(
+            "graft.history.files",
+            json!({ "root": CROFT_ROOT, "id": id }),
+        )
+        .await;
+    assert_eq!(
+        listed["files"],
+        json!([
+            { "change": "deleted", "path": "gone.txt" },
+            { "change": "modified", "path": "kept.txt" },
+            { "change": "added", "path": "new.txt" },
+        ])
+    );
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {
