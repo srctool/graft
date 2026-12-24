@@ -35,6 +35,7 @@ use graft_core::diff::DiffError;
 use graft_core::file::FileError;
 use graft_core::git::GitError;
 use graft_core::guard::{Finding, GuardError, Severity};
+use graft_core::history::HistoryError;
 use graft_core::log::LogError;
 use graft_core::queue::QueueError;
 use graft_core::session::SessionError;
@@ -319,6 +320,32 @@ impl From<WorktreeError> for RpcError {
         match error {
             WorktreeError::Git(e) => e.into(),
             WorktreeError::Parse(e) => e.into(),
+        }
+    }
+}
+
+impl From<HistoryError> for RpcError {
+    fn from(error: HistoryError) -> Self {
+        match error {
+            HistoryError::Git(e) => e.into(),
+            HistoryError::Parse(e) => e.into(),
+            HistoryError::Io(_) => RpcError::internal("local history could not write its index"),
+            HistoryError::NewerFormat => RpcError::new(
+                CONFLICT,
+                "GIT-R-HISTORY-NEWER",
+                "This repository's local history was written by a newer Graft.",
+            ),
+            HistoryError::Unknown => RpcError::new(
+                NOT_FOUND,
+                "GIT-R-HISTORY-NOTFOUND",
+                "That snapshot is no longer in the local history.",
+            ),
+            HistoryError::TooLarge => RpcError::new(
+                CONFLICT,
+                "GIT-R-HISTORY-TOOLARGE",
+                "A file is too large to back up, so nothing was discarded.",
+            ),
+            HistoryError::NotAFile => RpcError::params("only files can be discarded, not folders"),
         }
     }
 }

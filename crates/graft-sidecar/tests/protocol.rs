@@ -175,6 +175,10 @@ impl Client {
         gh: Option<std::path::PathBuf>,
     ) -> Self {
         let server = Server::new(sandbox.runner().clone(), config);
+        Self::serving(server, gh)
+    }
+
+    fn serving(server: std::sync::Arc<Server>, gh: Option<std::path::PathBuf>) -> Self {
         // A test never runs the real GitHub CLI of whoever runs it.
         server.set_gh_program(gh.unwrap_or_else(|| "/nonexistent/gh".into()));
         let (client_io, server_io) = tokio::io::duplex(1 << 20);
@@ -1700,6 +1704,117 @@ async fn the_scm_interface_lists_worktrees_without_a_view_having_opened_the_root
     other.commit("init", |t| t.file("a.txt", "a\n"));
     let refused = client.err("providers.call", call(&root(&other))).await;
     assert_eq!(refused["data"]["code"], "GRAFT-S-SESSION-NOTOPEN");
+}
+
+#[tokio::test]
+async fn local_history_snapshots_restores_and_backs_up_a_discard() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("history");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    let draft = repo.path().join("draft.txt");
+    std::fs::write(&draft, "draft\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let taken = client
+        .ok(
+            "graft.history.snapshot",
+            json!({ "root": CROFT_ROOT, "label": "before the agent" }),
+        )
+        .await;
+    check(&client.schema, "SnapshotNowResult", &taken, "snapshot");
+    let id = taken["entry"]["id"].as_str().unwrap().to_owned();
+
+    std::fs::remove_file(&draft).unwrap();
+    client
+        .ok(
+            "graft.history.restore",
+            json!({ "root": CROFT_ROOT, "id": id, "files": [{ "path": "draft.txt" }] }),
+        )
+        .await;
+    assert_eq!(std::fs::read_to_string(&draft).unwrap(), "draft\n");
+
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client
+        .ok(
+            "graft.discard",
+            json!({ "root": CROFT_ROOT, "files": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "one\n"
+    );
+
+    let list = client
+        .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+        .await;
+    check(&client.schema, "HistoryListResult", &list, "history");
+    assert_eq!(list["entries"][0]["trigger"], "before discard");
+    assert_eq!(list["entries"].as_array().unwrap().len(), 3);
+    // A snapshot is a commit, so the diff view's call shows what was in it.
+    let diff = client
+        .ok(
+            "graft.diff",
+            json!({ "root": CROFT_ROOT, "path": "a.txt", "side": { "commit": list["entries"][0]["id"] } }),
+        )
+        .await;
+    check(&client.schema, "DiffResult", &diff, "diff of a snapshot");
+
+    let nothing = client
+        .err("graft.discard", json!({ "root": CROFT_ROOT, "files": [] }))
+        .await;
+    assert_eq!(nothing["code"], -32602);
+}
+
+#[tokio::test]
+async fn snapshots_are_taken_on_their_own_and_before_a_checkout() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    // Long enough that only the first one can happen on its own.
+    server.set_history_interval(Duration::from_secs(300));
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("periodic");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    repo.git(&["branch", "other"]);
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let triggers = |list: &Value| -> Vec<String> {
+        list["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["trigger"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut seen = Vec::new();
+    // Up to 15 s: a repository opened just after a look waits for the next, a thirtieth of the interval on.
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let list = client
+            .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+            .await;
+        seen = triggers(&list);
+        if !seen.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(seen, ["changes"]);
+
+    std::fs::write(repo.path().join("a.txt"), "three\n").unwrap();
+    client
+        .ok(
+            "graft.checkout",
+            json!({ "root": CROFT_ROOT, "ref": "other" }),
+        )
+        .await;
+    let list = client
+        .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(triggers(&list), ["before checkout", "changes"]);
 }
 
 // ------------------------------------------------------------- MCP tools

@@ -18,8 +18,9 @@ use graft_core::file::{read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
 use graft_core::guard::{check_staged, GuardConfig, Severity};
+use graft_core::history::{self, History};
 use graft_core::log::{lay_out, read_details, read_log, CommitRow, LogScope, People};
-use graft_core::session::{detect_operation, Session, Writer};
+use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::stage::{apply_selection, Direction, Selection};
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
@@ -77,6 +78,28 @@ async fn write<T: Send + 'static>(
     blocking(move || session.write_with(&cancel, job).wait())
         .await?
         .map_err(RpcError::from)?
+}
+
+/// Local history in the writer's working tree.
+pub(crate) fn history<'a>(w: &'a Writer<'_>, paths: &'a RepoPaths) -> History<'a> {
+    History {
+        runner: w.runner(),
+        paths,
+        cancel: w.cancel_token(),
+        options: history::Options::default(),
+    }
+}
+
+/// A snapshot ahead of an operation that changes files. A snapshot that cannot be made never stops the
+/// operation (Local History).
+fn backup(w: &Writer<'_>, paths: &RepoPaths, trigger: &str) {
+    if let Err(error) = history(w, paths).take(trigger, None) {
+        eprintln!("graft-sidecar: local history: {error}");
+    }
+}
+
+fn resolve_all(files: &[PathRef]) -> Result<Vec<GitPath>, RpcError> {
+    files.iter().map(PathRef::resolve).collect()
 }
 
 /// A commit name or ref from a request: never something git could read as an option.
@@ -172,6 +195,10 @@ impl Server {
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
+            "graft.history.list" => self.history_list(parse(params)?, &ctx).await,
+            "graft.history.snapshot" => self.history_snapshot(parse(params)?, &ctx).await,
+            "graft.history.restore" => self.history_restore(parse(params)?, &ctx).await,
+            "graft.discard" => self.discard(parse(params)?, &ctx).await,
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
             "graft.hosting.signOut" => self.hosting_sign_out(&ctx).await,
@@ -526,7 +553,9 @@ impl Server {
         let mut request = PullRequest::new(mode);
         request.auto_stash = p.auto_stash;
         let (token, notifier) = (p.progress_token, ctx.clone());
+        let paths = session.paths().clone();
         write(session, ctx, move |w| {
+            backup(w, &paths, "before pull");
             let before = head_id(w);
             let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
                 Arc::new(move |p| notifier.progress(&token, progress_json(&p)));
@@ -645,7 +674,9 @@ impl Server {
     ) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
         let observed = Arc::clone(&session);
+        let paths = session.paths().clone();
         write(session, ctx, move |w| {
+            backup(w, &paths, "before checkout");
             if let Some(start) = &p.create_from {
                 let mut request = CreateBranch::new(p.reference.clone());
                 request.start = Some(start.clone());
@@ -675,6 +706,69 @@ impl Server {
         })
         .await?;
         Ok(json!({ "snapshot": snapshot_json(&observed.snapshot()) }))
+    }
+
+    // ---------------------------------------------------- local history
+
+    async fn history_list(
+        self: &Arc<Self>,
+        p: HistoryListParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        read(session, ctx, move |r| {
+            let entries = history(r, &paths).list(Some(p.limit))?;
+            Ok(json!({ "entries": entries.iter().map(history_json).collect::<Vec<_>>() }))
+        })
+        .await
+    }
+
+    async fn history_snapshot(
+        self: &Arc<Self>,
+        p: SnapshotNowParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        write(session, ctx, move |w| {
+            let entry = history(w, &paths).take("manual", p.label.as_deref())?;
+            Ok(json!({ "entry": entry.as_ref().map(history_json) }))
+        })
+        .await
+    }
+
+    async fn history_restore(
+        self: &Arc<Self>,
+        p: RestoreParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let files = resolve_all(&p.files)?;
+        let id = plain_name(&p.id)?;
+        write(session, ctx, move |w| {
+            let history = history(w, &paths);
+            history.take("before restore", None)?;
+            history.restore(&id, &files)?;
+            Ok(json!({}))
+        })
+        .await
+    }
+
+    async fn discard(self: &Arc<Self>, p: DiscardParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let files = resolve_all(&p.files)?;
+        // An empty list must never mean every file.
+        if files.is_empty() {
+            return Err(RpcError::params("name the files to discard"));
+        }
+        write(session, ctx, move |w| {
+            history(w, &paths).discard(&files, p.to_head)?;
+            Ok(json!({}))
+        })
+        .await
     }
 
     // ------------------------------------------------------------ graph

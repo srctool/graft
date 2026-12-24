@@ -185,3 +185,74 @@ fn thinning_rechains_and_keeps_times() {
     assert_eq!(after[0].tree, before[0].tree);
     assert_eq!(after[0].time, before[0].time);
 }
+
+#[test]
+fn discard_backs_up_first_and_refuses_what_it_cannot() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("discard");
+    repo.commit("init", |t| {
+        t.file("a.txt", "one\n");
+        t.file("big.bin", "small\n");
+    });
+    write(&repo, "a.txt", "staged\n");
+    repo.git(&["add", "a.txt"]);
+    write(&repo, "a.txt", "unstaged\n");
+    write(&repo, "new.txt", "new\n");
+    write(&repo, "added.txt", "added\n");
+    repo.git(&["add", "added.txt"]);
+    let paths = main_paths(&repo);
+    let cancel = CancelToken::new();
+    let history = History {
+        runner: sandbox.runner(),
+        paths: &paths,
+        cancel: &cancel,
+        options: Options { max_file_bytes: 64 },
+    };
+    let file = GitPath::from_bytes;
+
+    history
+        .discard(&[file("a.txt"), file("new.txt")], false)
+        .unwrap();
+    assert_eq!(read(&repo, "a.txt"), "staged\n");
+    assert!(!repo.path().join("new.txt").exists());
+    let backup = &history.list(Some(1)).unwrap()[0];
+    assert_eq!(backup.trigger, "before discard");
+    assert_eq!(
+        repo.git(&["show", &format!("{}:new.txt", backup.id)]),
+        "new\n"
+    );
+
+    history
+        .discard(&[file("a.txt"), file("added.txt")], true)
+        .unwrap();
+    assert_eq!(read(&repo, "a.txt"), "one\n");
+    assert!(!repo.path().join("added.txt").exists());
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+
+    write(&repo, "a.txt", "kept\n");
+    write(&repo, "big.bin", &"x".repeat(100));
+    let refused = history.discard(&[file("a.txt"), file("big.bin")], false);
+    assert!(matches!(refused, Err(HistoryError::TooLarge)));
+    assert_eq!(read(&repo, "a.txt"), "kept\n");
+}
+
+#[test]
+fn discard_to_head_before_the_first_commit_deletes() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("unborn");
+    write(&repo, "a.txt", "a\n");
+    repo.git(&["add", "a.txt"]);
+    let paths = main_paths(&repo);
+    let cancel = CancelToken::new();
+    let history = History {
+        runner: sandbox.runner(),
+        paths: &paths,
+        cancel: &cancel,
+        options: Options::default(),
+    };
+    history
+        .discard(&[GitPath::from_bytes("a.txt")], true)
+        .unwrap();
+    assert!(!repo.path().join("a.txt").exists());
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+}

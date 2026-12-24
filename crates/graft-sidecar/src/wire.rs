@@ -15,6 +15,7 @@ use base64::Engine;
 use graft_core::branch::{Branch, BranchKind};
 use graft_core::diff::{ChangedFile, FileDiff, FileStatus, Hunk, LineKind};
 use graft_core::guard::Check;
+use graft_core::history::Entry;
 use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
 use graft_core::session::{Operation, Snapshot};
 use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
@@ -209,6 +210,46 @@ pub struct SelectionItem {
     pub hunks: Option<Vec<String>>,
     #[serde(default)]
     pub lines: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryListParams {
+    pub root: String,
+    #[serde(default = "default_history_limit")]
+    pub limit: usize,
+}
+
+fn default_history_limit() -> usize {
+    100
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotNowParams {
+    pub root: String,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreParams {
+    pub root: String,
+    pub id: String,
+    /// Empty: the whole tree.
+    #[serde(default)]
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscardParams {
+    pub root: String,
+    pub files: Vec<PathRef>,
+    /// Back to the last commit, staged changes too.
+    #[serde(default)]
+    pub to_head: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -546,6 +587,16 @@ pub fn worktrees_json(list: &[Worktree], current: Option<usize>) -> Value {
         })
         .collect();
     json!({ "worktrees": items })
+}
+
+pub fn history_json(entry: &Entry) -> Value {
+    json!({
+        "id": entry.id,
+        "time": entry.time,
+        "trigger": entry.trigger,
+        "label": entry.label,
+        "head": entry.head,
+    })
 }
 
 pub fn author_type_name(kind: AuthorType) -> &'static str {
