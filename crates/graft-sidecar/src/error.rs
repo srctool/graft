@@ -30,6 +30,7 @@
 use std::sync::OnceLock;
 
 use graft_core::branch::BranchError;
+use graft_core::changelists::ChangelistError;
 use graft_core::commit::CommitError;
 use graft_core::diff::DiffError;
 use graft_core::file::FileError;
@@ -354,6 +355,34 @@ impl From<HistoryError> for RpcError {
                 "A file is too large to back up, so nothing was discarded.",
             ),
             HistoryError::NotAFile => RpcError::params("only files can be discarded, not folders"),
+        }
+    }
+}
+
+impl From<ChangelistError> for RpcError {
+    fn from(error: ChangelistError) -> Self {
+        let conflict = |code, text: &str| RpcError::new(CONFLICT, code, text);
+        match error {
+            ChangelistError::Git(e) => e.into(),
+            ChangelistError::Io(_) => RpcError::internal("the changelists could not be written"),
+            ChangelistError::NewerFormat => conflict(
+                "GIT-R-CHANGELIST-NEWER",
+                "This repository's changelists were written by a newer Graft.",
+            ),
+            ChangelistError::Unknown => RpcError::new(
+                NOT_FOUND,
+                "GIT-R-CHANGELIST-NOTFOUND",
+                "That changelist no longer exists.",
+            ),
+            ChangelistError::NameTaken => conflict(
+                "GIT-R-CHANGELIST-NAME",
+                "A changelist needs a name that no other list has.",
+            ),
+            ChangelistError::DefaultStays => RpcError::params("the Default changelist stays"),
+            ChangelistError::Conflicted => conflict(
+                "GIT-C-CHANGELIST-CONFLICT",
+                "Finish the merge before committing a changelist.",
+            ),
         }
     }
 }

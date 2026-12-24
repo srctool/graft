@@ -240,3 +240,4 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S2 task 8 (#219), core: `graft-core::changelists` (versioned store, lists, reconcile with status, per-repo mode, commit of one list through a temporary index).
 - Ruling (2026-12-24): changes are assigned to lists by file only; assigning single hunks (ADR-15, Changelists) is not built yet. Cost if wrong: two changes in one file can't go to different lists, and adding it later needs a second field in `changelists.json` that an older Graft would drop.
 - Ruling (2026-12-24): the view mode is per repository only; the app and profile levels wait for settings and profiles. Cost if wrong: it is turned on repository by repository.
+- S2 task 8 (#219), sidecar: `graft.changelists.*` (state, mode, lists, move, commit one list behind the commit guard).

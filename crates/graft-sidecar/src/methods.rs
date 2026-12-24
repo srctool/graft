@@ -69,7 +69,7 @@ pub(crate) async fn read<T: Send + 'static>(
 }
 
 /// A mutation: queued behind the repository's earlier ones; the session refreshes before this returns.
-async fn write<T: Send + 'static>(
+pub(crate) async fn write<T: Send + 'static>(
     session: Arc<Session>,
     ctx: &Context,
     job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
@@ -204,6 +204,14 @@ impl Server {
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
+            "graft.changelists.get" => self.lists_get(parse(params)?, &ctx).await,
+            "graft.changelists.setMode" => self.lists_set_mode(parse(params)?, &ctx).await,
+            "graft.changelists.create" => self.lists_create(parse(params)?, &ctx).await,
+            "graft.changelists.edit" => self.lists_edit(parse(params)?, &ctx).await,
+            "graft.changelists.delete" => self.lists_delete(parse(params)?, &ctx).await,
+            "graft.changelists.activate" => self.lists_activate(parse(params)?, &ctx).await,
+            "graft.changelists.move" => self.lists_move(parse(params)?, &ctx).await,
+            "graft.changelists.commit" => self.lists_commit(parse(params)?, &ctx).await,
             "graft.history.list" => self.history_list(parse(params)?, &ctx).await,
             "graft.history.files" => self.history_files(parse(params)?, &ctx).await,
             "graft.history.snapshot" => self.history_snapshot(parse(params)?, &ctx).await,
