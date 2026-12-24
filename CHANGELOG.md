@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: after a few idle minutes, commit details and other panels failed with "That folder is not open in
+  Graft".
+
 - Local history: Graft snapshots the working tree on a timer and before checkout, pull and discard. See what
   differs since a snapshot and restore one file or all of them.
 - Discard a file's unstaged changes, after a question; a copy stays in local history.

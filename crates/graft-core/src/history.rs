@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -171,8 +171,8 @@ impl History<'_> {
             NEXT.fetch_add(1, Ordering::Relaxed)
         )));
         // Starting from the real index keeps its file times, so unchanged files are not read again.
-        match fs::copy(self.paths.git_dir.join("index"), &temp.0) {
-            Ok(_) => {}
+        match copy_index(&self.paths.git_dir.join("index"), &temp.0) {
+            Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
@@ -413,6 +413,17 @@ impl History<'_> {
         }
         Ok(dropped)
     }
+}
+
+/// Copies the index together with its own time. Git reads a file again when it was written no earlier than the
+/// index; a copy that looks newer (`fs::copy` on Linux) would have git take a just-changed file for unchanged.
+fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
+    let written = fs::metadata(from)?.modified()?;
+    fs::copy(from, to)?;
+    fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(written)
 }
 
 const LITERAL: &str = ":(literal)";
