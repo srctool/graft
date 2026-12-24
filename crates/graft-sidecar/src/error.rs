@@ -127,7 +127,15 @@ impl RpcError {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({ "code": self.code, "message": self.message, "data": self.data })
+        // Croft reads `data.detail` as text, and drops the whole of `data`, Graft's code included, when it isn't.
+        let mut data = self.data.clone();
+        if let Some(detail) = data
+            .get_mut("detail")
+            .filter(|d| !d.is_string() && !d.is_null())
+        {
+            *detail = Value::String(serde_json::to_string_pretty(detail).unwrap_or_default());
+        }
+        json!({ "code": self.code, "message": self.message, "data": data })
     }
 }
 

@@ -235,3 +235,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): the view shows no line diff against the current file and no restore of single hunks yet; both need a new diff side. Cost if wrong: the user restores a file to read the old text.
 - Ruling (2026-12-24): no per-file history entry and no search across snapshots yet. Cost if wrong: the user finds the snapshot by time.
 - S2 plan: #330 is re-scoped to the Changes companion (changed files only, the same tree as Changes, changelists; stash and shelves join in S3), so it is built after changelists (#219).
+- Fix (#338): the sidecar reopens a `croft://` root on demand after a restart, sends `error.data.detail` as text, and is kept alive (Croft #269 covers the other error fields Croft drops).
+- Ruling (2026-12-24): `keepAlive = true`, because an idle-stopped sidecar takes no snapshots and watches nothing. Cost if wrong: the sidecar's memory stays in use while Croft is open.

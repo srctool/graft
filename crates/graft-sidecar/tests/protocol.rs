@@ -1298,13 +1298,6 @@ async fn a_croft_root_is_placed_by_the_host_and_then_works_like_a_path() {
     std::fs::write(repo.path().join("new.txt"), "n\n").unwrap();
     client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
 
-    // Before graft.open nothing is known about the root, and nothing is asked of the host.
-    let error = client
-        .err("graft.status", json!({ "root": CROFT_ROOT }))
-        .await;
-    assert_eq!(code(&error), "GRAFT-S-SESSION-NOTOPEN");
-    assert!(client.host_calls.is_empty());
-
     let opened = client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
     assert_eq!(opened["isRepo"], true);
     assert_eq!(opened["sessionId"], CROFT_ROOT);
@@ -1850,6 +1843,41 @@ async fn a_snapshot_lists_what_differs_from_the_folder_now() {
             { "change": "added", "path": "new.txt" },
         ])
     );
+}
+
+#[tokio::test]
+async fn a_restarted_sidecar_reopens_the_root_a_view_asks_about() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("restarted");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    let head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    // No `graft.open`: what a view's call meets after the host started the sidecar again.
+    let details = client
+        .ok(
+            "graft.commit.details",
+            json!({ "root": CROFT_ROOT, "hash": head }),
+        )
+        .await;
+    assert_eq!(details["id"], json!(head), "{details}");
+}
+
+#[tokio::test]
+async fn an_error_keeps_its_code_where_detail_must_be_text() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let plain = sandbox.home().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    client
+        .places
+        .insert(CROFT_ROOT.to_owned(), plain.to_string_lossy().into_owned());
+    let error = client
+        .err("graft.status", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(error["data"]["code"], "GRAFT-S-SESSION-NOTOPEN", "{error}");
+    assert!(error["data"]["detail"].is_string(), "{error}");
 }
 
 // ------------------------------------------------------------- MCP tools

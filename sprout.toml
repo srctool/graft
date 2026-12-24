@@ -22,7 +22,8 @@ recommends = []
 
 [sidecar]
 command = "bin/graft-sidecar"     # per platform inside the .sprout
-keepAlive = false
+# Kept running: an idle-stopped sidecar takes no local history snapshots and watches no files.
+keepAlive = true
 
 # The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
 [[contributes.views]]
