@@ -41,7 +41,11 @@ export class ProjectPanel {
   /** The staged files as the commit box last heard them: the guards run again only when this changes. */
   #stagedKey = "";
 
-  constructor(host: ViewHost, sidecar: Sidecar, root: string) {
+  /** Beside another sprout: no pull request strip, which belongs to Graft's own window. */
+  readonly #companion: boolean;
+
+  constructor(host: ViewHost, sidecar: Sidecar, root: string, companion = false) {
+    this.#companion = companion;
     this.#host = host;
     this.root = root;
     this.store = new ChangesStore(sidecar, root);
@@ -68,7 +72,12 @@ export class ProjectPanel {
     box.className = "commit-box";
     box.setAttribute("aria-label", "Commit");
     app.replaceChildren(bar, pull, pane, box);
-    this.#stop.push(mountCommitBox(box, this.commitStore));
+    this.#stop.push(
+      mountCommitBox(box, this.commitStore, async () => {
+        await this.toolbar.refresh();
+        await this.toolbar.push();
+      }),
+    );
     this.#stop.push(mountToolbar(bar, this.toolbar));
     this.#stop.push(
       mountBranchPull(pull, this.branchPull, ({ number }) => {
@@ -78,18 +87,20 @@ export class ProjectPanel {
     );
     // The toolbar knows the branch and HEAD; the minute timer brings the checks up to date while the window is seen.
     const lookForPull = () => void this.branchPull.update(this.toolbar.state.snapshot);
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") lookForPull();
-    }, STANDS_MS);
-    this.#stop.push(
-      this.toolbar.subscribe(lookForPull),
-      () => clearInterval(timer),
-      onHostEvent(this.#host, "srctool.graft.hostingChanged", () => {
-        this.branchPull.forget();
-        lookForPull();
-      }),
-    );
-    lookForPull();
+    if (!this.#companion) {
+      const timer = setInterval(() => {
+        if (document.visibilityState !== "hidden") lookForPull();
+      }, STANDS_MS);
+      this.#stop.push(
+        this.toolbar.subscribe(lookForPull),
+        () => clearInterval(timer),
+        onHostEvent(this.#host, "srctool.graft.hostingChanged", () => {
+          this.branchPull.forget();
+          lookForPull();
+        }),
+      );
+      lookForPull();
+    }
     const history = () => {
       const uri = `${this.root}?history=open`;
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
@@ -101,7 +112,7 @@ export class ProjectPanel {
     this.#stop.push(
       this.store.subscribe((state) => {
         if (state.phase !== "ready") return;
-        this.commitStore.lists(state.lists);
+        this.commitStore.lists(state.lists, (id) => this.store.included(id));
         const key = JSON.stringify(state.groups.map((g) => g.staged.map((r) => r.key)));
         if (key === this.#stagedKey) return;
         this.#stagedKey = key;
@@ -148,6 +159,7 @@ export class ProjectPanel {
     if (!group || group.rootIsBytes) return;
     const inIndex = row.section === "list" ? !row.file.worktree && !row.file.untracked : row.section === "staged";
     const uri = diffUri(this.root, row.file, inIndex ? "index" : "worktree", group.root, row.letter === "?");
-    void this.#host.request("openers.open", { uri }).catch(() => {});
+    // Named, so a file opens as a diff in Graft and not in the editor the panel sits beside.
+    void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
   }
 }

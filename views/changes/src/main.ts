@@ -8,7 +8,10 @@ import "./styles.css";
 
 const host = new ViewHost();
 const app = document.getElementById("app");
-if (!app) throw new Error("index.html has no #app");
+if (!app) throw new Error("the page has no #app");
+/** Croft sends a companion no events (srctool/croft#277), so while it is shown it asks. */
+const companion = app.dataset.companion !== undefined;
+const COMPANION_POLL_MS = 4000;
 const sidecar = hostSidecar(host);
 const context = new ProjectContext(host);
 
@@ -33,7 +36,7 @@ function show(project: { root: string } | null): void {
   void sidecar.call("graft.activate", { root: project.root }).catch(() => {});
   let panel = panels.get(project.root);
   if (!panel) {
-    panel = new ProjectPanel(host, sidecar, project.root);
+    panel = new ProjectPanel(host, sidecar, project.root, companion);
     panels.set(project.root, panel);
     if (restoredCursor) {
       panel.store.setCursor(restoredCursor);
@@ -67,7 +70,24 @@ async function start(): Promise<void> {
     if (first) panel.openDiff(first);
     return { handled: true };
   });
-  host.handle("lifecycle.shown", () => shown?.look());
+  let visible = true;
+  host.handle("lifecycle.shown", () => {
+    visible = true;
+    shown?.look();
+  });
+  host.handle("lifecycle.hidden", () => {
+    visible = false;
+    return null;
+  });
+  if (companion) {
+    setInterval(() => {
+      if (!visible || document.visibilityState === "hidden") return;
+      // A switch of project shows through `context.subscribe`; the same project is looked at again.
+      void context.refresh().then(() => {
+        if (shown && !shown.toolbar.state.popup && !shown.toolbar.state.busy) shown.look();
+      });
+    }, COMPANION_POLL_MS);
+  }
   host.handle("lifecycle.saveState", () => ({ state: { cursor: shown?.store.state.cursor ?? null } }));
   host.handle("lifecycle.restoreState", (params) => {
     const state = (params as { state?: { cursor?: string | null } }).state;

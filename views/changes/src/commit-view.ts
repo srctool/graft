@@ -37,7 +37,7 @@ function findingNode(f: Finding, store: CommitStore, allowed: boolean): HTMLElem
 }
 
 /** Draws the commit box into `host` and keeps drawing as it changes. Returns a function that stops it. */
-export function mountCommitBox(host: HTMLElement, store: CommitStore): () => void {
+export function mountCommitBox(host: HTMLElement, store: CommitStore, push?: () => Promise<void>): () => void {
   const summary = el("input", {
     class: "summary",
     attrs: {
@@ -64,6 +64,8 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   const allowedLine = el("div", { class: "allowed" });
   const guard = el("section", { class: "guard", attrs: { "aria-label": "Commit guards" } }, [findings, allowedLine]);
   const commit = el("button", { class: "commit", attrs: { type: "button" } });
+  const commitPush = el("button", { class: "commit-push", text: "Commit and Push", attrs: { type: "button" } });
+  commitPush.hidden = !push;
   const why = el("span", { class: "why", attrs: { id: "commit-why" } });
   commit.setAttribute("aria-describedby", "commit-why");
   const problem = el("div", { class: "problem-slot" });
@@ -77,7 +79,7 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   host.replaceChildren(
     el("div", { class: "fields" }, [listRow, summary, hint, description, options]),
     guard,
-    el("div", { class: "commit-row" }, [commit, why]),
+    el("div", { class: "commit-row" }, [commit, commitPush, why]),
     problem,
     status,
   );
@@ -87,6 +89,10 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   signoff.addEventListener("change", () => store.setSignoff(signoff.checked));
   amend.addEventListener("change", () => void store.setAmend(amend.checked));
   commit.addEventListener("click", () => void store.commit());
+  commitPush.addEventListener("click", () => {
+    // A push that fails says so in the toolbar; the commit stays.
+    void store.commit().then((done) => (done ? push?.() : undefined));
+  });
   host.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -137,6 +143,7 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
     const count = s.list ? s.list.files : s.staged;
     const reason = blockedReason(s);
     commit.disabled = reason !== null;
+    commitPush.disabled = reason !== null;
     commit.textContent = s.amend
       ? "Amend commit"
       : count > 0

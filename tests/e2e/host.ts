@@ -209,6 +209,7 @@ export interface Host {
   github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
+  companionUrl: string;
   graphUrl: string;
   /** Makes the next call of `method` fail with a git error, once. */
   failNext(method: string): void;
@@ -351,6 +352,12 @@ const hostingPage = (view: HostingView) => `<!doctype html>
     if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "${view}", reason: "open" } });
   });
 </script>`;
+
+/** The changes panel as a companion beside another sprout: like Croft, it gets no published events. */
+const COMPANION_PAGE = PAGE.replace('src="/view/index.html"', 'src="/view/companion.html"').replace(
+  "if (frame.topics && frame.topics.has(topic))",
+  "if (frame !== changes && frame.topics && frame.topics.has(topic))",
+);
 
 // The graph view alone, with the host calls it makes: the active project, event subscription and the sidecar.
 const GRAPH_PAGE = `<!doctype html>
@@ -521,6 +528,7 @@ export async function startHost(
     res.setHeader("Access-Control-Allow-Origin", "*");
     if (
       url.pathname === "/" ||
+      url.pathname === "/companion-host" ||
       url.pathname === "/graph-host" ||
       url.pathname === "/pulls-host" ||
       url.pathname === "/pull-host" ||
@@ -532,9 +540,11 @@ export async function startHost(
       res.end(
         url.pathname === "/"
           ? PAGE
-          : url.pathname === "/graph-host"
-            ? GRAPH_PAGE
-            : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
+          : url.pathname === "/companion-host"
+            ? COMPANION_PAGE
+            : url.pathname === "/graph-host"
+              ? GRAPH_PAGE
+              : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
       );
       return;
     }
@@ -555,6 +565,7 @@ export async function startHost(
 
   return {
     url: `http://127.0.0.1:${port}/`,
+    companionUrl: `http://127.0.0.1:${port}/companion-host`,
     graphUrl: `http://127.0.0.1:${port}/graph-host`,
     pullsUrl: `http://127.0.0.1:${port}/pulls-host`,
     pullUrl: `http://127.0.0.1:${port}/pull-host`,

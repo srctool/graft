@@ -134,7 +134,7 @@ export function mountChanges(
     ]);
     pick.focus();
   };
-  let drawn: { phase: string; groups: unknown; cursor: string | null; failure: unknown } | null = null;
+  let drawn: Pick<State, "phase" | "groups" | "cursor" | "failure" | "excluded"> | null = null;
   let shownError: unknown = null;
 
   list.addEventListener("keydown", (event) => {
@@ -206,8 +206,11 @@ export function mountChanges(
     ]);
   }
 
+  /** Ticked: what the next commit takes. */
+  const included = (row: Row) =>
+    row.section === "list" ? !store.state.excluded.has(row.key) : row.section === "staged";
+
   function rowNode(row: Row, index: number, active: boolean): HTMLElement {
-    const verb = row.section === "staged" ? "Unstage" : "Stage";
     const node = el(
       "div",
       {
@@ -216,6 +219,7 @@ export function mountChanges(
           id: rowId(index),
           role: "option",
           "aria-selected": String(active),
+          ...(row.canToggle ? { "aria-checked": String(included(row)) } : {}),
           "aria-label": `${row.name}, ${row.label}`,
           "data-path": row.file.path,
           "data-section": row.section,
@@ -231,6 +235,23 @@ export function mountChanges(
         el("span", { class: "dir", text: row.dir, attrs: { "aria-hidden": "true" } }),
       ],
     );
+    if (row.canToggle) {
+      // Mouse only: the keyboard path is Space on the row, so the box is not another stop for a screen reader.
+      let what = row.section === "staged" ? "Unstage" : "Stage";
+      if (row.section === "list") what = included(row) ? "Leave out of the commit" : "Include in the commit";
+      const tick = el("input", {
+        class: "include",
+        attrs: { type: "checkbox", tabindex: "-1", "aria-hidden": "true", title: `${what}: ${row.name}` },
+      });
+      tick.checked = included(row);
+      tick.addEventListener("click", (event) => {
+        event.stopPropagation();
+        // The store decides; the list is drawn again from what it says.
+        event.preventDefault();
+        void store.toggle(row.key);
+      });
+      node.prepend(tick);
+    }
     if (row.section === "list") {
       const move = el("button", {
         class: "act",
@@ -242,18 +263,6 @@ export function mountChanges(
         askMove(row);
       });
       node.append(move);
-    } else if (row.canToggle) {
-      // Mouse only: the keyboard path is Space on the row, so the button is not another stop for a screen reader.
-      const act = el("button", {
-        class: "act",
-        text: row.section === "staged" ? "−" : "+",
-        attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: `${verb} ${row.name}` },
-      });
-      act.addEventListener("click", (event) => {
-        event.stopPropagation();
-        void store.toggle(row.key);
-      });
-      node.append(act);
     }
     if (canDiscard(row)) {
       // Mouse only, like the button above: Delete on the row is the keyboard path.
@@ -392,10 +401,12 @@ export function mountChanges(
       drawn.phase === state.phase &&
       drawn.groups === state.groups &&
       drawn.cursor === state.cursor &&
-      drawn.failure === state.failure
+      drawn.failure === state.failure &&
+      drawn.excluded === state.excluded
     )
       return;
-    drawn = { phase: state.phase, groups: state.groups, cursor: state.cursor, failure: state.failure };
+    const { phase, groups, cursor, failure, excluded } = state;
+    drawn = { phase, groups, cursor, failure, excluded };
     if (asking && !state.rows.some((r) => r.key === asking)) ask(null);
     list.removeAttribute("aria-activedescendant");
 

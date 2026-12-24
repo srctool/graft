@@ -43,6 +43,7 @@ body {
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-bottom: 1px solid var(--g-line);
@@ -512,5 +513,15 @@ button:focus-visible,
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .include {
+  margin: 0;
+  flex: none;
+}
+.commit-push[hidden] {
+  display: none;
+}
+.toolbar button {
   white-space: nowrap;
 }
