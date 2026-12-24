@@ -4,6 +4,7 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod changelists;
 mod contrib;
 pub mod error;
 pub mod frame;
@@ -38,6 +39,14 @@ pub const METHODS: &[&str] = &[
     "graft.worktree.list",
     "graft.graph",
     "graft.commit.details",
+    "graft.changelists.get",
+    "graft.changelists.setMode",
+    "graft.changelists.create",
+    "graft.changelists.edit",
+    "graft.changelists.delete",
+    "graft.changelists.activate",
+    "graft.changelists.move",
+    "graft.changelists.commit",
     "graft.history.list",
     "graft.history.files",
     "graft.history.snapshot",

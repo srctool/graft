@@ -331,6 +331,65 @@ export interface HistoryFilesResult {
   files: HistoryFile[];
 }
 
+export interface Changelist {
+  id: number;
+  name: string;
+  description: string;
+  /** The commit message being written for it. */
+  draft: string;
+  files: WirePath[];
+}
+
+/** The whole state: every `graft.changelists.*` call but `commit` answers with it. */
+export interface Changelists {
+  /** Whether the repository shows changelists in place of staged and unstaged. */
+  enabled: boolean;
+  active: number;
+  lists: Changelist[];
+}
+
+export interface SetModeParams {
+  root: Root;
+  enabled: boolean;
+  /** Turning changelists off: stage the active list's files. */
+  stageActive?: boolean;
+}
+
+export interface CreateListParams {
+  root: Root;
+  name: string;
+  description?: string;
+}
+
+export interface EditListParams {
+  root: Root;
+  id: number;
+  name?: string;
+  description?: string;
+  draft?: string;
+}
+
+export interface ListIdParams {
+  root: Root;
+  id: number;
+}
+
+export interface MoveFilesParams {
+  root: Root;
+  files: FileRef[];
+  to: number;
+}
+
+export interface CommitListParams {
+  root: Root;
+  id: number;
+  message?: string;
+  amend?: boolean;
+  signoff?: boolean;
+  noVerify?: boolean;
+  allow?: string[];
+}
+
 export interface SnapshotNowParams {
   root: Root;
   label?: string;
@@ -731,6 +790,14 @@ export interface GraftMethods {
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
+  "graft.changelists.get": { params: RootParams; result: Changelists };
+  "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
+  "graft.changelists.create": { params: CreateListParams; result: Changelists };
+  "graft.changelists.edit": { params: EditListParams; result: Changelists };
+  "graft.changelists.delete": { params: ListIdParams; result: Changelists };
+  "graft.changelists.activate": { params: ListIdParams; result: Changelists };
+  "graft.changelists.move": { params: MoveFilesParams; result: Changelists };
+  "graft.changelists.commit": { params: CommitListParams; result: CommitResult };
   "graft.history.list": { params: HistoryListParams; result: HistoryListResult };
   "graft.history.files": { params: HistoryFilesParams; result: HistoryFilesResult };
   "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
@@ -785,6 +852,14 @@ export const METHODS = [
   "graft.worktree.list",
   "graft.graph",
   "graft.commit.details",
+  "graft.changelists.get",
+  "graft.changelists.setMode",
+  "graft.changelists.create",
+  "graft.changelists.edit",
+  "graft.changelists.delete",
+  "graft.changelists.activate",
+  "graft.changelists.move",
+  "graft.changelists.commit",
   "graft.history.list",
   "graft.history.files",
   "graft.history.snapshot",

@@ -1880,6 +1880,85 @@ async fn an_error_keeps_its_code_where_detail_must_be_text() {
     assert!(error["data"]["detail"].is_string(), "{error}");
 }
 
+#[tokio::test]
+async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("lists");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let off = client
+        .ok("graft.changelists.get", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(off["enabled"], false);
+    assert!(!repo.path().join(".git/graft/changelists.json").exists());
+
+    let on = client
+        .ok(
+            "graft.changelists.setMode",
+            json!({ "root": CROFT_ROOT, "enabled": true }),
+        )
+        .await;
+    check(&client.schema, "Changelists", &on, "lists");
+    assert_eq!(on["lists"][0]["files"], json!([{ "path": "a.txt" }]));
+
+    let made = client
+        .ok(
+            "graft.changelists.create",
+            json!({ "root": CROFT_ROOT, "name": "Keys" }),
+        )
+        .await;
+    let id = made["lists"][1]["id"].as_u64().unwrap();
+    let taken = client
+        .err(
+            "graft.changelists.create",
+            json!({ "root": CROFT_ROOT, "name": "keys" }),
+        )
+        .await;
+    assert_eq!(taken["data"]["code"], "GIT-R-CHANGELIST-NAME");
+    client
+        .ok(
+            "graft.changelists.activate",
+            json!({ "root": CROFT_ROOT, "id": id }),
+        )
+        .await;
+    let secret = format!("-----BEGIN RSA {} KEY-----\nabc\n", "PRIVATE");
+    std::fs::write(repo.path().join("key.pem"), secret).unwrap();
+    let blocked = client
+        .err(
+            "graft.changelists.commit",
+            json!({ "root": CROFT_ROOT, "id": id, "message": "keys" }),
+        )
+        .await;
+    assert_eq!(blocked["data"]["code"], "GIT-C-COMMIT-GUARD", "{blocked}");
+
+    // The other list commits on its own.
+    let done = client
+        .ok(
+            "graft.changelists.commit",
+            json!({ "root": CROFT_ROOT, "id": 0, "message": "change a" }),
+        )
+        .await;
+    check(&client.schema, "CommitResult", &done, "commit");
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=%s", "HEAD"]),
+        "change a\n\na.txt\n"
+    );
+    assert_eq!(repo.git(&["status", "--porcelain"]), "?? key.pem\n");
+
+    let back = client
+        .ok(
+            "graft.changelists.setMode",
+            json!({ "root": CROFT_ROOT, "enabled": false, "stageActive": true }),
+        )
+        .await;
+    assert_eq!(back["enabled"], false);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "A  key.pem\n");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

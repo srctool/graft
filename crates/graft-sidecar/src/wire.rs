@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use graft_core::branch::{Branch, BranchKind};
+use graft_core::changelists::Changelists;
 use graft_core::diff::{ChangedFile, FileDiff, FileStatus, Hunk, LineKind};
 use graft_core::guard::Check;
 use graft_core::history::{Entry, Since};
@@ -230,6 +231,70 @@ pub struct SnapshotNowParams {
     pub root: String,
     #[serde(default)]
     pub label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetModeParams {
+    pub root: String,
+    pub enabled: bool,
+    /// Turning changelists off: stage the active list's files.
+    #[serde(default)]
+    pub stage_active: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateListParams {
+    pub root: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditListParams {
+    pub root: String,
+    pub id: u32,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub draft: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListIdParams {
+    pub root: String,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveFilesParams {
+    pub root: String,
+    pub files: Vec<PathRef>,
+    pub to: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitListParams {
+    pub root: String,
+    pub id: u32,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub amend: bool,
+    #[serde(default)]
+    pub signoff: bool,
+    #[serde(default)]
+    pub no_verify: bool,
+    #[serde(default)]
+    pub allow: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -604,6 +669,32 @@ pub fn history_json(entry: &Entry) -> Value {
         "label": entry.label,
         "head": entry.head,
     })
+}
+
+pub fn changelists_json(enabled: bool, lists: &Changelists) -> Value {
+    let lists_json: Vec<Value> = lists
+        .lists
+        .iter()
+        .map(|list| {
+            let files: Vec<Value> = list
+                .files()
+                .iter()
+                .map(|path| {
+                    let mut file = json!({});
+                    put_path(&mut file, "path", path);
+                    file
+                })
+                .collect();
+            json!({
+                "id": list.id,
+                "name": list.name,
+                "description": list.description,
+                "draft": list.draft,
+                "files": files,
+            })
+        })
+        .collect();
+    json!({ "enabled": enabled, "active": lists.active, "lists": lists_json })
 }
 
 pub fn history_file_json(since: Since, path: &GitPath) -> Value {

@@ -81,6 +81,38 @@
       "params": "DetailsParams",
       "result": "DetailsResult"
     },
+    "graft.changelists.get": {
+      "params": "RootParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.setMode": {
+      "params": "SetModeParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.create": {
+      "params": "CreateListParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.edit": {
+      "params": "EditListParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.delete": {
+      "params": "ListIdParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.activate": {
+      "params": "ListIdParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.move": {
+      "params": "MoveFilesParams",
+      "result": "Changelists"
+    },
+    "graft.changelists.commit": {
+      "params": "CommitListParams",
+      "result": "CommitResult"
+    },
     "graft.history.list": {
       "params": "HistoryListParams",
       "result": "HistoryListResult"
@@ -1248,6 +1280,60 @@
       "type": "object",
       "properties": { "files": { "type": "array", "items": { "$ref": "#/$defs/HistoryFile" } } },
       "required": ["files"],
+      "additionalProperties": false
+    },
+    "ChangelistFile": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "pathB64": { "type": "string" } },
+      "required": ["path"],
+      "additionalProperties": false
+    },
+    "Changelist": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "description": { "type": "string" }, "draft": { "type": "string" }, "files": { "type": "array", "items": { "$ref": "#/$defs/ChangelistFile" } } },
+      "required": ["id", "name", "description", "draft", "files"],
+      "additionalProperties": false
+    },
+    "Changelists": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" }, "active": { "type": "integer" }, "lists": { "type": "array", "items": { "$ref": "#/$defs/Changelist" } } },
+      "required": ["enabled", "active", "lists"],
+      "additionalProperties": false
+    },
+    "SetModeParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "enabled": { "type": "boolean" }, "stageActive": { "type": "boolean" } },
+      "required": ["root", "enabled"],
+      "additionalProperties": false
+    },
+    "CreateListParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "name": { "type": "string" }, "description": { "type": "string" } },
+      "required": ["root", "name"],
+      "additionalProperties": false
+    },
+    "EditListParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "integer" }, "name": { "type": "string" }, "description": { "type": "string" }, "draft": { "type": "string" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "ListIdParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "integer" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "MoveFilesParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "files": { "type": "array", "items": { "$ref": "#/$defs/FileRef" } }, "to": { "type": "integer" } },
+      "required": ["root", "files", "to"],
+      "additionalProperties": false
+    },
+    "CommitListParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "id": { "type": "integer" }, "message": { "type": "string" }, "amend": { "type": "boolean" }, "signoff": { "type": "boolean" }, "noVerify": { "type": "boolean" }, "allow": { "type": "array", "items": { "type": "string" } } },
+      "required": ["root", "id"],
       "additionalProperties": false
     },
     "SnapshotNowParams": {
