@@ -227,3 +227,7 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): the 1 GB budget of unique snapshot objects is not built; retention by age and the 10 MB file limit are. Cost if wrong: a repository with many large changing files under 10 MB grows until the snapshots age out.
 - Ruling (2026-12-24): thinning keeps the newest snapshot however old it is. Cost if wrong: one commit kept past 30 days.
 - Ruling (2026-12-24): a restore of the whole tree removes only tracked files the snapshot lacks; untracked files made later stay. Cost if wrong: the tree after "Restore all" has extra files the user deletes by hand.
+- S2 task 2 (#217): sidecar `graft.history.list`, `snapshot`, `restore` and `graft.discard`; snapshots before checkout and pull and on a timer.
+- Ruling (2026-12-24): automatic snapshots are a timer (soon after a repository opens, then every 5 minutes, only when the tree differs), not "after changes settle". Cost if wrong: a file made and deleted inside one interval is in no snapshot.
+- Ruling (2026-12-24): `graft.discard` refuses the whole request when one file is over the snapshot size limit, or is a folder. Cost if wrong: the user removes it outside Graft.
+- Ruling (2026-12-24): a discard to the last commit backs up the file as it is on disk; a staged version that differs from it is not kept. Cost if wrong: that staged version is recoverable only as a dangling blob.

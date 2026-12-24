@@ -7,7 +7,7 @@
 //!
 //! Taking, thinning and restoring write to the repository: the caller holds its write queue (ADR-3).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -65,6 +65,11 @@ pub enum HistoryError {
     NewerFormat,
     #[error("not a snapshot in this working tree's history")]
     Unknown,
+    /// Discarding would lose it: no snapshot can hold a copy.
+    #[error("a file is too large to be backed up, so it was not discarded")]
+    TooLarge,
+    #[error("only files can be discarded, not folders")]
+    NotAFile,
 }
 
 /// Everything history needs to work in one working tree.
@@ -253,12 +258,85 @@ impl History<'_> {
         if files.is_empty() {
             args.extend(self.pathspecs()?);
         } else {
-            for file in files {
-                let mut spec = OsString::from(":(literal)");
-                spec.push(file.to_os_string());
-                args.push(spec);
+            args.extend(files.iter().map(literal));
+        }
+        self.run(self.runner, &GitCommand::write(args))?;
+        Ok(())
+    }
+
+    /// Throws away the changes to `files`, after a snapshot of them. Without `to_head` a file goes back to what
+    /// is staged; with it, to the last commit, and its staged change goes too. A file git does not track is
+    /// deleted. Nothing is touched if any of them cannot be backed up.
+    pub fn discard(&self, files: &[GitPath], to_head: bool) -> Result<(), HistoryError> {
+        let large = self.oversized()?;
+        for file in files {
+            let path = file.to_os_string();
+            if large.contains(&path) {
+                return Err(HistoryError::TooLarge);
+            }
+            let on_disk = fs::symlink_metadata(self.paths.top_level.join(&path));
+            if on_disk.is_ok_and(|m| m.is_dir()) {
+                return Err(HistoryError::NotAFile);
             }
         }
+        self.take("before discard", None)?;
+
+        let specs: Vec<OsString> = files.iter().map(literal).collect();
+        let born = self.probe("HEAD^{commit}")?.is_some();
+        let mut known = self.names(&["ls-files", "-z"], &specs)?;
+        if to_head && born {
+            known.extend(self.names(&["ls-tree", "-r", "-z", "--name-only", "HEAD"], &specs)?);
+        }
+        let (tracked, untracked): (Vec<&GitPath>, Vec<&GitPath>) =
+            files.iter().partition(|f| known.contains(f.as_bytes()));
+        if !tracked.is_empty() {
+            let mut args: Vec<&str> = vec!["restore", "--worktree"];
+            if to_head && born {
+                args.extend(["--source=HEAD", "--staged"]);
+            } else if to_head {
+                // Before the first commit there is nothing to go back to: the file is unstaged and deleted.
+                args = vec!["rm", "--cached", "--force", "--quiet"];
+            }
+            self.run_on(&args, &tracked)?;
+        }
+        let mut gone = untracked;
+        if to_head && !born {
+            gone.extend(tracked);
+        }
+        if !gone.is_empty() {
+            self.run_on(&["clean", "--force", "--quiet"], &gone)?;
+        }
+        Ok(())
+    }
+
+    /// The paths a listing command prints for `specs`. `ls-tree` takes plain paths, not pathspec magic.
+    fn names(
+        &self,
+        command: &[&str],
+        specs: &[OsString],
+    ) -> Result<HashSet<Vec<u8>>, HistoryError> {
+        let mut args: Vec<OsString> = command.iter().map(OsString::from).collect();
+        args.push("--".into());
+        if command[0] == "ls-tree" {
+            args.extend(specs.iter().map(|s| {
+                let text = s.as_encoded_bytes();
+                GitPath::from_bytes(text[LITERAL.len()..].to_vec()).to_os_string()
+            }));
+        } else {
+            args.extend_from_slice(specs);
+        }
+        let out = self.run(self.runner, &GitCommand::read(args))?;
+        Ok(out
+            .split(|b| *b == 0)
+            .filter(|p| !p.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect())
+    }
+
+    fn run_on(&self, command: &[&str], files: &[&GitPath]) -> Result<(), HistoryError> {
+        let mut args: Vec<OsString> = command.iter().map(OsString::from).collect();
+        args.push("--".into());
+        args.extend(files.iter().map(|f| literal(f)));
         self.run(self.runner, &GitCommand::write(args))?;
         Ok(())
     }
@@ -286,6 +364,15 @@ impl History<'_> {
         }
         Ok(dropped)
     }
+}
+
+const LITERAL: &str = ":(literal)";
+
+/// The pathspec for exactly this file.
+fn literal(file: &GitPath) -> OsString {
+    let mut spec = OsString::from(LITERAL);
+    spec.push(file.to_os_string());
+    spec
 }
 
 /// Now, in Unix seconds.
@@ -356,16 +443,15 @@ fn parse_entries(out: &[u8]) -> Result<Vec<Entry>, HistoryError> {
 /// Retention (Local History): every snapshot for a day, one an hour for a week, one a day for a month, then
 /// none. Named ones and the newest stay. `entries` are newest first, and so is the answer.
 fn retained(entries: &[Entry], now: i64) -> Vec<&Entry> {
-    let mut buckets = std::collections::HashSet::new();
+    let mut buckets = HashSet::new();
     entries
         .iter()
         .enumerate()
         .filter(|(i, e)| {
             let age = now - e.time;
-            let first_in_bucket =
-                |size: i64, buckets: &mut std::collections::HashSet<(i64, i64)>| {
-                    buckets.insert((size, e.time / size))
-                };
+            let first_in_bucket = |size: i64, buckets: &mut HashSet<(i64, i64)>| {
+                buckets.insert((size, e.time / size))
+            };
             let by_age = if age < DAY {
                 true
             } else if age < 7 * DAY {

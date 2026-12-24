@@ -290,6 +290,55 @@ export interface WorktreesResult {
   worktrees: Worktree[];
 }
 
+export interface FileRef {
+  path?: string;
+  /** For a path that is not UTF-8. */
+  pathB64?: string;
+}
+
+export interface HistoryEntry {
+  /** A commit: `graft.commit.details` lists its files, `graft.diff` shows one. */
+  id: string;
+  time: number;
+  /** `changes`, `manual`, or `before <operation>`. */
+  trigger: string;
+  label: string | null;
+  head: string | null;
+}
+
+export interface HistoryListParams {
+  root: Root;
+  limit?: number;
+}
+
+export interface HistoryListResult {
+  entries: HistoryEntry[];
+}
+
+export interface SnapshotNowParams {
+  root: Root;
+  label?: string;
+}
+
+export interface SnapshotNowResult {
+  /** Null when nothing changed since the last one and no label was given. */
+  entry: HistoryEntry | null;
+}
+
+export interface RestoreParams {
+  root: Root;
+  id: string;
+  /** None: the whole tree. */
+  files?: FileRef[];
+}
+
+export interface DiscardParams {
+  root: Root;
+  files: FileRef[];
+  /** Back to the last commit, staged changes too; otherwise back to what is staged. */
+  toHead?: boolean;
+}
+
 export interface CheckoutParams {
   root: Root;
   /** A local branch, or a remote one such as `origin/x` (creates `x` tracking it). */
@@ -666,6 +715,10 @@ export interface GraftMethods {
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
+  "graft.history.list": { params: HistoryListParams; result: HistoryListResult };
+  "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
+  "graft.history.restore": { params: RestoreParams; result: EmptyResult };
+  "graft.discard": { params: DiscardParams; result: EmptyResult };
   "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
   "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
@@ -715,6 +768,10 @@ export const METHODS = [
   "graft.worktree.list",
   "graft.graph",
   "graft.commit.details",
+  "graft.history.list",
+  "graft.history.snapshot",
+  "graft.history.restore",
+  "graft.discard",
   "graft.hosting.account",
   "graft.hosting.signIn",
   "graft.hosting.signOut",

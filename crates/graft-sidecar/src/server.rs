@@ -132,6 +132,8 @@ pub struct Server {
     ui_next: AtomicU64,
     /// The hosting account: what is known of it this run (never the token's text in a message or a log).
     pub(crate) hosting: crate::hosting::Hosting,
+    /// How often each open repository gets a local history snapshot; `None` (the default) takes none.
+    pub(crate) history_interval: Mutex<Option<Duration>>,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -194,6 +196,7 @@ impl Server {
             };
             Self {
                 sessions: Sessions::new(runner, sink, config),
+                history_interval: Mutex::new(None),
                 graphs: Mutex::new(HashMap::new()),
                 inflight: Mutex::new(HashMap::new()),
                 roots: Mutex::new(HashMap::new()),
@@ -680,6 +683,10 @@ where
         }
     });
 
+    let history = server.history_interval().map(|interval| {
+        let server = Arc::clone(&server);
+        tokio::spawn(async move { server.keep_history(interval).await })
+    });
     let mut tasks = tokio::task::JoinSet::new();
     let result = loop {
         let frame = match read_frame(&mut input).await {
@@ -747,6 +754,9 @@ where
     };
 
     // The input ended: stop what runs, let the responses leave, and stop the writer.
+    if let Some(history) = history {
+        history.abort();
+    }
     server.shutdown().await;
     while tasks.join_next().await.is_some() {}
     let _ = server.out.send(Vec::new());

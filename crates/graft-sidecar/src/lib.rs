@@ -11,6 +11,7 @@ mod hosting;
 mod mcp;
 mod methods;
 pub mod server;
+mod snapshots;
 pub mod wire;
 
 pub use server::{serve, Server};
@@ -37,6 +38,10 @@ pub const METHODS: &[&str] = &[
     "graft.worktree.list",
     "graft.graph",
     "graft.commit.details",
+    "graft.history.list",
+    "graft.history.snapshot",
+    "graft.history.restore",
+    "graft.discard",
     "graft.hosting.account",
     "graft.hosting.signIn",
     "graft.hosting.signOut",

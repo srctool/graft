@@ -81,6 +81,22 @@
       "params": "DetailsParams",
       "result": "DetailsResult"
     },
+    "graft.history.list": {
+      "params": "HistoryListParams",
+      "result": "HistoryListResult"
+    },
+    "graft.history.snapshot": {
+      "params": "SnapshotNowParams",
+      "result": "SnapshotNowResult"
+    },
+    "graft.history.restore": {
+      "params": "RestoreParams",
+      "result": "EmptyResult"
+    },
+    "graft.discard": {
+      "params": "DiscardParams",
+      "result": "EmptyResult"
+    },
     "graft.hosting.account": {
       "params": "EmptyResult",
       "result": "HostingAccount"
@@ -1177,6 +1193,67 @@
         "worktrees": { "type": "array", "items": { "$ref": "#/$defs/Worktree" } }
       },
       "required": ["worktrees"],
+      "additionalProperties": false
+    },
+    "FileRef": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "pathB64": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "HistoryEntry": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "time": { "type": "integer" },
+        "trigger": { "type": "string" },
+        "label": { "type": ["string", "null"] },
+        "head": { "type": ["string", "null"] }
+      },
+      "required": ["id", "time", "trigger", "label", "head"],
+      "additionalProperties": false
+    },
+    "HistoryListParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "limit": { "type": "integer" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "HistoryListResult": {
+      "type": "object",
+      "properties": { "entries": { "type": "array", "items": { "$ref": "#/$defs/HistoryEntry" } } },
+      "required": ["entries"],
+      "additionalProperties": false
+    },
+    "SnapshotNowParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "label": { "type": "string" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "SnapshotNowResult": {
+      "type": "object",
+      "properties": { "entry": { "oneOf": [{ "$ref": "#/$defs/HistoryEntry" }, { "type": "null" }] } },
+      "required": ["entry"],
+      "additionalProperties": false
+    },
+    "RestoreParams": {
+      "type": "object",
+      "properties": {
+        "root": { "$ref": "#/$defs/Root" },
+        "id": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/FileRef" } }
+      },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "DiscardParams": {
+      "type": "object",
+      "properties": {
+        "root": { "$ref": "#/$defs/Root" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/FileRef" } },
+        "toHead": { "type": "boolean" }
+      },
+      "required": ["root", "files"],
       "additionalProperties": false
     },
     "BranchesResult": {
