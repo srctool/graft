@@ -1,6 +1,6 @@
 id = "srctool.graft"
 name = "Graft"
-version = "0.1.0"
+version = "0.1.1"
 api = "^0.7"                      # plugin API v0 until 1.0
 license = "GPL-3.0-or-later"
 
@@ -22,7 +22,8 @@ recommends = []
 
 [sidecar]
 command = "bin/graft-sidecar"     # per platform inside the .sprout
-keepAlive = false
+# Kept running: an idle-stopped sidecar takes no local history snapshots and watches no files.
+keepAlive = true
 
 # The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
 [[contributes.views]]

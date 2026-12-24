@@ -141,6 +141,15 @@ impl Server {
         params: Value,
         ctx: Context,
     ) -> Result<Value, RpcError> {
+        // The host stops an idle sidecar and starts a new one on the next call, which has nothing open, while the
+        // views still hold the roots they opened. A root that was closed stays closed, and `graft.activate` only
+        // chooses between what is open. `providers.call` and `mcp.call` open their own.
+        let root = params.get("root").and_then(Value::as_str);
+        if !matches!(method, "graft.open" | "graft.close" | "graft.activate")
+            && !root.is_some_and(|r| self.closed.lock().unwrap().contains(r))
+        {
+            self.open_for_caller(&params).await?;
+        }
         match method {
             "initialize" => {
                 Ok(json!({ "capabilities": { "graft": "s1", "methods": crate::METHODS } }))
@@ -212,9 +221,26 @@ impl Server {
         }
     }
 
+    /// Opens the root a request names when it isn't open: a view doesn't know the sidecar was restarted. Only a
+    /// `croft://` root, which the host places under Graft's permissions: a bare path would let any caller have git
+    /// run in a folder of its choosing (Threat Model).
+    async fn open_for_caller(self: &Arc<Self>, params: &Value) -> Result<(), RpcError> {
+        let Some(root) = params.get("root").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        if root.starts_with("croft://") && self.session(root).is_err() {
+            self.open(RootParams {
+                root: root.to_owned(),
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
     // ---------------------------------------------------------- session
 
     async fn open(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        self.closed.lock().unwrap().remove(&p.root);
         let path = self.resolve_root(&p.root).await?;
         let this = Arc::clone(self);
         let opened = blocking(move || this.sessions.open(&path)).await??;
@@ -237,6 +263,7 @@ impl Server {
     }
 
     async fn close(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        self.closed.lock().unwrap().insert(p.root.clone());
         // A root the host never placed has nothing to close.
         let Ok(path) = self.path_of(&p.root) else {
             return Ok(json!({}));

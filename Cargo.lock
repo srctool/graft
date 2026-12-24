@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "graft-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graft-core",
  "libc",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "graft-hosting"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graft-hosting",
  "serde",
@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "graft-sidecar"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64",
  "graft-core",

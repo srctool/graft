@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.1 (2026-12-24)
+
+- Fixed: after a few idle minutes, commit details and other panels failed with "That folder is not open in
+  Graft".
+
 ## 0.1.0 (2026-12-23)
 
 The first release of Graft as a Croft sprout. Needs Croft 0.7 and Git 2.38 or newer.

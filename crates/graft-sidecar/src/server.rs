@@ -40,7 +40,7 @@ const HOST_SCHEME: &str = "croft://";
 /// How long the host has to answer a request of ours.
 const HOST_TIMEOUT: Duration = Duration::from_secs(10);
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -116,6 +116,8 @@ pub struct Server {
     roots: Mutex<HashMap<String, PathBuf>>,
     /// The same, the other way round, for the events.
     names: Arc<Mutex<HashMap<PathBuf, String>>>,
+    /// Roots closed with `graft.close`, which a later call doesn't reopen.
+    pub(crate) closed: Mutex<HashSet<String>>,
     /// The host's watch on each placed root, by the root, to stop it on close.
     watches: Mutex<HashMap<String, String>>,
     /// Requests to the host that wait for an answer, by id.
@@ -198,6 +200,7 @@ impl Server {
                 inflight: Mutex::new(HashMap::new()),
                 roots: Mutex::new(HashMap::new()),
                 names,
+                closed: Mutex::default(),
                 watches: Mutex::new(HashMap::new()),
                 host_pending: Mutex::new(HashMap::new()),
                 host_next: AtomicU64::new(1),
