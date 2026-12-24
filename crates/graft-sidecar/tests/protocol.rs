@@ -1652,6 +1652,56 @@ async fn the_scm_interface_answers_status_diff_and_branch_and_nothing_else() {
     assert_eq!(unknown["code"], -32601);
 }
 
+#[tokio::test]
+async fn the_scm_interface_lists_worktrees_without_a_view_having_opened_the_root() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("trees");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    // One linked tree inside the main one, as `.worktree/` is, and one detached beside it.
+    repo.git(&["worktree", "add", "-q", "-b", "feat/x", ".worktree/x"]);
+    repo.git(&["worktree", "add", "-q", "--detach", ".worktree/y"]);
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    let inner = "croft://project/x";
+    client.places.insert(
+        inner.to_owned(),
+        repo.path()
+            .join(".worktree/x")
+            .to_string_lossy()
+            .into_owned(),
+    );
+
+    let call = |root: &str| json!({ "interface": "scm", "method": "worktrees", "params": { "root": root } });
+    let answer = client.ok("providers.call", call(CROFT_ROOT)).await;
+    check(&client.schema, "WorktreesResult", &answer, "scm worktrees");
+    let trees = answer["worktrees"].as_array().unwrap();
+    assert_eq!(trees.len(), 3);
+    assert_eq!(trees[0]["branch"], "main");
+    assert_eq!(trees[0]["main"], true);
+    assert_eq!(trees[0]["current"], true);
+    let linked = trees.iter().find(|t| t["branch"] == "feat/x").unwrap();
+    assert_eq!(linked["current"], false);
+    let detached = trees.iter().find(|t| t["detached"] == true).unwrap();
+    assert_eq!(detached["branch"], Value::Null);
+    assert_eq!(detached["head"], trees[0]["head"]);
+
+    let from_inside = client.ok("providers.call", call(inner)).await;
+    let current: Vec<&Value> = from_inside["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["current"] == true)
+        .collect();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0]["branch"], "feat/x");
+
+    // A bare path is not opened on a caller's say-so, even a repository's.
+    let other = sandbox.repo("other");
+    other.commit("init", |t| t.file("a.txt", "a\n"));
+    let refused = client.err("providers.call", call(&root(&other))).await;
+    assert_eq!(refused["data"]["code"], "GRAFT-S-SESSION-NOTOPEN");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {
