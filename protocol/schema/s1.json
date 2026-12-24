@@ -69,6 +69,10 @@
       "params": "CheckoutParams",
       "result": "CheckoutResult"
     },
+    "graft.worktree.list": {
+      "params": "RootParams",
+      "result": "WorktreesResult"
+    },
     "graft.graph": {
       "params": "GraphParams",
       "result": "GraphResult"
@@ -136,7 +140,8 @@
     "scm": {
       "status": "providers.call { interface: \"scm\", method: \"status\", params: { root } } answers as graft.status (StatusResult).",
       "diff": "providers.call { interface: \"scm\", method: \"diff\", params: { root, path, side } } answers as graft.diff (DiffResult).",
-      "branch": "providers.call { interface: \"scm\", method: \"branch\", params: { root } } answers as graft.snapshot (Snapshot). Croft has no schema for scm yet: these shapes are Graft's own until it does."
+      "branch": "providers.call { interface: \"scm\", method: \"branch\", params: { root } } answers as graft.snapshot (Snapshot). Croft has no schema for scm yet: these shapes are Graft's own until it does.",
+      "worktrees": "providers.call { interface: \"scm\", method: \"worktrees\", params: { root } } answers as graft.worktree.list (WorktreesResult). There is no switch method: Croft has no call that switches projects."
     }
   },
   "x-openers": {
@@ -1148,6 +1153,30 @@
         "tipTime",
         "worktree"
       ],
+      "additionalProperties": false
+    },
+    "Worktree": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "head": { "type": ["string", "null"] },
+        "branch": { "type": ["string", "null"] },
+        "current": { "type": "boolean" },
+        "main": { "type": "boolean" },
+        "bare": { "type": "boolean" },
+        "detached": { "type": "boolean" },
+        "locked": { "type": ["string", "null"] },
+        "prunable": { "type": ["string", "null"] }
+      },
+      "required": ["path", "head", "branch", "current", "main", "bare", "detached", "locked", "prunable"],
+      "additionalProperties": false
+    },
+    "WorktreesResult": {
+      "type": "object",
+      "properties": {
+        "worktrees": { "type": "array", "items": { "$ref": "#/$defs/Worktree" } }
+      },
+      "required": ["worktrees"],
       "additionalProperties": false
     },
     "BranchesResult": {

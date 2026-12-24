@@ -41,6 +41,7 @@ use graft_core::session::SessionError;
 use graft_core::stage::StageError;
 use graft_core::status::StatusError;
 use graft_core::sync::{RejectionKind, SyncError};
+use graft_core::worktree::WorktreeError;
 use regex::Regex;
 use serde_json::{json, Value};
 
@@ -309,6 +310,15 @@ impl From<CommitError> for RpcError {
                 "GIT-C-COMMIT-NOTHING",
                 "Nothing is staged. Stage some changes to commit them.",
             ),
+        }
+    }
+}
+
+impl From<WorktreeError> for RpcError {
+    fn from(error: WorktreeError) -> Self {
+        match error {
+            WorktreeError::Git(e) => e.into(),
+            WorktreeError::Parse(e) => e.into(),
         }
     }
 }

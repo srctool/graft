@@ -19,6 +19,7 @@ use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
 use graft_core::session::{Operation, Snapshot};
 use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
 use graft_core::text::GitPath;
+use graft_core::worktree::Worktree;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -524,6 +525,27 @@ pub fn branches_json(branches: &[Branch], recent: &[String]) -> Value {
             .collect()
     };
     json!({ "recent": recent, "local": pick(BranchKind::Local), "remote": pick(BranchKind::Remote) })
+}
+
+pub fn worktrees_json(list: &[Worktree], current: Option<usize>) -> Value {
+    let items: Vec<Value> = list
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            json!({
+                "path": w.path,
+                "head": w.head,
+                "branch": w.branch,
+                "current": current == Some(i),
+                "main": i == 0,
+                "bare": w.bare,
+                "detached": w.detached,
+                "locked": w.locked,
+                "prunable": w.prunable,
+            })
+        })
+        .collect();
+    json!({ "worktrees": items })
 }
 
 pub fn author_type_name(kind: AuthorType) -> &'static str {

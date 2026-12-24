@@ -271,6 +271,25 @@ export interface BranchesResult {
   remote: Branch[];
 }
 
+export interface Worktree {
+  path: string;
+  /** The commit checked out; null for a bare entry or a branch with no commit. */
+  head: string | null;
+  branch: string | null;
+  /** The working tree the asked root is in. */
+  current: boolean;
+  main: boolean;
+  bare: boolean;
+  detached: boolean;
+  /** The lock's reason, empty when none was given; null when not locked. */
+  locked: string | null;
+  prunable: string | null;
+}
+
+export interface WorktreesResult {
+  worktrees: Worktree[];
+}
+
 export interface CheckoutParams {
   root: Root;
   /** A local branch, or a remote one such as `origin/x` (creates `x` tracking it). */
@@ -644,6 +663,7 @@ export interface GraftMethods {
   "graft.push": { params: PushParams; result: PushResult };
   "graft.branches": { params: RootParams; result: BranchesResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
+  "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
@@ -692,6 +712,7 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.worktree.list",
   "graft.graph",
   "graft.commit.details",
   "graft.hosting.account",
