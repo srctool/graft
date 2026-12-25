@@ -2,6 +2,7 @@ id = "srctool.graft"
 name = "Graft"
 version = "0.1.0"
 api = "^0.7"                      # plugin API v0 until 1.0
+icon = "icon.svg"
 license = "GPL-3.0-or-later"
 
 [updates]
