@@ -38,6 +38,7 @@ export function mountGraph(
   store: GraphStore,
   branches?: () => Promise<BranchesResult>,
   showReflog?: () => void,
+  compare?: () => void,
 ): { page: () => number; dispose: () => void } {
   const bar = el("div", { class: "graph-bar" });
   const banner = el("div", { class: "rewrites" });
@@ -249,7 +250,7 @@ export function mountGraph(
     lastSelected = state.selected;
     schedule();
   });
-  const stopBar = branches ? mountToolbar(bar, store, branches) : undefined;
+  const stopBar = branches ? mountToolbar(bar, store, branches, compare) : undefined;
   resize();
   return {
     page,

@@ -30,6 +30,7 @@ const VIEWS: Record<string, string> = {
   "/issue/": join(REPO_ROOT, "views/issue/dist"),
   "/history/": join(REPO_ROOT, "views/history/dist"),
   "/reflog/": join(REPO_ROOT, "views/reflog/dist"),
+  "/compare/": join(REPO_ROOT, "views/compare/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -207,6 +208,7 @@ export interface Host {
   issuesUrl: string;
   historyUrl: string;
   reflogUrl: string;
+  compareUrl: string;
   issueUrl: string;
   github: FakeGithub;
   url: string;
@@ -312,7 +314,7 @@ const PAGE = `<!doctype html>
 </script>`;
 
 // A GitHub view alone: a list, or one pull request or issue (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
-type HostingView = "pulls" | "pull" | "issues" | "issue" | "history" | "reflog";
+type HostingView = "pulls" | "pull" | "issues" | "issue" | "history" | "reflog" | "compare";
 const hostingPage = (view: HostingView) => `<!doctype html>
 <meta charset="utf-8">
 <title>Graft test host: ${view}</title>
@@ -537,7 +539,8 @@ export async function startHost(
       url.pathname === "/issues-host" ||
       url.pathname === "/issue-host" ||
       url.pathname === "/history-host" ||
-      url.pathname === "/reflog-host"
+      url.pathname === "/reflog-host" ||
+      url.pathname === "/compare-host"
     ) {
       res.setHeader("Content-Type", "text/html");
       res.end(
@@ -576,6 +579,7 @@ export async function startHost(
     issueUrl: `http://127.0.0.1:${port}/issue-host`,
     historyUrl: `http://127.0.0.1:${port}/history-host`,
     reflogUrl: `http://127.0.0.1:${port}/reflog-host`,
+    compareUrl: `http://127.0.0.1:${port}/compare-host`,
     github,
     calls,
     replies,

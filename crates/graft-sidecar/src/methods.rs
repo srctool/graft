@@ -225,6 +225,8 @@ impl Server {
             "graft.reflog.branch" => self.reflog_branch(parse(params)?, &ctx).await,
             "graft.reflog.checkout" => self.reflog_checkout(parse(params)?, &ctx).await,
             "graft.reflog.restore" => self.reflog_restore(parse(params)?, &ctx).await,
+            "graft.compare" => self.compare(parse(params)?, &ctx).await,
+            "graft.compare.patch" => self.compare_patch(parse(params)?, &ctx).await,
             "graft.graph.find" => self.graph_find(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,

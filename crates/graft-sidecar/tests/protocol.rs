@@ -2113,6 +2113,48 @@ async fn the_reflog_lists_moves_and_puts_a_branch_back() {
     assert!(odd.is_err(), "{odd:?}");
 }
 
+#[tokio::test]
+async fn two_branches_are_compared_and_one_file_patched() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("compare");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["switch", "-q", "-c", "feature"]);
+    repo.commit("add b", |t| t.file("b.txt", "bee\n"));
+    repo.git(&["switch", "-q", "main"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let found = client
+        .ok(
+            "graft.compare",
+            json!({ "root": r, "base": "main", "target": "feature" }),
+        )
+        .await;
+    check(&client.schema, "CompareResult", &found, "compare");
+    assert_eq!(
+        (found["ahead"].as_u64(), found["behind"].as_u64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!(found["files"][0]["path"], "b.txt");
+    assert_eq!(found["conflicts"], json!([]));
+    let patch = client
+        .ok(
+            "graft.compare.patch",
+            json!({ "root": r, "base": "main", "target": "feature", "file": { "path": "b.txt" } }),
+        )
+        .await;
+    check(&client.schema, "ComparePatchResult", &patch, "patch");
+    assert!(patch["patch"].as_str().unwrap().contains("+bee"));
+    let odd = client
+        .call(
+            "graft.compare",
+            json!({ "root": r, "base": "main", "target": "--all" }),
+        )
+        .await;
+    assert!(odd.is_err(), "{odd:?}");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

@@ -17,6 +17,8 @@
 - Reflog: where `HEAD` and each branch have been, and the commits nothing points to any more. Check a commit
   out, start a branch on it, or put a branch back where it was.
 - Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
+- Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
+  whether a merge would conflict.
 
 ## 0.1.0 (2026-12-23)
 

@@ -37,10 +37,11 @@ export class GraphPanel {
   /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
   attach(app: HTMLElement): void {
     this.detach();
-    const mounted = mountGraph(app, this.store, this.#branches, () => {
-      const uri = `${this.root}?reflog=open`;
+    const openList = (list: "reflog" | "compare") => () => {
+      const uri = `${this.root}?${list}=open`;
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
-    });
+    };
+    const mounted = mountGraph(app, this.store, this.#branches, openList("reflog"), openList("compare"));
     this.#pageRows = mounted.page();
     this.#stop.push(mounted.dispose);
     // A commit, checkout or fetch moves HEAD or a ref: read the history again. The selection stays on its commit.

@@ -15,6 +15,7 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.signIn": "pulls",
   "srctool.graft.localHistory": "history",
   "srctool.graft.reflog": "reflog",
+  "srctool.graft.compare": "compare",
 };
 
 export const COMMANDS = Object.keys(LISTS);
