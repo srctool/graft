@@ -22,6 +22,7 @@ pub mod queue;
 pub mod reflog;
 pub mod refs;
 pub mod session;
+pub mod shelf;
 pub mod stage;
 pub mod stash;
 pub mod status;

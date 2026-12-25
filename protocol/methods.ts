@@ -704,6 +704,96 @@ export interface StashRenameParams extends StashParams {
   message: string;
 }
 
+export interface Shelf {
+  id: string;
+  /** The shelf commit; its diff against `base` is the shelf. */
+  commit: string;
+  base: string;
+  time: number;
+  name: string;
+  description: string;
+  branch: string | null;
+  changelist: string | null;
+  files: number;
+  /** Made by a newer Graft: it can only be read. */
+  newer: boolean;
+}
+
+export interface ShelfListResult {
+  /** Newest first. */
+  shelves: Shelf[];
+  /** Deleted in the last 30 days. */
+  deleted: Shelf[];
+}
+
+export interface ShelfParams {
+  root: Root;
+  id: string;
+}
+
+export interface ShelfFile {
+  path: string;
+  pathB64?: string;
+  status: string;
+}
+
+export interface ShelfFilesResult {
+  files: ShelfFile[];
+}
+
+export interface ShelveParams {
+  root: Root;
+  selection: SelectionItem[];
+  /** The context the hunk and line ids were read with. */
+  context?: number;
+  name: string;
+  description?: string;
+  changelist?: string;
+  /** Copy without removing from the working tree. */
+  keep?: boolean;
+  /** Take untracked files over 50 MB too. */
+  allowLarge?: boolean;
+}
+
+export interface ShelfIdResult {
+  id: string;
+}
+
+export interface ShelfRestoreParams extends ShelfParams {
+  /** Absent: everything. */
+  selection?: SelectionItem[];
+  context?: number;
+  /** Unshelve: what was restored leaves the shelf. */
+  remove?: boolean;
+}
+
+export interface ShelfRestoreResult {
+  result: "done" | "conflicts";
+}
+
+export interface ShelfNameParams extends ShelfParams {
+  name: string;
+}
+
+export interface ShelfRenameParams extends ShelfNameParams {
+  description?: string;
+}
+
+export interface ShelfMergeParams extends ShelfNameParams {
+  other: string;
+}
+
+export interface ShelfExportResult {
+  /** The patch file written at the top of the working tree. */
+  file: string;
+}
+
+export interface ShelfImportParams {
+  root: Root;
+  name: string;
+  patch: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -727,7 +817,7 @@ export interface GraphParams {
 
 export interface RefLabel {
   name: string;
-  kind: "local" | "remote" | "tag" | "stash";
+  kind: "local" | "remote" | "tag" | "stash" | "shelf";
   current: boolean;
 }
 
@@ -1368,6 +1458,17 @@ export interface GraftMethods {
   "graft.stash.restore": { params: StashParams; result: EmptyResult };
   "graft.stash.branch": { params: StashBranchParams; result: EmptyResult };
   "graft.stash.rename": { params: StashRenameParams; result: EmptyResult };
+  "graft.shelf.list": { params: RootParams; result: ShelfListResult };
+  "graft.shelf.files": { params: ShelfParams; result: ShelfFilesResult };
+  "graft.shelf.shelve": { params: ShelveParams; result: ShelfIdResult };
+  "graft.shelf.restore": { params: ShelfRestoreParams; result: ShelfRestoreResult };
+  "graft.shelf.toBranch": { params: ShelfNameParams; result: ShelfRestoreResult };
+  "graft.shelf.rename": { params: ShelfRenameParams; result: EmptyResult };
+  "graft.shelf.merge": { params: ShelfMergeParams; result: ShelfIdResult };
+  "graft.shelf.delete": { params: ShelfParams; result: EmptyResult };
+  "graft.shelf.undelete": { params: ShelfParams; result: EmptyResult };
+  "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
+  "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1455,6 +1556,17 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.shelf.list",
+  "graft.shelf.files",
+  "graft.shelf.shelve",
+  "graft.shelf.restore",
+  "graft.shelf.toBranch",
+  "graft.shelf.rename",
+  "graft.shelf.merge",
+  "graft.shelf.delete",
+  "graft.shelf.undelete",
+  "graft.shelf.export",
+  "graft.shelf.import",
   "graft.stash.list",
   "graft.stash.files",
   "graft.stash.push",

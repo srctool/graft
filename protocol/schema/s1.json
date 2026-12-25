@@ -209,6 +209,50 @@
       "params": "StashRenameParams",
       "result": "EmptyResult"
     },
+    "graft.shelf.list": {
+      "params": "RootParams",
+      "result": "ShelfListResult"
+    },
+    "graft.shelf.files": {
+      "params": "ShelfParams",
+      "result": "ShelfFilesResult"
+    },
+    "graft.shelf.shelve": {
+      "params": "ShelveParams",
+      "result": "ShelfIdResult"
+    },
+    "graft.shelf.restore": {
+      "params": "ShelfRestoreParams",
+      "result": "ShelfRestoreResult"
+    },
+    "graft.shelf.toBranch": {
+      "params": "ShelfNameParams",
+      "result": "ShelfRestoreResult"
+    },
+    "graft.shelf.rename": {
+      "params": "ShelfRenameParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.merge": {
+      "params": "ShelfMergeParams",
+      "result": "ShelfIdResult"
+    },
+    "graft.shelf.delete": {
+      "params": "ShelfParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.undelete": {
+      "params": "ShelfParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.export": {
+      "params": "ShelfParams",
+      "result": "ShelfExportResult"
+    },
+    "graft.shelf.import": {
+      "params": "ShelfImportParams",
+      "result": "ShelfIdResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -1570,6 +1614,326 @@
       ],
       "additionalProperties": false
     },
+    "Shelf": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "changelist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "newer": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "commit",
+        "base",
+        "time",
+        "name",
+        "description",
+        "branch",
+        "changelist",
+        "files",
+        "newer"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfListResult": {
+      "type": "object",
+      "properties": {
+        "shelves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shelf"
+          }
+        },
+        "deleted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shelf"
+          }
+        }
+      },
+      "required": [
+        "shelves",
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfFilesResult": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "pathB64": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "ShelveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "changelist": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "allowLarge": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "selection",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfIdResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRestoreParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remove": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRestoreResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfNameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfMergeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "other": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "other",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfExportResult": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfImportParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
     "EmptyResult": {
       "type": "object",
       "properties": {},
@@ -2839,7 +3203,8 @@
             "local",
             "remote",
             "tag",
-            "stash"
+            "stash",
+            "shelf"
           ]
         },
         "current": {

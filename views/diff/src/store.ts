@@ -394,7 +394,8 @@ export class DiffStore {
   /** Space: picks the row's changed lines, or drops them when all are picked. A hunk header picks the whole hunk. */
   toggleSelect(index = this.#state.cursor): void {
     const row = this.#state.rows[index];
-    if (!row || !actionOf(this.#state.target)) return;
+    // Lines can be picked where something can be done with them: staged, unstaged, or brought back from a shelf.
+    if (!row || !(actionOf(this.#state.target) || this.#state.target?.shelf)) return;
     const ids = rowIds(row);
     if (ids.length === 0) return;
     const next = new Set(this.#state.selected);
@@ -460,6 +461,32 @@ export class DiffStore {
       this.#seen = "";
       this.#set({ selected: new Set() });
       await this.#load(this.#state.cursor);
+    });
+  }
+
+  /** Brings the picked lines, or the hunk under the cursor, back from a shelf; `remove` takes them off it. */
+  unshelve(remove: boolean): Promise<void> {
+    const { target, selected, rows, cursor } = this.#state;
+    const shelf = target?.shelf;
+    const row = rows[cursor];
+    const part = selected.size > 0 ? { lines: [...selected] } : row && { hunks: [row.hunk.id] };
+    if (!target || !shelf || !part) return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null, notice: null });
+      try {
+        const { result } = await this.#sidecar.call("graft.shelf.restore", {
+          root: target.root,
+          id: shelf,
+          selection: [{ ...pathRef(target), ...part }],
+          context: CONTEXT,
+          remove,
+        });
+        const done = remove ? "Unshelved." : "Applied. The shelf is kept.";
+        this.#set({ notice: result === "conflicts" ? "It conflicts: resolve the file in Changes." : done });
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      this.#set({ selected: new Set() });
     });
   }
 

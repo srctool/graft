@@ -129,8 +129,8 @@ export function chipsOf(refs: RefLabel[]): Chip[] {
   for (const ref of refs.filter((r) => r.kind === "tag")) {
     chips.push({ text: ref.name, kind: "tag", current: false, paired: false });
   }
-  for (const ref of refs.filter((r) => r.kind === "stash")) {
-    chips.push({ text: ref.name, kind: "stash", current: false, paired: false });
+  for (const ref of refs.filter((r) => r.kind === "stash" || r.kind === "shelf")) {
+    chips.push({ text: ref.name, kind: ref.kind as "stash" | "shelf", current: false, paired: false });
   }
   // The checked-out branch first.
   return chips.sort((a, b) => Number(b.current) - Number(a.current));

@@ -19,6 +19,7 @@ mod oplog;
 mod reflog;
 mod refs;
 pub mod server;
+mod shelf;
 mod snapshots;
 mod stash;
 pub mod wire;
@@ -45,6 +46,17 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.shelf.list",
+    "graft.shelf.files",
+    "graft.shelf.shelve",
+    "graft.shelf.restore",
+    "graft.shelf.toBranch",
+    "graft.shelf.rename",
+    "graft.shelf.merge",
+    "graft.shelf.delete",
+    "graft.shelf.undelete",
+    "graft.shelf.export",
+    "graft.shelf.import",
     "graft.stash.list",
     "graft.stash.files",
     "graft.stash.push",

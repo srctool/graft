@@ -26,6 +26,7 @@ use graft_core::log::{
     People, SearchKind,
 };
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
+use graft_core::shelf::Shelves;
 use graft_core::stage::{apply_selection, Direction, Selection};
 use graft_core::stash::Stashes;
 use graft_core::status::{read_status, StatusOptions};
@@ -279,6 +280,17 @@ impl Server {
             "graft.stash.restore" => self.stash_restore(parse(params)?, &ctx).await,
             "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
             "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
+            "graft.shelf.list" => self.shelf_list(parse(params)?, &ctx).await,
+            "graft.shelf.files" => self.shelf_files(parse(params)?, &ctx).await,
+            "graft.shelf.shelve" => self.shelf_shelve(parse(params)?, &ctx).await,
+            "graft.shelf.restore" => self.shelf_restore(parse(params)?, &ctx).await,
+            "graft.shelf.toBranch" => self.shelf_to_branch(parse(params)?, &ctx).await,
+            "graft.shelf.rename" => self.shelf_rename(parse(params)?, &ctx).await,
+            "graft.shelf.merge" => self.shelf_merge(parse(params)?, &ctx).await,
+            "graft.shelf.delete" => self.shelf_delete(parse(params)?, &ctx).await,
+            "graft.shelf.undelete" => self.shelf_undelete(parse(params)?, &ctx).await,
+            "graft.shelf.export" => self.shelf_export(parse(params)?, &ctx).await,
+            "graft.shelf.import" => self.shelf_import(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
             "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
@@ -1007,6 +1019,17 @@ impl Server {
                         for (at, stash) in stashes.list()?.into_iter().enumerate() {
                             labels.entry(stash.base).or_default().push(json!({
                                 "name": format!("stash@{{{at}}}"), "kind": "stash", "current": false
+                            }));
+                        }
+                        let shelves = Shelves {
+                            runner: r.runner(),
+                            cwd: r.cwd(),
+                            git_dir: &git_dir,
+                            cancel: r.cancel_token(),
+                        };
+                        for shelf in shelves.list()? {
+                            labels.entry(shelf.base).or_default().push(json!({
+                                "name": format!("shelf: {}", shelf.name), "kind": "shelf", "current": false
                             }));
                         }
                         Ok(GraphData {

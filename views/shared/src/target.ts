@@ -27,6 +27,8 @@ export interface Target {
   untracked?: boolean;
   /** The file is in conflict: it opens in the merge editor. */
   conflict?: boolean;
+  /** The shelf the commit side is, so hunks and lines of it can be restored. */
+  shelf?: string;
 }
 
 /** Joins a folder under the project root into a root URI, one encoded segment at a time. */
@@ -67,6 +69,16 @@ export function conflictUri(root: string, file: { path: string; pathB64?: string
   return `${diffUri(root, file, "worktree", folder)}&conflict=1`;
 }
 
+/** A file of a shelf: the diff of its commit, with `shelf=<id>`. */
+export function shelfUri(
+  root: string,
+  file: { path: string; pathB64?: string | undefined },
+  commit: string,
+  shelf: string,
+): string {
+  return `${diffUri(root, file, { commit })}&shelf=${encodeURIComponent(shelf)}`;
+}
+
 /** The target a URI names, or `null` when it is not a diff of a file in a project. */
 export function parseDiffUri(uri: string): Target | null {
   let url: URL;
@@ -95,6 +107,7 @@ export function parseDiffUri(uri: string): Target | null {
     side,
     ...(url.searchParams.get("untracked") === "1" ? { untracked: true } : {}),
     ...(url.searchParams.get("conflict") === "1" ? { conflict: true } : {}),
+    ...(url.searchParams.get("shelf") ? { shelf: url.searchParams.get("shelf") as string } : {}),
   };
 }
 
