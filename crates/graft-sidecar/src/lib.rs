@@ -43,6 +43,8 @@ pub const METHODS: &[&str] = &[
     "graft.commit.details",
     "graft.reflog.list",
     "graft.reflog.lost",
+    "graft.reflog.rewrites",
+    "graft.reflog.dismiss",
     "graft.reflog.branch",
     "graft.reflog.checkout",
     "graft.reflog.restore",

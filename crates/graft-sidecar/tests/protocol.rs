@@ -2088,6 +2088,19 @@ async fn the_reflog_lists_moves_and_puts_a_branch_back() {
         .await;
     assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "");
 
+    repo.git(&["branch", "-q", "-f", "kept", "kept~1"]);
+    client.ok("graft.activate", json!({ "root": r })).await;
+    let moved = client
+        .ok("graft.reflog.rewrites", json!({ "root": r }))
+        .await;
+    check(&client.schema, "ReflogRewritesResult", &moved, "rewrites");
+    client
+        .ok(
+            "graft.reflog.dismiss",
+            json!({ "root": r, "branch": "kept" }),
+        )
+        .await;
+
     let lost = client.ok("graft.reflog.lost", json!({ "root": r })).await;
     check(&client.schema, "ReflogLostResult", &lost, "lost");
     assert_eq!(lost["commits"], json!([]));

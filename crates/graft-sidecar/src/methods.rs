@@ -220,6 +220,8 @@ impl Server {
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
             "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
+            "graft.reflog.rewrites" => self.reflog_rewrites(parse(params)?),
+            "graft.reflog.dismiss" => self.reflog_dismiss(parse(params)?),
             "graft.reflog.branch" => self.reflog_branch(parse(params)?, &ctx).await,
             "graft.reflog.checkout" => self.reflog_checkout(parse(params)?, &ctx).await,
             "graft.reflog.restore" => self.reflog_restore(parse(params)?, &ctx).await,

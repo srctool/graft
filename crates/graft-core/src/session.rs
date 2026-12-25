@@ -224,9 +224,25 @@ pub fn parse_git_version(text: &str) -> Option<(u32, u32)> {
     Some((numbers.next()?.parse().ok()?, numbers.next()?.parse().ok()?))
 }
 
+/// A local branch that something other than Graft moved off commits it had, or deleted while it had commits
+/// nothing else holds (Reflog and Recovery, External rewrite banner).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rewrite {
+    pub branch: String,
+    /// Where it was.
+    pub was: String,
+    /// Where it is now; `None` when it was deleted.
+    pub now: Option<String>,
+    /// How many commits it had that are no longer on it.
+    pub dropped: u32,
+}
+
 // ---------------------------------------------------------------- session
 
 struct State {
+    /// Each local branch's tip as of the last refresh; `None` before the first.
+    tips: Option<HashMap<String, String>>,
+    rewrites: Vec<Rewrite>,
     snapshot: Snapshot,
     entries: Status,
     refs_hash: u64,
@@ -261,7 +277,53 @@ impl Inner {
             .read(|| self.runner.run(command, &self.root, &self.cancel))
     }
 
+    /// Whether `ancestor` is part of `tip`'s history.
+    fn holds(&self, tip: &str, ancestor: &str) -> bool {
+        self.count(&[&format!("{tip}..{ancestor}")]) == Some(0)
+    }
+
+    fn count(&self, range: &[&str]) -> Option<u32> {
+        let mut args = vec!["rev-list", "--count"];
+        args.extend(range);
+        let out = self.read(&GitCommand::read(args)).ok()?;
+        String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    }
+
+    fn rewritten(
+        &self,
+        before: &HashMap<String, String>,
+        after: &HashMap<String, String>,
+    ) -> Vec<Rewrite> {
+        let mut found = Vec::new();
+        for (branch, was) in before {
+            let now = after.get(branch);
+            if now == Some(was) {
+                continue;
+            }
+            let dropped = match now {
+                Some(now) => self.count(&[&format!("{now}..{was}")]),
+                // Deleted: only what no branch, tag or remote still holds was lost with it.
+                None => self.count(&[was, "--not", "--branches", "--tags", "--remotes"]),
+            };
+            if let Some(dropped) = dropped.filter(|n| *n > 0) {
+                found.push(Rewrite {
+                    branch: branch.clone(),
+                    was: was.clone(),
+                    now: now.cloned(),
+                    dropped,
+                });
+            }
+        }
+        found.sort_by(|a, b| a.branch.cmp(&b.branch));
+        found
+    }
+
+    /// `own`: the refresh that follows a job of Graft's, whose moves are not reported.
     fn refresh(&self, scope: Scope, emit: bool) -> Result<(), SessionError> {
+        self.refresh_from(scope, emit, false)
+    }
+
+    fn refresh_from(&self, scope: Scope, emit: bool, own: bool) -> Result<(), SessionError> {
         let _one_at_a_time = self.refreshing.lock().unwrap();
         let status = match scope {
             Scope::Full => {
@@ -299,6 +361,14 @@ impl Inner {
         refs.stdout.hash(&mut hasher);
         let refs_hash = hasher.finish();
         let operation = detect_operation(&self.paths.git_dir);
+        let tips = local_tips(&refs.stdout);
+        // What Graft's own job moved is not news; anything else that moved is looked at.
+        let found = if own {
+            Vec::new()
+        } else {
+            let before = self.state.lock().unwrap().tips.clone();
+            before.map_or_else(Vec::new, |before| self.rewritten(&before, &tips))
+        };
 
         let (head, branch) = match &status.head {
             Some(Head::Branch { name, commit }) => (commit.clone(), Some(name.clone())),
@@ -314,6 +384,24 @@ impl Inner {
         {
             let mut state = self.state.lock().unwrap();
             let old = state.snapshot.clone();
+            for rewrite in found {
+                // The first place it was is the one to go back to.
+                if !state.rewrites.iter().any(|r| r.branch == rewrite.branch) {
+                    state.rewrites.push(rewrite);
+                }
+            }
+            // A branch that holds its old commits again has nothing left to say.
+            let settled: Vec<String> = state
+                .rewrites
+                .iter()
+                .filter(|r| {
+                    tips.get(&r.branch)
+                        .is_some_and(|tip| *tip == r.was || self.holds(tip, &r.was))
+                })
+                .map(|r| r.branch.clone())
+                .collect();
+            state.rewrites.retain(|r| !settled.contains(&r.branch));
+            state.tips = Some(tips);
             let snapshot = &mut state.snapshot;
             snapshot.head = head;
             snapshot.branch = branch;
@@ -402,6 +490,8 @@ impl Session {
             sink,
             cancel: CancelToken::new(),
             state: Mutex::new(State {
+                tips: None,
+                rewrites: Vec::new(),
                 snapshot: Snapshot::default(),
                 entries: Status::default(),
                 refs_hash: 0,
@@ -469,9 +559,11 @@ impl Session {
                 cwd: &inner.root,
                 cancel: &token,
             };
+            // What moved since the last look was not this job's doing.
+            let _ = inner.refresh(Scope::Refs, true);
             let result = job(&writer);
             // A failed refresh leaves the old snapshot; the next change or `refresh` tries again.
-            let _ = inner.refresh(Scope::Full, true);
+            let _ = inner.refresh_from(Scope::Full, true, true);
             result
         })
     }
@@ -487,6 +579,20 @@ impl Session {
                 cancel,
             })
         })
+    }
+
+    /// The branches rewritten from outside since the session opened, until put back or dismissed.
+    pub fn rewrites(&self) -> Vec<Rewrite> {
+        self.inner.state.lock().unwrap().rewrites.clone()
+    }
+
+    pub fn dismiss_rewrite(&self, branch: &str) {
+        self.inner
+            .state
+            .lock()
+            .unwrap()
+            .rewrites
+            .retain(|r| r.branch != branch);
     }
 
     /// Reads everything again now and reports what changed.
@@ -561,6 +667,17 @@ impl Writer<'_> {
     pub fn cancel_token(&self) -> &CancelToken {
         self.cancel
     }
+}
+
+/// `for-each-ref`'s local branches, by short name.
+fn local_tips(refs: &[u8]) -> HashMap<String, String> {
+    String::from_utf8_lossy(refs)
+        .lines()
+        .filter_map(|line| line.split_once('\0'))
+        .filter_map(|(name, id)| {
+            Some((name.strip_prefix("refs/heads/")?.to_owned(), id.to_owned()))
+        })
+        .collect()
 }
 
 /// The refresher thread: refs and operation changes at once, status changes after a quiet moment.

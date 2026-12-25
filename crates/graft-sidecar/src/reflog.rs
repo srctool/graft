@@ -91,6 +91,24 @@ impl Server {
         .await
     }
 
+    /// The branches moved from outside since the project was opened. It reads nothing: the session found them.
+    pub(crate) fn reflog_rewrites(&self, p: RootParams) -> Result<Value, RpcError> {
+        let rewrites: Vec<Value> = self
+            .session(&p.root)?
+            .rewrites()
+            .iter()
+            .map(
+                |r| json!({ "branch": r.branch, "was": r.was, "now": r.now, "dropped": r.dropped }),
+            )
+            .collect();
+        Ok(json!({ "rewrites": rewrites }))
+    }
+
+    pub(crate) fn reflog_dismiss(&self, p: ReflogDismissParams) -> Result<Value, RpcError> {
+        self.session(&p.root)?.dismiss_rewrite(&p.branch);
+        Ok(json!({}))
+    }
+
     /// Runs one of the ways back as a write, and answers with the repository as it is afterwards.
     async fn recover(
         self: &Arc<Self>,

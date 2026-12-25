@@ -257,3 +257,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-25): cherry-pick from an entry waits for S3, where cherry-pick and its conflicts are built. Cost if wrong: one more button.
 - Ruling (2026-12-25): the branch that is checked out is restored with `git reset --keep`, so uncommitted changes are never overwritten; a branch checked out in another worktree is refused. Cost if wrong: the user stashes or commits first.
 - Ruling (2026-12-25): "Find lost commits" lists every unreachable commit, newest 200, without local history's own snapshots. Cost if wrong: older ones are found from the terminal.
+- S2 reflog (#216) part 2: the outside-rewrite banner is built (`graft.reflog.rewrites`, `graft.reflog.dismiss`). Waits for review.
+- Ruling (2026-12-25): the banner covers what happens while the project is open; a rewrite made while Graft was closed is found in the reflog only, since nothing remembers the old tips. Cost if wrong: they are kept in the repository, which needs a storage format.
+- Ruling (2026-12-25): a deleted branch is reported when it had commits no other branch, tag or remote holds ("unpushed commits" of the note, and also unmerged ones). Cost if wrong: a few more notices.

@@ -494,6 +494,13 @@ pub struct ReflogRestoreParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReflogDismissParams {
+    pub root: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,
