@@ -22,6 +22,7 @@
 - Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
   whether a merge would conflict.
 - Shelves: put files, hunks or lines aside under a name; apply or unshelve all or part, to a new branch too; rename, merge, export and import patches, and 30 days to restore a deleted shelf.
+- Profiles: a name, email, signing and SSH key per profile, chosen by folder or remote rules or pinned to a repository, written into git's own configuration so every tool commits as the same person. Graft now asks for access to `~/.gitconfig` and `~/.config/graft`.
 - Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
 - Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
 - Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.

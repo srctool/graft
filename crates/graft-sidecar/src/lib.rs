@@ -16,6 +16,7 @@ mod integrate;
 mod mcp;
 mod methods;
 mod oplog;
+mod profile;
 mod reflog;
 mod refs;
 pub mod server;
@@ -45,6 +46,12 @@ pub const METHODS: &[&str] = &[
     "graft.pull",
     "graft.push",
     "graft.branches",
+    "graft.profile.list",
+    "graft.profile.save",
+    "graft.profile.delete",
+    "graft.profile.apply",
+    "graft.profile.pin",
+    "graft.profile.dropLocal",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",

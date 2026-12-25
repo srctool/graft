@@ -15,6 +15,8 @@ export interface Tools {
   clean(slot: HTMLElement, done: () => void): void;
   /** Branch and tag actions. */
   refs?(slot: HTMLElement, done: () => void): void;
+  /** The profiles dialog. */
+  profile?(slot: HTMLElement, done: () => void): void;
   /** The shelf dialog. */
   shelf?(slot: HTMLElement, done: () => void): void;
   /** The stash dialog. */

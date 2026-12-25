@@ -136,6 +136,8 @@ pub struct Server {
     ui_next: AtomicU64,
     /// The hosting account: what is known of it this run (never the token's text in a message or a log).
     pub(crate) hosting: crate::hosting::Hosting,
+    /// Where the profiles are; unset until [`Server::keep_profiles`], so a test never reaches the real home.
+    pub(crate) profiles: std::sync::OnceLock<crate::profile::Store>,
     /// How often each open repository gets a local history snapshot; `None` (the default) takes none.
     pub(crate) history_interval: Mutex<Option<Duration>>,
     out: mpsc::UnboundedSender<Vec<u8>>,
@@ -214,10 +216,23 @@ impl Server {
                 bar: Mutex::new((false, 0)),
                 ui_next: AtomicU64::new(1),
                 hosting: crate::hosting::Hosting::default(),
+                profiles: std::sync::OnceLock::new(),
                 out,
                 outbox: Mutex::new(Some(rx)),
             }
         })
+    }
+
+    /// Keeps the profiles in `dir`, with `global` as the user's git config. Set once.
+    pub fn keep_profiles(&self, dir: PathBuf, global: PathBuf) {
+        let _ = self.profiles.set(crate::profile::Store::new(dir, global));
+    }
+
+    /// The profiles where the user keeps them: `~/.config/graft` and `~/.gitconfig`.
+    pub fn keep_profiles_at_home(&self) {
+        if let Some((dir, global)) = crate::profile::default_places() {
+            self.keep_profiles(dir, global);
+        }
     }
 
     /// The projects open now, as a client named them (a `croft://` root stays one), in order.

@@ -794,6 +794,75 @@ export interface ShelfImportParams {
   patch: string;
 }
 
+export type SigningFormat = "none" | "gpg" | "ssh";
+
+export interface ProfileRule {
+  kind: "path" | "remote";
+  pattern: string;
+}
+
+export interface ProfileInput {
+  id?: string;
+  name: string;
+  userName: string;
+  userEmail: string;
+  signing?: SigningFormat;
+  signingKey?: string;
+  sshKey?: string;
+  rules?: ProfileRule[];
+}
+
+export interface Profile {
+  version: number;
+  id: string;
+  name: string;
+  userName: string;
+  userEmail: string;
+  signing: SigningFormat;
+  signingKey: string;
+  sshKey: string;
+  rules: ProfileRule[];
+}
+
+export interface ProfileSaveParams {
+  root: string;
+  profile: ProfileInput;
+}
+
+export interface ProfileParams {
+  root: string;
+  id: string;
+}
+
+export interface ProfileApplyParams {
+  root: string;
+  before: string;
+}
+
+export interface ProfilePinParams {
+  root: string;
+  id?: string;
+}
+
+export interface ProfileIdentity {
+  profile: string | null;
+  pinned: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  overridden: boolean;
+}
+
+export interface ProfileChange {
+  before: string;
+  after: string;
+}
+
+export interface ProfileState {
+  profiles: Profile[];
+  identity: ProfileIdentity;
+  pending: ProfileChange | null;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1469,6 +1538,12 @@ export interface GraftMethods {
   "graft.shelf.undelete": { params: ShelfParams; result: EmptyResult };
   "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
   "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
+  "graft.profile.list": { params: RootParams; result: ProfileState };
+  "graft.profile.save": { params: ProfileSaveParams; result: ProfileState };
+  "graft.profile.delete": { params: ProfileParams; result: ProfileState };
+  "graft.profile.apply": { params: ProfileApplyParams; result: ProfileState };
+  "graft.profile.pin": { params: ProfilePinParams; result: ProfileState };
+  "graft.profile.dropLocal": { params: RootParams; result: ProfileState };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1555,6 +1630,12 @@ export const METHODS = [
   "graft.pull",
   "graft.push",
   "graft.branches",
+  "graft.profile.list",
+  "graft.profile.save",
+  "graft.profile.delete",
+  "graft.profile.apply",
+  "graft.profile.pin",
+  "graft.profile.dropLocal",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",
