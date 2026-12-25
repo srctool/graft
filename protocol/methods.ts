@@ -545,7 +545,7 @@ export interface OperationParams {
 
 export interface IntegrateResult {
   /** `staged`: a squash merge's changes wait to be committed. `conflicts`: it stopped for the user. */
-  result: "done" | "upToDate" | "staged" | "conflicts";
+  result: "done" | "upToDate" | "staged" | "conflicts" | "stopped";
 }
 
 export interface ResetPreviewResult {
@@ -567,6 +567,43 @@ export interface OperationProgress {
 
 export interface OperationStatusResult {
   progress: OperationProgress | null;
+}
+
+export interface RebasePlanParams {
+  root: Root;
+  /** The oldest commit to replay. */
+  from: string;
+}
+
+export interface RebaseCommit {
+  id: string;
+  subject: string;
+  message: string;
+}
+
+export interface RebasePlanResult {
+  /** `HEAD` when the list was read. */
+  head: string;
+  /** Oldest first, as they are replayed. */
+  commits: RebaseCommit[];
+  /** Some are on the upstream already. */
+  pushed: boolean;
+}
+
+export type RebaseAction = "pick" | "reword" | "edit" | "squash" | "fixup" | "drop";
+
+export interface RebaseStep {
+  id: string;
+  action: RebaseAction;
+  /** The new message of a `reword`, or of the commit a `squash` makes. */
+  message?: string;
+}
+
+export interface RebaseInteractiveParams {
+  root: Root;
+  from: string;
+  head: string;
+  steps: RebaseStep[];
 }
 
 export interface CheckoutResult {
@@ -1217,6 +1254,8 @@ export interface GraftMethods {
   "graft.reset.preview": { params: ResetPreviewParams; result: ResetPreviewResult };
   "graft.operation.status": { params: RootParams; result: OperationStatusResult };
   "graft.operation.resume": { params: OperationParams; result: IntegrateResult };
+  "graft.rebase.plan": { params: RebasePlanParams; result: RebasePlanResult };
+  "graft.rebase.interactive": { params: RebaseInteractiveParams; result: IntegrateResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1304,6 +1343,8 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.rebase.plan",
+  "graft.rebase.interactive",
   "graft.merge",
   "graft.rebase",
   "graft.cherryPick",

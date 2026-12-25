@@ -91,9 +91,11 @@ export function refsDialog(sidecar: Sidecar, root: string): (slot: HTMLElement, 
         ? "Stopped on conflicts. Close this and fix them."
         : result === "upToDate"
           ? "Already up to date."
-          : result === "staged"
-            ? "The changes are staged. Commit them to finish."
-            : done;
+          : result === "stopped"
+            ? "Stopped where asked. Close this and continue from there."
+            : result === "staged"
+              ? "The changes are staged. Commit them to finish."
+              : done;
 
     /** Commits by their short id and subject. */
     const listed = (commits: { id: string; subject: string }[]) =>

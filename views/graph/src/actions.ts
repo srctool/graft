@@ -5,11 +5,13 @@
 
 import type { IntegrateResult, ResetPreviewResult, Root } from "@srctool/graft-protocol";
 import { button, el, type Sidecar } from "@srctool/graft-shared";
+import { rebaseEditor } from "./rebase.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function outcomeText(result: IntegrateResult["result"], done: string): string {
   if (result === "conflicts") return "Stopped on conflicts. Fix them in Changes, then continue or abort there.";
+  if (result === "stopped") return "Stopped at the commit to edit. Change it in Changes, then continue there.";
   return result === "upToDate" ? "There was nothing to apply." : done;
 }
 
@@ -47,6 +49,22 @@ export function commitActions(sidecar: Sidecar, root: Root): Actions {
       busy = false;
     }
   };
+
+  const rebase = (from: string) =>
+    run(async () => {
+      const plan = await sidecar.call("graft.rebase.plan", { root, from });
+      form.replaceChildren(
+        rebaseEditor(
+          sidecar,
+          root,
+          from,
+          plan,
+          (work) => void run(async () => outcomeText(await work(), "Rebased. Undo in Changes takes it back.")),
+          () => form.replaceChildren(),
+        ),
+      );
+      return "";
+    });
 
   const reset = (target: string) =>
     run(async () => {
@@ -109,7 +127,10 @@ export function commitActions(sidecar: Sidecar, root: Root): Actions {
           });
         }),
         ...(commits.length === 1
-          ? [button("Reset here…", "Reset the current branch here", () => void reset(first))]
+          ? [
+              button("Reset here…", "Reset the current branch here", () => void reset(first)),
+              button("Rebase from here…", "Interactive rebase from here", () => void rebase(first)),
+            ]
           : []),
       );
     },

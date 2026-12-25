@@ -6,7 +6,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use graft_core::integrate::{Integrate, IntegrateError, MergeOptions, Outcome, ResetMode, Resume};
+use graft_core::integrate::{
+    Action, Integrate, IntegrateError, MergeOptions, Outcome, ResetMode, Resume, Step,
+};
 use graft_core::session::{RepoPaths, Session, Writer};
 use serde_json::{json, Value};
 
@@ -31,6 +33,11 @@ impl From<IntegrateError> for RpcError {
                 "GIT-R-OPERATION-BUSY",
                 "A merge, rebase, cherry-pick or revert is waiting. Continue or abort it first.",
             ),
+            IntegrateError::Plan(_) => RpcError::new(error::CONFLICT, "GIT-R-REBASE-PLAN", text),
+            IntegrateError::Moved => RpcError::new(error::CONFLICT, "GIT-R-REBASE-MOVED", text),
+            IntegrateError::Io(_) => {
+                RpcError::new(error::GIT_FAILED, "GIT-R-REBASE-WRITEFAIL", text)
+            }
             IntegrateError::Idle => RpcError::new(
                 error::CONFLICT,
                 "GIT-R-OPERATION-NONE",
@@ -55,6 +62,7 @@ fn answer(outcome: Outcome) -> Value {
         Outcome::UpToDate => "upToDate",
         Outcome::Staged => "staged",
         Outcome::Conflicts => "conflicts",
+        Outcome::Stopped => "stopped",
     };
     json!({ "result": result })
 }
@@ -99,6 +107,57 @@ impl Server {
         let session = self.session(&p.root)?;
         change(session, ctx, "before rebase", move |i| {
             Ok(answer(i.rebase(&p.onto)?))
+        })
+        .await
+    }
+
+    pub(crate) async fn rebase_plan(
+        self: &Arc<Self>,
+        p: RebasePlanParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let git_dir = session.paths().git_dir.clone();
+        read(session, ctx, move |r| {
+            let plan = integrate(r, &git_dir).plan(&p.from)?;
+            let commits: Vec<Value> = plan
+                .commits
+                .iter()
+                .map(|c| json!({ "id": c.id, "subject": c.subject, "message": c.message }))
+                .collect();
+            Ok(json!({ "head": plan.head, "commits": commits, "pushed": plan.pushed }))
+        })
+        .await
+    }
+
+    pub(crate) async fn rebase_interactive(
+        self: &Arc<Self>,
+        p: RebaseInteractiveParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let steps = p
+            .steps
+            .into_iter()
+            .map(|s| {
+                let action = match s.action.as_str() {
+                    "pick" => Action::Pick,
+                    "reword" => Action::Reword,
+                    "edit" => Action::Edit,
+                    "squash" => Action::Squash,
+                    "fixup" => Action::Fixup,
+                    "drop" => Action::Drop,
+                    _ => return Err(RpcError::params("not a rebase action")),
+                };
+                Ok(Step {
+                    id: s.id,
+                    action,
+                    message: s.message,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let session = self.session(&p.root)?;
+        change(session, ctx, "before rebase", move |i| {
+            Ok(answer(i.interactive(&p.from, &p.head, &steps)?))
         })
         .await
     }
