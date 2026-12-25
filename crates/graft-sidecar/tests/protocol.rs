@@ -3172,6 +3172,17 @@ async fn an_ignore_file_is_edited_only_while_it_is_as_it_was_opened() {
     let r = root(&repo);
     let params = |target: &str| json!({ "root": r, "target": target });
 
+    let bundled = client.ok("graft.ignore.templates", json!({})).await;
+    assert!(bundled["names"]
+        .as_array()
+        .is_some_and(|n| n.contains(&json!("Rust"))));
+    let rust = client
+        .ok("graft.ignore.template", json!({ "name": "Rust" }))
+        .await;
+    assert!(rust["content"]
+        .as_str()
+        .is_some_and(|c| c.contains("target")));
+
     let empty = client.ok("graft.ignore.read", params("repository")).await;
     assert_eq!(empty["content"], "");
     client

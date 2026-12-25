@@ -141,6 +141,14 @@
       "params": "IgnoreSaveParams",
       "result": "EmptyResult"
     },
+    "graft.ignore.templates": {
+      "params": "IgnoreTemplatesParams",
+      "result": "IgnoreTemplatesResult"
+    },
+    "graft.ignore.template": {
+      "params": "IgnoreTemplateParams",
+      "result": "IgnoreTemplateResult"
+    },
     "graft.ignore.why": {
       "params": "IgnorePathParams",
       "result": "IgnoreWhyResult"
@@ -1584,6 +1592,50 @@
       },
       "required": [
         "file",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "IgnoreTemplatesParams": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "IgnoreTemplatesResult": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "names"
+      ],
+      "additionalProperties": false
+    },
+    "IgnoreTemplateParams": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "IgnoreTemplateResult": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
         "content"
       ],
       "additionalProperties": false

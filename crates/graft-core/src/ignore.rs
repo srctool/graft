@@ -4,9 +4,11 @@
 //! Ignore and clean (the Ignore and Clean note): adding patterns, asking why a file is ignored, untracking, and
 //! removing untracked files only after they were listed.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::git::{CancelToken, GitCommand, GitError, GitRunner};
 use crate::session::RepoPaths;
@@ -29,6 +31,35 @@ pub enum IgnoreError {
     NotText,
     #[error("the ignore file changed since it was opened")]
     Changed,
+}
+
+/// `github/gitignore`'s top-level templates (CC0-1.0); the file names the commit they were taken from.
+const TEMPLATES: &str = include_str!("../templates/gitignore.json");
+
+fn templates() -> &'static BTreeMap<String, String> {
+    #[derive(serde::Deserialize)]
+    struct Bundle {
+        templates: BTreeMap<String, String>,
+    }
+    static READ: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    // The file is part of the binary and a test reads it, so it does not fail here.
+    READ.get_or_init(|| {
+        serde_json::from_str::<Bundle>(TEMPLATES)
+            .map(|b| b.templates)
+            .unwrap_or_default()
+    })
+}
+
+/// The names of the bundled templates, in the order a list shows them.
+pub fn template_names() -> Vec<&'static str> {
+    let mut names: Vec<&str> = templates().keys().map(String::as_str).collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+}
+
+/// The text of one bundled template.
+pub fn template(name: &str) -> Option<&'static str> {
+    templates().get(name).map(String::as_str)
 }
 
 /// Where a pattern goes.
@@ -326,4 +357,22 @@ fn size_of(path: &Path) -> u64 {
     fs::read_dir(path)
         .map(|entries| entries.flatten().map(|e| size_of(&e.path())).sum())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_bundled_template_is_patterns_and_not_a_link_to_another() {
+        let names = template_names();
+        assert_eq!(names.len(), 164);
+        for name in names {
+            let text = template(name).unwrap_or_default();
+            let link = text.trim().ends_with(".gitignore") && !text.trim().contains('\n');
+            assert!(!text.is_empty() && !link, "{name}");
+        }
+        assert!(template("Rust").unwrap_or_default().contains("target"));
+        assert!(template("../Rust").is_none());
+    }
 }

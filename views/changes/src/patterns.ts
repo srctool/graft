@@ -77,3 +77,22 @@ export function deadNegation(lines: string[], at: number): string | null {
   }
   return null;
 }
+
+/**
+ * `current` with a template's lines added. A pattern the file already has is not added again, and a block of the
+ * template (lines between blank ones) with nothing new to add is left out, comments and all.
+ */
+export function mergeTemplate(current: string, template: string): string {
+  const have = new Set(current.split("\n").map((line) => line.trimEnd()));
+  const added: string[] = [];
+  for (const block of template.replace(/\r\n/g, "\n").split(/\n[ \t]*\n/)) {
+    const lines = block.split("\n").filter((line) => line.trim() !== "");
+    const fresh = lines.filter((line) => !have.has(line.trimEnd()));
+    const patterns = lines.filter((line) => lineKind(line) !== "comment");
+    const wanted = patterns.length > 0 ? fresh.some((line) => lineKind(line) !== "comment") : fresh.length > 0;
+    if (wanted) added.push(fresh.join("\n"));
+  }
+  if (added.length === 0) return current;
+  const before = current.replace(/\n+$/, "");
+  return `${before ? `${before}\n\n` : ""}${added.join("\n\n")}\n`;
+}

@@ -21,6 +21,8 @@
 - Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
 - Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
   whether a merge would conflict.
+- **Add a template…** in the ignore file editor adds one of GitHub's `.gitignore` templates, bundled with
+  Graft, without repeating lines the file already has.
 - Ignore an untracked file, its folder or its extension in `.gitignore`, `.git/info/exclude` or the global
   ignore file, and **Clean…** to delete the untracked or ignored files you tick.
 - **Undo** and **Redo** (`Mod+Z`, `Mod+Shift+Z`) for commits, branch switches, pulls and restores made in

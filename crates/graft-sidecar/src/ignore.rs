@@ -99,6 +99,15 @@ impl Server {
         .await
     }
 
+    pub(crate) async fn ignore_template(
+        self: &Arc<Self>,
+        p: IgnoreTemplateParams,
+    ) -> Result<Value, RpcError> {
+        let content = graft_core::ignore::template(&p.name)
+            .ok_or_else(|| RpcError::params("there is no template of that name"))?;
+        Ok(json!({ "content": content }))
+    }
+
     pub(crate) async fn ignore_read(
         self: &Arc<Self>,
         p: IgnoreReadParams,

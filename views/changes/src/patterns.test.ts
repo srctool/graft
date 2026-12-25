@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bytes, choices, deadNegation, escapePattern, lineKind } from "./patterns.ts";
+import { bytes, choices, deadNegation, escapePattern, lineKind, mergeTemplate } from "./patterns.ts";
 
 test("a file offers itself, its extension and its folder, with glob characters taken literally", () => {
   assert.deepEqual(
@@ -33,4 +33,11 @@ test("a negation under an ignored folder is called out, and one git can honour i
   assert.equal(deadNegation(["*.log", "!keep.log"], 1), null);
   assert.equal(deadNegation(["build/", "!build/", "!build/keep.txt"], 2), null);
   assert.equal(deadNegation(["!build/keep.txt", "build/"], 0), null);
+});
+
+test("a template adds only what the file does not have", () => {
+  const template = "# Logs\n*.log\n\n# Built\nbuild/\ndist/\n";
+  assert.equal(mergeTemplate("", template), template);
+  assert.equal(mergeTemplate("*.log\ndist/\n", template), "*.log\ndist/\n\n# Built\nbuild/\n");
+  assert.equal(mergeTemplate(template, template), template);
 });

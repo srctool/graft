@@ -673,6 +673,21 @@ export interface IgnoreSaveParams {
   before: string;
 }
 
+export type IgnoreTemplatesParams = Record<string, never>;
+
+export interface IgnoreTemplatesResult {
+  /** The bundled `github/gitignore` templates. */
+  names: string[];
+}
+
+export interface IgnoreTemplateParams {
+  name: string;
+}
+
+export interface IgnoreTemplateResult {
+  content: string;
+}
+
 export interface IgnorePathParams {
   root: Root;
   file: PathRef;
@@ -1063,6 +1078,8 @@ export interface GraftMethods {
   "graft.ignore.untrack": { params: IgnorePathParams; result: EmptyResult };
   "graft.ignore.read": { params: IgnoreReadParams; result: IgnoreReadResult };
   "graft.ignore.save": { params: IgnoreSaveParams; result: EmptyResult };
+  "graft.ignore.templates": { params: IgnoreTemplatesParams; result: IgnoreTemplatesResult };
+  "graft.ignore.template": { params: IgnoreTemplateParams; result: IgnoreTemplateResult };
   "graft.ignore.why": { params: IgnorePathParams; result: IgnoreWhyResult };
   "graft.clean.list": { params: CleanListParams; result: CleanListResult };
   "graft.clean.run": { params: CleanRunParams; result: EmptyResult };
@@ -1148,6 +1165,8 @@ export const METHODS = [
   "graft.ignore.why",
   "graft.ignore.read",
   "graft.ignore.save",
+  "graft.ignore.templates",
+  "graft.ignore.template",
   "graft.clean.list",
   "graft.clean.run",
   "graft.oplog.list",
