@@ -403,6 +403,11 @@ impl From<BranchError> for RpcError {
                 "GIT-R-BRANCH-EXISTS",
                 format!("A branch named {name} already exists."),
             ),
+            BranchError::TagMessage => RpcError::new(
+                INVALID_NAME,
+                "GIT-R-TAG-NOMESSAGE",
+                "A signed tag needs a message.",
+            ),
             BranchError::DirtyWorktree => RpcError::new(
                 DIRTY_WORKTREE,
                 "GIT-R-WORKTREE-DIRTY",

@@ -205,6 +205,7 @@ fn no_push_can_carry_a_plain_force() {
                         set_upstream,
                         force_with_lease,
                         follow_tags,
+                        expected: None,
                     };
                     let a = args(&push_command(&request).unwrap());
                     assert!(

@@ -18,6 +18,7 @@ pub mod log;
 pub mod oplog;
 pub mod queue;
 pub mod reflog;
+pub mod refs;
 pub mod session;
 pub mod stage;
 pub mod status;

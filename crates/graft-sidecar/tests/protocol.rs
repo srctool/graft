@@ -3207,3 +3207,53 @@ async fn an_ignore_file_is_edited_only_while_it_is_as_it_was_opened() {
     let kept = client.ok("graft.ignore.read", params("repository")).await;
     assert_eq!(kept["content"], "*.tmp\n");
 }
+
+#[tokio::test]
+async fn branches_and_tags_are_changed_and_a_deletion_can_be_undone() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("refs");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    client
+        .ok("graft.branch.create", json!({ "root": r, "name": "topic" }))
+        .await;
+    client
+        .ok(
+            "graft.branch.rename",
+            json!({ "root": r, "name": "topic", "to": "feature", "onRemote": false }),
+        )
+        .await;
+    client
+        .ok(
+            "graft.tag.create",
+            json!({ "root": r, "name": "v1", "message": "first", "sign": false }),
+        )
+        .await;
+    let tags = client.ok("graft.tags", json!({ "root": r })).await;
+    assert_eq!(tags["tags"][0]["name"], "v1");
+    assert_eq!(tags["remotes"], json!([]));
+
+    let gone = client
+        .ok(
+            "graft.branch.delete",
+            json!({ "root": r, "name": "feature", "force": false }),
+        )
+        .await;
+    assert_eq!(gone["deleted"], true);
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert!(repo
+        .git(&["branch", "--list", "feature"])
+        .contains("feature"));
+
+    client
+        .ok("graft.tag.checkout", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["branch", "--show-current"]), "");
+    client
+        .ok("graft.tag.delete", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["tag"]), "");
+}
