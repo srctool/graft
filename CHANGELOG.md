@@ -14,6 +14,8 @@
 - A tick on each file says what the commit takes, and **Commit and Push** does both.
 - Graph: search by message, author, hash, file path, changed text or author type; show all branches or the
   current one, hide remotes, follow first parents only, and solo or hide any branch.
+- Reflog: where `HEAD` and each branch have been, and the commits nothing points to any more. Check a commit
+  out, start a branch on it, or put a branch back where it was.
 
 ## 0.1.0 (2026-12-23)
 

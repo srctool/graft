@@ -108,7 +108,7 @@ pub(crate) fn history<'a>(w: &'a Writer<'_>, paths: &'a RepoPaths) -> History<'a
 
 /// A snapshot ahead of an operation that changes files. A snapshot that cannot be made never stops the
 /// operation (Local History).
-fn backup(w: &Writer<'_>, paths: &RepoPaths, trigger: &str) {
+pub(crate) fn backup(w: &Writer<'_>, paths: &RepoPaths, trigger: &str) {
     if let Err(error) = history(w, paths).take(trigger, None) {
         eprintln!("graft-sidecar: local history: {error}");
     }
@@ -218,6 +218,11 @@ impl Server {
             "graft.branches" => self.branches(parse(params)?, &ctx).await,
             "graft.worktree.list" => self.worktrees(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
+            "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
+            "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
+            "graft.reflog.branch" => self.reflog_branch(parse(params)?, &ctx).await,
+            "graft.reflog.checkout" => self.reflog_checkout(parse(params)?, &ctx).await,
+            "graft.reflog.restore" => self.reflog_restore(parse(params)?, &ctx).await,
             "graft.graph.find" => self.graph_find(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,

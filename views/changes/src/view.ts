@@ -20,6 +20,7 @@ export function mountChanges(
   store: ChangesStore,
   open: (row: Row) => void = () => {},
   history: () => void = () => {},
+  reflog: () => void = () => {},
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -42,7 +43,15 @@ export function mountChanges(
     else askMode();
   });
   const newList = button("New list", "New changelist", () => askName("New changelist", "", (n) => store.createList(n)));
-  toolbar.append(refresh, stageAll, unstageAll, mode, newList, button("Local history", "Local history", history));
+  toolbar.append(
+    refresh,
+    stageAll,
+    unstageAll,
+    mode,
+    newList,
+    button("Local history", "Local history", history),
+    button("Reflog", "Reflog", reflog),
+  );
   /** The row "Discard" asks about. */
   let asking: string | null = null;
   const ask = (row: Row | null) => {

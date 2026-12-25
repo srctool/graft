@@ -81,6 +81,26 @@
       "params": "GraphFindParams",
       "result": "GraphFindResult"
     },
+    "graft.reflog.list": {
+      "params": "ReflogListParams",
+      "result": "ReflogListResult"
+    },
+    "graft.reflog.lost": {
+      "params": "RootParams",
+      "result": "ReflogLostResult"
+    },
+    "graft.reflog.branch": {
+      "params": "ReflogBranchParams",
+      "result": "CheckoutResult"
+    },
+    "graft.reflog.checkout": {
+      "params": "ReflogCheckoutParams",
+      "result": "CheckoutResult"
+    },
+    "graft.reflog.restore": {
+      "params": "ReflogRestoreParams",
+      "result": "CheckoutResult"
+    },
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
@@ -1431,6 +1451,12 @@
       ],
       "additionalProperties": false
     },
+    "ReflogListParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ref": {"type": "string"}, "from": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 0}}, "required": ["root", "count"], "additionalProperties": false},
+    "ReflogListResult": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "string"}, "new": {"type": "string"}, "old": {"type": ["string", "null"]}, "time": {"type": "integer"}, "message": {"type": "string"}}, "required": ["ref", "new", "old", "time", "message"], "additionalProperties": false}}, "total": {"type": "integer"}}, "required": ["entries", "total"], "additionalProperties": false},
+    "ReflogLostResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "time": {"type": "integer"}, "author": {"type": "string"}, "subject": {"type": "string"}}, "required": ["hash", "time", "author", "subject"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
+    "ReflogBranchParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "name": {"type": "string"}, "commit": {"type": "string"}}, "required": ["root", "name", "commit"], "additionalProperties": false},
+    "ReflogCheckoutParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "commit": {"type": "string"}}, "required": ["root", "commit"], "additionalProperties": false},
+    "ReflogRestoreParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "branch": {"type": "string"}, "commit": {"type": "string"}}, "required": ["root", "branch", "commit"], "additionalProperties": false},
     "GraphFindParams": {
       "type": "object",
       "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },

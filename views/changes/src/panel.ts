@@ -101,11 +101,19 @@ export class ProjectPanel {
       );
       lookForPull();
     }
-    const history = () => {
-      const uri = `${this.root}?history=open`;
+    const openList = (list: "history" | "reflog") => {
+      const uri = `${this.root}?${list}=open`;
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     };
-    this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row), history));
+    this.#stop.push(
+      mountChanges(
+        pane,
+        this.store,
+        (row) => this.openDiff(row),
+        () => openList("history"),
+        () => openList("reflog"),
+      ),
+    );
     // What was typed for a list is kept when the panel is put away.
     this.#stop.push(() => void this.commitStore.saveDraft());
     // The guards look at what is staged: check again whenever the list of staged files changes.

@@ -119,6 +119,19 @@ part = "graft"
 view = "history"
 title = "Local history"
 
+# The reflog (S2): where HEAD and the branches have been, the commits nothing points to, and the ways back.
+[[contributes.views]]
+id = "reflog"
+part = "graft"
+area = "main"
+entry = "views/reflog/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "reflog"
+part = "graft"
+view = "reflog"
+title = "Reflog"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -153,6 +166,11 @@ title = "Graft: Sign in to GitHub"
 id = "srctool.graft.localHistory"
 part = "graft"
 title = "Graft: Local history"
+
+[[contributes.commands]]
+id = "srctool.graft.reflog"
+part = "graft"
+title = "Graft: Reflog"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
@@ -210,6 +228,7 @@ input = "protocol/mcp/commit.json"
 #   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
 #   issues: croft://local/<id>/?issues=open                              the list of issues
 #   history: croft://local/<id>/?history=open                            local history
+#   reflog: croft://local/<id>/?reflog=open                              the reflog
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -254,6 +273,14 @@ access = "read"
 part = "graft"
 id = "history"
 view = "history"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "reflog"
+view = "reflog"
 patterns = ["*"]
 rank = -10
 access = "read"

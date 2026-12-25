@@ -506,6 +506,61 @@ export interface GraphFindResult {
   total: number;
 }
 
+export interface ReflogListParams {
+  root: Root;
+  /** `HEAD` or `refs/heads/…`; every one of them when absent. */
+  ref?: string;
+  from?: number;
+  count: number;
+}
+
+/** One move of `HEAD` or of a local branch. */
+export interface ReflogEntry {
+  ref: string;
+  new: string;
+  /** Null for the ref's oldest entry, which the reflog doesn't say. */
+  old: string | null;
+  /** Unix seconds. */
+  time: number;
+  message: string;
+}
+
+export interface ReflogListResult {
+  /** Newest first. */
+  entries: ReflogEntry[];
+  total: number;
+}
+
+/** A commit no ref and no reflog points to. */
+export interface LostCommit {
+  hash: string;
+  time: number;
+  author: string;
+  subject: string;
+}
+
+export interface ReflogLostResult {
+  commits: LostCommit[];
+}
+
+export interface ReflogBranchParams {
+  root: Root;
+  name: string;
+  commit: string;
+}
+
+export interface ReflogCheckoutParams {
+  root: Root;
+  commit: string;
+}
+
+export interface ReflogRestoreParams {
+  root: Root;
+  /** A local branch, by its short name. */
+  branch: string;
+  commit: string;
+}
+
 export interface DetailsParams {
   root: Root;
   hash: string;
@@ -810,6 +865,11 @@ export interface GraftMethods {
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
   "graft.graph.find": { params: GraphFindParams; result: GraphFindResult };
+  "graft.reflog.list": { params: ReflogListParams; result: ReflogListResult };
+  "graft.reflog.lost": { params: RootParams; result: ReflogLostResult };
+  "graft.reflog.branch": { params: ReflogBranchParams; result: CheckoutResult };
+  "graft.reflog.checkout": { params: ReflogCheckoutParams; result: CheckoutResult };
+  "graft.reflog.restore": { params: ReflogRestoreParams; result: CheckoutResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.changelists.get": { params: RootParams; result: Changelists };
   "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
@@ -873,6 +933,11 @@ export const METHODS = [
   "graft.worktree.list",
   "graft.graph",
   "graft.graph.find",
+  "graft.reflog.list",
+  "graft.reflog.lost",
+  "graft.reflog.branch",
+  "graft.reflog.checkout",
+  "graft.reflog.restore",
   "graft.commit.details",
   "graft.changelists.get",
   "graft.changelists.setMode",

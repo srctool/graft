@@ -459,6 +459,41 @@ pub struct GraphFindParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReflogListParams {
+    pub root: String,
+    /// `HEAD` or `refs/heads/…`; every one of them when absent.
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub from: usize,
+    pub count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogBranchParams {
+    pub root: String,
+    pub name: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogCheckoutParams {
+    pub root: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogRestoreParams {
+    pub root: String,
+    pub branch: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,
