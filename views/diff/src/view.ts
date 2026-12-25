@@ -5,12 +5,12 @@
 
 import {
   button,
+  createMarkdownPane,
   type DiffRow,
   describe,
   el,
   hunkIds,
   lineCells,
-  mountMarkdown,
   oldSide,
   rowIds,
   sideName,
@@ -77,30 +77,10 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     }
   });
 
-  // A link in the rendered file: a `#heading` scrolls inside it, a web link asks first, a link to another file
-  // of the repository is not followed yet.
-  const linkAsk = el("div", { class: "problem-slot" });
-  preview.before(linkAsk);
-  const openLink = (link: { href: string; kind: string }) => {
-    if (link.kind === "external") {
-      const url = link.href;
-      const close = () => linkAsk.replaceChildren();
-      linkAsk.replaceChildren(
-        el("div", { class: "problem", attrs: { role: "alertdialog", "aria-label": "Open link" } }, [
-          el("p", { text: `Open ${url} in your browser?` }),
-          el("div", { class: "actions" }, [
-            button("Open", "Open the link", () => {
-              close();
-              void hooks.openExternal?.(url);
-            }),
-            button("Cancel", "Cancel", close),
-          ]),
-        ]),
-      );
-    } else if (link.kind === "relative") {
-      status.textContent = "Links to other files in the repository are not followed yet.";
-    }
-  };
+  const pane = createMarkdownPane({
+    ...store.reads,
+    ...(hooks.openExternal ? { openExternal: hooks.openExternal } : {}),
+  });
 
   list.addEventListener("keydown", (event) => {
     const mod = event.metaKey || event.ctrlKey;
@@ -223,14 +203,14 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     if (drawnPreview === p && drawnOld === old) return;
     drawnPreview = p;
     drawnOld = old;
-    if (p.phase === "ready") {
-      const page = el("div", { class: "preview-page" });
-      mountMarkdown(page, p.text, { onLink: openLink }, old ?? undefined);
+    if (p.phase === "ready" && state.target) {
       const note =
         old === null
           ? "The file changed while it was read, so its changes can't be marked. Reload to try again."
           : p.note;
-      preview.replaceChildren(...(note ? [el("p", { class: "preview-note", text: note })] : []), page);
+      const key = `${state.target.root} ${JSON.stringify(state.target.side)}`;
+      pane.show({ key, path: state.target.path, text: p.text, old: old ?? undefined, note });
+      if (pane.element.parentNode !== preview) preview.replaceChildren(pane.element);
     } else if (p.phase === "loading" || p.phase === "idle") {
       preview.replaceChildren(el("p", { class: "empty", text: "Reading the file…" }));
     } else if (p.problem) {
@@ -265,7 +245,6 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     modes.hidden = showing;
     list.hidden = showing;
     preview.hidden = !showing;
-    linkAsk.hidden = !showing;
     unified.setAttribute("aria-pressed", String(state.mode === "unified"));
     split.setAttribute("aria-pressed", String(state.mode === "split"));
     const count = state.selected.size;

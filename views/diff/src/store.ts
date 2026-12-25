@@ -11,8 +11,10 @@ import {
   hunkIds,
   isMarkdownPath,
   type Mode,
+  type PaneReads,
   pathRef,
   RpcFailure,
+  repoReads,
   rowIds,
   type Side,
   type Sidecar,
@@ -131,6 +133,15 @@ export class DiffStore {
 
   constructor(sidecar: Sidecar) {
     this.#sidecar = sidecar;
+  }
+
+  /** Other files of the repository, on the side the diff shows: links and images of the preview. */
+  get reads(): Pick<PaneReads, "read" | "image"> {
+    return repoReads(this.#sidecar, () => {
+      if (!this.#state.target) throw new Error("No file is open.");
+      const { root, side } = this.#state.target;
+      return { root, side };
+    });
   }
 
   get state(): State {

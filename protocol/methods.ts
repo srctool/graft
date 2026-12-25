@@ -125,6 +125,14 @@ export interface FileResult {
   size: number;
 }
 
+/** An image of the repository (png, jpg, gif, webp, svg), for a rendered Markdown file. */
+export interface FileImageResult {
+  base64: string;
+  mime: string;
+  /** Bytes on that side. */
+  size: number;
+}
+
 export interface DiffLine {
   /** Present on added and removed lines; the id to stage that line. */
   id: string | null;
@@ -1009,6 +1017,7 @@ export interface GraftMethods {
   "graft.status": { params: StatusParams; result: StatusResult };
   "graft.diff": { params: DiffParams; result: DiffResult };
   "graft.file": { params: FileParams; result: FileResult };
+  "graft.file.image": { params: FileParams; result: FileImageResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -1090,6 +1099,7 @@ export const METHODS = [
   "graft.status",
   "graft.diff",
   "graft.file",
+  "graft.file.image",
   "graft.stage",
   "graft.unstage",
   "graft.commit",

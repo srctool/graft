@@ -4,9 +4,19 @@
 /** The compare view's state: the two sides picked, what differs, and one file's changes. No DOM here. */
 
 import type { CommitFile, CompareResult } from "@srctool/graft-protocol";
-import { pathRef, type Sidecar } from "@srctool/graft-shared";
+import { isMarkdownPath, type PaneReads, pathRef, RpcFailure, repoReads, type Sidecar } from "@srctool/graft-shared";
 
 export type Tab = "files" | "ahead" | "behind";
+/** How a Markdown file is shown: the line diff, the new version rendered, or that with the differences marked. */
+export type FileView = "diff" | "preview" | "changes";
+
+export interface Preview {
+  path: string;
+  text: string;
+  /** The version before; null when the file is new or deleted, so there is nothing to mark against. */
+  old: string | null;
+  note: string | null;
+}
 
 export interface State {
   phase: "loading" | "ready" | "failed";
@@ -21,6 +31,10 @@ export interface State {
   /** The file open below the list, and its patch once read. */
   file: CommitFile | null;
   patch: string | null;
+  view: FileView;
+  /** The open file rendered; null while it is read or when `view` is `diff`. */
+  preview: Preview | null;
+  previewProblem: string | null;
   problem: string | null;
 }
 
@@ -42,6 +56,9 @@ export class CompareStore {
     comparing: false,
     file: null,
     patch: null,
+    view: "diff",
+    preview: null,
+    previewProblem: null,
     problem: null,
   };
 
@@ -87,8 +104,50 @@ export class CompareStore {
 
   accountChanged(): void {}
 
+  /** Links and images of a rendered file are read from the compare side, as the file is. */
+  get reads(): Pick<PaneReads, "read" | "image"> {
+    return repoReads(this.#sidecar, () => ({ root: this.#root, side: { commit: this.#state.target } }));
+  }
+
+  /** Whether the open file has a rendered form. */
+  get previewable(): boolean {
+    return this.#state.file !== null && isMarkdownPath(this.#state.file.path);
+  }
+
+  show(view: FileView): Promise<void> {
+    this.#set({ view });
+    return this.#loadPreview();
+  }
+
+  async #loadPreview(): Promise<void> {
+    const { file, view, base, target, direct, result } = this.#state;
+    if (view === "diff" || !file || !this.previewable) return;
+    const before = direct ? base : (result?.mergeBase ?? base);
+    const read = async (path: string, commit: string): Promise<string | null> => {
+      try {
+        return (await this.#sidecar.call("graft.file", { root: this.#root, path, side: { commit } })).text;
+      } catch (error) {
+        if (error instanceof RpcFailure && error.code === "GIT-R-FILE-NOTFOUND") return null;
+        throw error;
+      }
+    };
+    const stale = () => this.#state.file !== file || this.#state.target !== target || this.#state.base !== base;
+    try {
+      const [now, old] = await Promise.all([
+        read(file.path, target),
+        file.status === "added" ? Promise.resolve(null) : read(file.oldPath ?? file.path, before),
+      ]);
+      if (stale()) return;
+      const note = now === null ? "This file is deleted on this side; the version before is shown." : null;
+      const preview = { path: file.path, text: now ?? old ?? "", old: now === null ? null : old, note };
+      this.#set({ preview, previewProblem: null });
+    } catch (error) {
+      if (!stale()) this.#set({ preview: null, previewProblem: message(error) });
+    }
+  }
+
   pick(patch: { base?: string; target?: string; direct?: boolean }): Promise<void> {
-    this.#set({ ...patch, result: null, file: null, patch: null });
+    this.#set({ ...patch, result: null, file: null, patch: null, preview: null, previewProblem: null });
     return this.compare();
   }
 
@@ -120,7 +179,14 @@ export class CompareStore {
 
   async open(file: CommitFile): Promise<void> {
     const { base, target, direct } = this.#state;
-    this.#set({ file, patch: file.path === this.#state.file?.path ? this.#state.patch : null });
+    const again = file.path === this.#state.file?.path;
+    this.#set({
+      file,
+      patch: again ? this.#state.patch : null,
+      preview: again ? this.#state.preview : null,
+      previewProblem: null,
+    });
+    const rendered = this.#loadPreview();
     try {
       const { patch } = await this.#sidecar.call("graft.compare.patch", {
         root: this.#root,
@@ -134,5 +200,6 @@ export class CompareStore {
     } catch (error) {
       if (this.#state.file === file) this.#set({ problem: message(error) });
     }
+    await rendered;
   }
 }

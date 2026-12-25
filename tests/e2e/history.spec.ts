@@ -30,3 +30,26 @@ test("a deleted file comes back from a snapshot", async ({ page }) => {
     await host.close();
   }
 });
+
+test("a Markdown file is read as a snapshot has it", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "one\n" });
+  repo.write("notes.md", "# Then\n");
+  const host = await startHost(repo);
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(host.historyUrl);
+  const view = page.frameLocator("iframe[title=history]");
+  try {
+    await view.getByRole("textbox", { name: "Snapshot name" }).fill("first");
+    await view.getByRole("button", { name: "Snapshot now" }).click();
+    const snapshot = view.getByRole("button", { name: /^first/ });
+    await expect(snapshot).toBeVisible();
+    repo.write("notes.md", "# Now\n");
+    await snapshot.click();
+    await view.getByRole("button", { name: "Preview notes.md as it was" }).click();
+    await expect(view.getByRole("heading", { name: "Then" })).toBeVisible();
+    await view.getByRole("button", { name: "Close the preview" }).click();
+    await expect(view.getByRole("heading", { name: "Then" })).toHaveCount(0);
+  } finally {
+    await host.close();
+  }
+});

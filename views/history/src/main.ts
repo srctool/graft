@@ -6,13 +6,19 @@ import { HistoryStore } from "./store.ts";
 import { mountHistory } from "./view.ts";
 import "@srctool/graft-shared/hosting.css";
 import "@srctool/graft-shared/list.css";
+import "@srctool/graft-shared/markdown.css";
 import "./styles.css";
 
 const host = new ViewHost();
 const app = document.getElementById("app");
 if (!app) throw new Error("index.html has no #app");
 const sidecar = hostSidecar(host);
+// A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
+const openExternal = async (url: string) => {
+  await host.request("openers.open", { uri: url, target: "system" }).catch(() => {});
+};
 
 void startListView(host, app, "local history", "history", (root) => {
-  return new ListPanel(host, root, new HistoryStore(opening(sidecar, root), root), mountHistory);
+  const store = new HistoryStore(opening(sidecar, root), root);
+  return new ListPanel(host, root, store, (element, s) => mountHistory(element, s, { openExternal }));
 });

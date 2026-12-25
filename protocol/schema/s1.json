@@ -33,6 +33,10 @@
       "params": "FileParams",
       "result": "FileResult"
     },
+    "graft.file.image": {
+      "params": "FileParams",
+      "result": "FileImageResult"
+    },
     "graft.stage": {
       "params": "StageParams",
       "result": "StageResult"
@@ -865,6 +869,26 @@
       },
       "required": [
         "text",
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "FileImageResult": {
+      "type": "object",
+      "properties": {
+        "base64": {
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base64",
+        "mime",
         "size"
       ],
       "additionalProperties": false
