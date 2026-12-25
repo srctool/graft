@@ -654,6 +654,25 @@ export interface IgnoreAddResult {
   file: string;
 }
 
+export interface IgnoreReadParams {
+  root: Root;
+  target: IgnoreTarget;
+}
+
+export interface IgnoreReadResult {
+  file: string;
+  /** Empty when there is no file yet. */
+  content: string;
+}
+
+export interface IgnoreSaveParams {
+  root: Root;
+  target: IgnoreTarget;
+  content: string;
+  /** The text it was opened with: a file changed since is left alone (`GRAFT-S-IGNORE-CHANGED`). */
+  before: string;
+}
+
 export interface IgnorePathParams {
   root: Root;
   file: PathRef;
@@ -1042,6 +1061,8 @@ export interface GraftMethods {
   "graft.ignore.preview": { params: IgnorePreviewParams; result: IgnorePreviewResult };
   "graft.ignore.add": { params: IgnoreAddParams; result: IgnoreAddResult };
   "graft.ignore.untrack": { params: IgnorePathParams; result: EmptyResult };
+  "graft.ignore.read": { params: IgnoreReadParams; result: IgnoreReadResult };
+  "graft.ignore.save": { params: IgnoreSaveParams; result: EmptyResult };
   "graft.ignore.why": { params: IgnorePathParams; result: IgnoreWhyResult };
   "graft.clean.list": { params: CleanListParams; result: CleanListResult };
   "graft.clean.run": { params: CleanRunParams; result: EmptyResult };
@@ -1125,6 +1146,8 @@ export const METHODS = [
   "graft.ignore.add",
   "graft.ignore.untrack",
   "graft.ignore.why",
+  "graft.ignore.read",
+  "graft.ignore.save",
   "graft.clean.list",
   "graft.clean.run",
   "graft.oplog.list",

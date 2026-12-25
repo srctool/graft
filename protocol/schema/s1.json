@@ -133,6 +133,14 @@
       "params": "IgnorePathParams",
       "result": "EmptyResult"
     },
+    "graft.ignore.read": {
+      "params": "IgnoreReadParams",
+      "result": "IgnoreReadResult"
+    },
+    "graft.ignore.save": {
+      "params": "IgnoreSaveParams",
+      "result": "EmptyResult"
+    },
     "graft.ignore.why": {
       "params": "IgnorePathParams",
       "result": "IgnoreWhyResult"
@@ -1543,6 +1551,72 @@
     "IgnorePreviewResult": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "total": {"type": "integer"}}, "required": ["files", "total"], "additionalProperties": false},
     "IgnoreAddParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "pattern": {"type": "string"}, "target": {"type": "string", "enum": ["repository", "exclude", "global"]}}, "required": ["root", "pattern", "target"], "additionalProperties": false},
     "IgnoreAddResult": {"type": "object", "properties": {"file": {"type": "string"}}, "required": ["file"], "additionalProperties": false},
+    "IgnoreReadParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "repository",
+            "exclude",
+            "global"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "IgnoreReadResult": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "IgnoreSaveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "repository",
+            "exclude",
+            "global"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "target",
+        "content",
+        "before"
+      ],
+      "additionalProperties": false
+    },
     "IgnorePathParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "file": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "required": ["root", "file"], "additionalProperties": false},
     "IgnoreWhyResult": {"type": "object", "properties": {"reason": {"type": ["object", "null"], "properties": {"source": {"type": "string"}, "line": {"type": "integer"}, "pattern": {"type": "string"}}}}, "required": ["reason"], "additionalProperties": false},
     "CleanListParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ignored": {"type": "string", "enum": ["no", "also", "only"]}}, "required": ["root", "ignored"], "additionalProperties": false},

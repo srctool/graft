@@ -52,6 +52,8 @@ pub const METHODS: &[&str] = &[
     "graft.ignore.add",
     "graft.ignore.untrack",
     "graft.ignore.why",
+    "graft.ignore.read",
+    "graft.ignore.save",
     "graft.clean.list",
     "graft.clean.run",
     "graft.compare",

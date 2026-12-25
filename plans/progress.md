@@ -276,3 +276,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S2-8): search inside the preview (`Mod+F`) and syntax highlighting of fenced code are not built; highlighting waits for the diff view's highlighter (S1b-4), search for Croft's webview find. Cost if wrong: one task in the shared pane.
 - Ruling (S2-8): Compare's choice of view lasts while the view is open, not per repository across restarts (as in S1b-6). Cost if wrong: save it with the view state.
 - Not verified in S2-8: the real Croft host (that the views' frames allow `data:` images); Git 2.38 locally (CI `git-min`).
+
+- S2 (#220 part 2, the ignore file editor, 2026-12-25): ready for PM; built on `milestone/s2` at c6234fd. **Ignore files…** in Changes edits the root `.gitignore`, `.git/info/exclude` or the global file (new `graft.ignore.read` and `graft.ignore.save`; a file changed since it was opened, or a link in the repository, is not written). Comments and negations are colored.
+- Ruling (#220): the matches shown are those of the line with the caret, not of every line at once (one `git ls-files` per line would walk large ignored folders each time). Cost if wrong: a match count per line.
+- Ruling (#220): the dead-negation warning recognises folders named outright, not globs. Cost if wrong: a case without a warning; git's behaviour is unchanged.
+- Not built in #220: the bundled `github/gitignore` templates (downloading them waits for Wiki's yes), so #220 stays open. Not verified: the real Croft host; Git 2.38 locally (CI `git-min`).

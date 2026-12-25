@@ -42,3 +42,38 @@ export function bytes(size: number): string {
   }
   return `${value.toFixed(1)} ${units[at]}`;
 }
+
+export type LineKind = "blank" | "comment" | "negation" | "pattern";
+
+export function lineKind(line: string): LineKind {
+  if (line.trim() === "") return "blank";
+  if (line.startsWith("#")) return "comment";
+  return line.startsWith("!") ? "negation" : "pattern";
+}
+
+/**
+ * Why the `!` line at `at` cannot work: an earlier line ignores a folder above the file, and git does not look
+ * inside an ignored folder. Only folders named outright are recognised (`build/`, `/build`, `a/b/`); `null`
+ * when nothing is certain.
+ */
+export function deadNegation(lines: string[], at: number): string | null {
+  const line = lines[at] ?? "";
+  if (lineKind(line) !== "negation") return null;
+  const parts = line.slice(1).trimEnd().replace(/^\//, "").replace(/\/$/, "").split("/");
+  for (let depth = 1; depth < parts.length; depth++) {
+    const folder = parts.slice(0, depth).join("/");
+    const names = (rule: string) => {
+      const anchored = rule.replace(/^\//, "").replace(/\/$/, "");
+      // A bare name matches that folder at any depth.
+      return anchored === folder || (!rule.replace(/\/$/, "").includes("/") && anchored === parts[depth - 1]);
+    };
+    let by: string | null = null;
+    for (const earlier of lines.slice(0, at)) {
+      const kind = lineKind(earlier);
+      if (kind === "pattern" && names(earlier.trimEnd())) by = earlier.trimEnd();
+      if (kind === "negation" && names(earlier.slice(1).trimEnd())) by = null;
+    }
+    if (by) return `This cannot work: \`${by}\` ignores the folder, and git does not look inside an ignored folder.`;
+  }
+  return null;
+}

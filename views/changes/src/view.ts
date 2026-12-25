@@ -60,6 +60,11 @@ export function mountChanges(
     tools?.clean(confirm, closeTool);
   });
   clean.hidden = !tools;
+  const edit = button("Ignore files…", "Edit the ignore files", () => {
+    asking = null;
+    tools?.edit(confirm, closeTool);
+  });
+  edit.hidden = !tools;
   const undo = button("Undo", "Undo", () => void store.history("undo"));
   const redo = button("Redo", "Redo", () => void store.history("redo"));
   // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
@@ -74,6 +79,7 @@ export function mountChanges(
   toolbar.append(
     undo,
     redo,
+    edit,
     clean,
     refresh,
     stageAll,

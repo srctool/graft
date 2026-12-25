@@ -8,11 +8,13 @@
 
 import type { CleanEntry, Ignored, IgnoreTarget, WirePath } from "@srctool/graft-protocol";
 import { button, el, pathRef, type Sidecar } from "@srctool/graft-shared";
-import { bytes, choices } from "./patterns.ts";
+import { bytes, choices, deadNegation, lineKind } from "./patterns.ts";
 
 export interface Tools {
   ignore(slot: HTMLElement, file: WirePath, done: () => void): void;
   clean(slot: HTMLElement, done: () => void): void;
+  /** The editor of the three ignore files. */
+  edit(slot: HTMLElement, done: () => void): void;
 }
 
 const TARGETS: [IgnoreTarget, string][] = [
@@ -80,6 +82,118 @@ export function ignoreTools(sidecar: Sidecar, root: string): Tools {
         el("div", { class: "actions" }, [add, button("Cancel", "Cancel", done)]),
       ]);
       fill();
+    },
+
+    edit(slot, done) {
+      const target = el(
+        "select",
+        { attrs: { "aria-label": "Ignore file" } },
+        TARGETS.map(([value, text]) => el("option", { text, attrs: { value } })),
+      );
+      // The colored copy sits under the text box, which draws only the caret.
+      const colors = el("pre", { class: "colors", attrs: { "aria-hidden": "true" } });
+      const text = el("textarea", {
+        attrs: { "aria-label": "Patterns", spellcheck: "false", wrap: "off", rows: "10" },
+      });
+      const about = el("div", { class: "preview", attrs: { role: "status", "aria-live": "polite" } });
+      const problem = el("div", {});
+      const save = button("Save", "Save the ignore file", () => {
+        save.disabled = true;
+        const content = text.value === "" || text.value.endsWith("\n") ? text.value : `${text.value}\n`;
+        sidecar
+          .call("graft.ignore.save", {
+            root,
+            target: target.value as IgnoreTarget,
+            content: content.replace(/\n/g, eol),
+            before,
+          })
+          .then(done, (error) => {
+            problem.replaceChildren(alert(message(error)));
+            save.disabled = false;
+          });
+      });
+      let before = "";
+      let eol = "\n";
+      let asked = 0;
+      let line = -1;
+      const paint = () => {
+        const lines = text.value.split("\n");
+        colors.replaceChildren(...lines.map((l) => el("span", { class: lineKind(l), text: `${l}\n` })));
+      };
+      /** What the line with the caret does; asked again only when it is another line or it changed. */
+      let shown = "";
+      const look = async () => {
+        const lines = text.value.split("\n");
+        line = text.value.slice(0, text.selectionStart).split("\n").length - 1;
+        const now = lines[line] ?? "";
+        const dead = deadNegation(lines, line);
+        const kind = lineKind(now);
+        const key = `${line} ${now} ${dead ?? ""}`;
+        if (key === shown) return;
+        shown = key;
+        const mine = ++asked;
+        if (dead) {
+          about.textContent = dead;
+          return;
+        }
+        if (kind === "blank" || kind === "comment") return about.replaceChildren();
+        try {
+          const found = await sidecar.call("graft.ignore.preview", {
+            root,
+            pattern: kind === "negation" ? now.slice(1) : now,
+          });
+          if (mine !== asked) return;
+          const names = found.files.slice(0, 5).map((f) => f.path);
+          const more = found.total > 5 ? ` and ${found.total - 5} more` : "";
+          const verb = kind === "negation" ? "Keeps" : "Matches";
+          about.textContent =
+            found.total === 0 ? `Line ${line + 1} matches no untracked file.` : `${verb} ${names.join(", ")}${more}.`;
+        } catch (error) {
+          if (mine === asked) about.textContent = message(error);
+        }
+      };
+      text.addEventListener("input", () => {
+        paint();
+        void look();
+      });
+      for (const event of ["keyup", "click"]) text.addEventListener(event, () => void look());
+      text.addEventListener("scroll", () => {
+        colors.scrollTop = text.scrollTop;
+        colors.scrollLeft = text.scrollLeft;
+      });
+      let reads = 0;
+      const read = async () => {
+        const mine = ++reads;
+        save.disabled = true;
+        text.disabled = true;
+        problem.replaceChildren();
+        try {
+          const found = await sidecar.call("graft.ignore.read", { root, target: target.value as IgnoreTarget });
+          if (mine !== reads) return;
+          before = found.content;
+          eol = before.includes("\r\n") ? "\r\n" : "\n";
+          text.value = before.replace(/\r\n/g, "\n");
+          text.disabled = false;
+          save.disabled = false;
+          shown = "";
+          about.replaceChildren();
+          paint();
+        } catch (error) {
+          if (mine !== reads) return;
+          text.value = "";
+          paint();
+          problem.replaceChildren(alert(message(error)));
+        }
+      };
+      target.addEventListener("change", () => void read());
+      dialog(slot, "Ignore files", [
+        target,
+        el("div", { class: "editor" }, [colors, text]),
+        about,
+        problem,
+        el("div", { class: "actions" }, [save, button("Cancel", "Cancel", done)]),
+      ]);
+      void read();
     },
 
     clean(slot, done) {

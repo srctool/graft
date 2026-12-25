@@ -23,6 +23,12 @@ impl From<IgnoreError> for RpcError {
         match error {
             IgnoreError::Git(e) => e.into(),
             IgnoreError::Pattern => RpcError::params(text),
+            IgnoreError::Changed => {
+                RpcError::new(error::GIT_FAILED, "GRAFT-S-IGNORE-CHANGED", text)
+            }
+            IgnoreError::NotText => {
+                RpcError::new(error::FILE_NOT_TEXT, "GRAFT-S-FILE-NOTTEXT", text)
+            }
             IgnoreError::Link(_) | IgnoreError::NoGlobalFile | IgnoreError::Io(_) => {
                 RpcError::new(error::GIT_FAILED, "GRAFT-S-IGNORE-WRITEFAIL", text)
             }
@@ -35,6 +41,15 @@ fn ignore<'a>(w: &'a Writer<'_>, paths: &'a RepoPaths) -> Ignore<'a> {
         runner: w.runner(),
         paths,
         cancel: w.cancel_token(),
+    }
+}
+
+fn target(name: &str) -> Result<Target, RpcError> {
+    match name {
+        "repository" => Ok(Target::Repository),
+        "exclude" => Ok(Target::Exclude),
+        "global" => Ok(Target::Global),
+        _ => Err(RpcError::params("target is repository, exclude or global")),
     }
 }
 
@@ -74,17 +89,42 @@ impl Server {
         p: IgnoreAddParams,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
-        let target = match p.target.as_str() {
-            "repository" => Target::Repository,
-            "exclude" => Target::Exclude,
-            "global" => Target::Global,
-            _ => return Err(RpcError::params("target is repository, exclude or global")),
-        };
+        let target = target(&p.target)?;
         let session = self.session(&p.root)?;
         let paths = session.paths().clone();
         write(session, ctx, move |w| {
             let file = ignore(w, &paths).add(&p.pattern, target)?;
             Ok(json!({ "file": file.to_string_lossy() }))
+        })
+        .await
+    }
+
+    pub(crate) async fn ignore_read(
+        self: &Arc<Self>,
+        p: IgnoreReadParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let target = target(&p.target)?;
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        read(session, ctx, move |r| {
+            let (file, content) = ignore(r, &paths).read(target)?;
+            Ok(json!({ "file": file.to_string_lossy(), "content": content }))
+        })
+        .await
+    }
+
+    pub(crate) async fn ignore_save(
+        self: &Arc<Self>,
+        p: IgnoreSaveParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let target = target(&p.target)?;
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        write(session, ctx, move |w| {
+            ignore(w, &paths).save(target, &p.content, &p.before)?;
+            Ok(json!({}))
         })
         .await
     }
