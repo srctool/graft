@@ -260,3 +260,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S2 reflog (#216) part 2: the outside-rewrite banner is built (`graft.reflog.rewrites`, `graft.reflog.dismiss`). Waits for review.
 - Ruling (2026-12-25): the banner covers what happens while the project is open; a rewrite made while Graft was closed is found in the reflog only, since nothing remembers the old tips. Cost if wrong: they are kept in the repository, which needs a storage format.
 - Ruling (2026-12-25): a deleted branch is reported when it had commits no other branch, tag or remote holds ("unpushed commits" of the note, and also unmerged ones). Cost if wrong: a few more notices.
+- S2 compare branches (#215): built (`graft.compare`, `graft.compare.patch`, `views/compare`). Waits for review.
+- Ruling (2026-12-25): a file's changes are shown inside the compare view, unified, rather than in a diff tab, which takes one commit only. Cost if wrong: the diff view learns a range.
+- Ruling (2026-12-25): comparing working copies waits for Agent Worktrees, and PR heads, "create a pull request", cherry-pick and patch export for the milestones that build them. Cost if wrong: each is added to this view.

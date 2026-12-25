@@ -204,6 +204,15 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  views/compare:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
+
   views/diff:
     dependencies:
       '@srctool/graft-protocol':

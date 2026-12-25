@@ -579,6 +579,48 @@ export interface ReflogRestoreParams {
   commit: string;
 }
 
+export interface CompareParams {
+  root: Root;
+  /** A branch, tag or commit: the side compared against. */
+  base: string;
+  target: string;
+  /** The trees as they are now, rather than what the target changed since the merge base. */
+  direct?: boolean;
+}
+
+export interface CompareCommit {
+  hash: string;
+  time: number;
+  author: string;
+  subject: string;
+}
+
+export interface CompareResult {
+  /** The two commits compared. */
+  base: string;
+  target: string;
+  /** Null when they share no history. */
+  mergeBase: string | null;
+  ahead: number;
+  behind: number;
+  /** The newest 500 of each side. */
+  aheadCommits: CompareCommit[];
+  behindCommits: CompareCommit[];
+  files: CommitFile[];
+  /** What a merge of the target into the base would leave in conflict; null when it can't be tried. */
+  conflicts: WirePath[] | null;
+}
+
+export interface ComparePatchParams extends CompareParams {
+  file: PathRef;
+  /** Where the file was before a rename. */
+  oldFile?: PathRef;
+}
+
+export interface ComparePatchResult {
+  patch: string;
+}
+
 export interface DetailsParams {
   root: Root;
   hash: string;
@@ -890,6 +932,8 @@ export interface GraftMethods {
   "graft.reflog.branch": { params: ReflogBranchParams; result: CheckoutResult };
   "graft.reflog.checkout": { params: ReflogCheckoutParams; result: CheckoutResult };
   "graft.reflog.restore": { params: ReflogRestoreParams; result: CheckoutResult };
+  "graft.compare": { params: CompareParams; result: CompareResult };
+  "graft.compare.patch": { params: ComparePatchParams; result: ComparePatchResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.changelists.get": { params: RootParams; result: Changelists };
   "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
@@ -960,6 +1004,8 @@ export const METHODS = [
   "graft.reflog.branch",
   "graft.reflog.checkout",
   "graft.reflog.restore",
+  "graft.compare",
+  "graft.compare.patch",
   "graft.commit.details",
   "graft.changelists.get",
   "graft.changelists.setMode",

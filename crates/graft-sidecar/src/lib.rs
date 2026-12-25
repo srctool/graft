@@ -5,6 +5,7 @@
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
 mod changelists;
+mod compare;
 mod contrib;
 pub mod error;
 pub mod frame;
@@ -41,6 +42,8 @@ pub const METHODS: &[&str] = &[
     "graft.graph",
     "graft.graph.find",
     "graft.commit.details",
+    "graft.compare",
+    "graft.compare.patch",
     "graft.reflog.list",
     "graft.reflog.lost",
     "graft.reflog.rewrites",

@@ -109,6 +109,14 @@
       "params": "ReflogRestoreParams",
       "result": "CheckoutResult"
     },
+    "graft.compare": {
+      "params": "CompareParams",
+      "result": "CompareResult"
+    },
+    "graft.compare.patch": {
+      "params": "ComparePatchParams",
+      "result": "ComparePatchResult"
+    },
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
@@ -1467,6 +1475,10 @@
     "ReflogRestoreParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "branch": {"type": "string"}, "commit": {"type": "string"}}, "required": ["root", "branch", "commit"], "additionalProperties": false},
     "ReflogRewritesResult": {"type": "object", "properties": {"rewrites": {"type": "array", "items": {"type": "object", "properties": {"branch": {"type": "string"}, "was": {"type": "string"}, "now": {"type": ["string", "null"]}, "dropped": {"type": "integer"}}, "required": ["branch", "was", "now", "dropped"], "additionalProperties": false}}}, "required": ["rewrites"], "additionalProperties": false},
     "ReflogDismissParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "branch": {"type": "string"}}, "required": ["root", "branch"], "additionalProperties": false},
+    "CompareParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "base": {"type": "string"}, "target": {"type": "string"}, "direct": {"type": "boolean"}}, "required": ["root", "base", "target"], "additionalProperties": false},
+    "CompareResult": {"type": "object", "properties": {"base": {"type": "string"}, "target": {"type": "string"}, "mergeBase": {"type": ["string", "null"]}, "ahead": {"type": "integer"}, "behind": {"type": "integer"}, "aheadCommits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "time": {"type": "integer"}, "author": {"type": "string"}, "subject": {"type": "string"}}, "required": ["hash", "time", "author", "subject"], "additionalProperties": false}}, "behindCommits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "time": {"type": "integer"}, "author": {"type": "string"}, "subject": {"type": "string"}}, "required": ["hash", "time", "author", "subject"], "additionalProperties": false}}, "files": {"type": "array", "items": {"$ref": "#/$defs/CommitFile"}}, "conflicts": {"type": ["array", "null"], "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}}, "required": ["base", "target", "mergeBase", "ahead", "behind", "aheadCommits", "behindCommits", "files", "conflicts"], "additionalProperties": false},
+    "ComparePatchParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "base": {"type": "string"}, "target": {"type": "string"}, "direct": {"type": "boolean"}, "file": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}, "oldFile": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "required": ["root", "base", "target", "file"], "additionalProperties": false},
+    "ComparePatchResult": {"type": "object", "properties": {"patch": {"type": "string"}}, "required": ["patch"], "additionalProperties": false},
     "GraphFindParams": {
       "type": "object",
       "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },

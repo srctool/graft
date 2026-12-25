@@ -62,6 +62,8 @@ pub struct GitCommand {
     args: Vec<OsString>,
     access: Access,
     input: Option<Vec<u8>>,
+    /// An exit code besides 0 that is an answer, not a failure.
+    answer_code: Option<i32>,
 }
 
 impl GitCommand {
@@ -92,7 +94,14 @@ impl GitCommand {
             args: args.into_iter().map(|a| a.as_ref().to_owned()).collect(),
             access,
             input: None,
+            answer_code: None,
         }
+    }
+
+    /// Takes `code` as success too: `merge-tree` exits 1 to say there are conflicts, and lists them on stdout.
+    pub fn allowing_exit(mut self, code: i32) -> Self {
+        self.answer_code = Some(code);
+        self
     }
 
     /// Bytes written to the process's stdin, which is then closed.
@@ -293,7 +302,7 @@ impl GitRunner {
                 .expect("stdin writer thread panicked")
                 .map_err(GitError::Io)?;
         }
-        if status.success() {
+        if status.success() || (cmd.answer_code.is_some() && status.code() == cmd.answer_code) {
             Ok(GitOutput { stdout, stderr })
         } else {
             Err(GitError::Failed {

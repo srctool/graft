@@ -37,6 +37,7 @@ export function mountToolbar(
   host: HTMLElement,
   store: GraphStore,
   branches: () => Promise<BranchesResult>,
+  compare?: () => void,
 ): () => void {
   const kind = el(
     "select",
@@ -135,6 +136,7 @@ export function mountToolbar(
       check("Hide remotes", "hideRemotes"),
       check("First parent", "firstParent"),
       open,
+      ...(compare ? [button("Compare…", "Compare branches", compare)] : []),
     ]),
     list,
   );

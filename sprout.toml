@@ -132,6 +132,19 @@ part = "graft"
 view = "reflog"
 title = "Reflog"
 
+# Compare branches (S2): what each side has that the other doesn't, and whether they would merge.
+[[contributes.views]]
+id = "compare"
+part = "graft"
+area = "main"
+entry = "views/compare/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "compare"
+part = "graft"
+view = "compare"
+title = "Compare"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -171,6 +184,11 @@ title = "Graft: Local history"
 id = "srctool.graft.reflog"
 part = "graft"
 title = "Graft: Reflog"
+
+[[contributes.commands]]
+id = "srctool.graft.compare"
+part = "graft"
+title = "Graft: Compare branches"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
@@ -229,6 +247,7 @@ input = "protocol/mcp/commit.json"
 #   issues: croft://local/<id>/?issues=open                              the list of issues
 #   history: croft://local/<id>/?history=open                            local history
 #   reflog: croft://local/<id>/?reflog=open                              the reflog
+#   compare: croft://local/<id>/?compare=open                            compare branches
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -281,6 +300,14 @@ access = "read"
 part = "graft"
 id = "reflog"
 view = "reflog"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "compare"
+view = "compare"
 patterns = ["*"]
 rank = -10
 access = "read"

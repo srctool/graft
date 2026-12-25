@@ -501,6 +501,31 @@ pub struct ReflogDismissParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CompareParams {
+    pub root: String,
+    pub base: String,
+    pub target: String,
+    /// The trees as they are now, rather than what the target changed since the merge base.
+    #[serde(default)]
+    pub direct: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComparePatchParams {
+    pub root: String,
+    pub base: String,
+    pub target: String,
+    #[serde(default)]
+    pub direct: bool,
+    pub file: PathRef,
+    /// Where the file was before a rename.
+    #[serde(default)]
+    pub old_file: Option<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,
@@ -797,7 +822,7 @@ fn signature_status_name(status: SignatureStatus) -> &'static str {
     }
 }
 
-fn changed_file_json(file: &ChangedFile) -> Value {
+pub(crate) fn changed_file_json(file: &ChangedFile) -> Value {
     let mut value = json!({
         "status": file_status_name(file.status),
         "additions": file.additions,
