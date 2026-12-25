@@ -437,6 +437,8 @@ export interface GraphParams {
   filter?: {
     /** Only what these refs reach (solo). */
     refs?: string[];
+    /** Follow only the first parent of each merge. */
+    firstParent?: boolean;
     /** Every ref except these. */
     hidden?: string[];
   };
@@ -486,6 +488,22 @@ export interface GraphResult {
   runs: Run[];
   total: number;
   complete: boolean;
+}
+
+export type SearchKind = "message" | "author" | "path" | "content" | "hash" | "authorType";
+
+export interface GraphFindParams {
+  root: Root;
+  kind: SearchKind;
+  /** For `authorType`: `person`, `aiAssisted` or `bot`. */
+  query: string;
+  filter?: GraphParams["filter"];
+}
+
+export interface GraphFindResult {
+  /** Positions in the filtered history, newest first; at most 1000 of the `total`. */
+  indices: number[];
+  total: number;
 }
 
 export interface DetailsParams {
@@ -791,6 +809,7 @@ export interface GraftMethods {
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
+  "graft.graph.find": { params: GraphFindParams; result: GraphFindResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.changelists.get": { params: RootParams; result: Changelists };
   "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
@@ -853,6 +872,7 @@ export const METHODS = [
   "graft.checkout",
   "graft.worktree.list",
   "graft.graph",
+  "graft.graph.find",
   "graft.commit.details",
   "graft.changelists.get",
   "graft.changelists.setMode",

@@ -1969,6 +1969,79 @@ async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
     );
 }
 
+#[tokio::test]
+async fn the_history_is_searched_and_followed_along_first_parents() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("search");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.commit("add the Needle", |t| t.file("docs/needle.md", "haystack\n"));
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit("on main", |t| t.file("a.txt", "two\n"));
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let graph = |filter: Value| json!({ "root": CROFT_ROOT, "count": 50, "filter": filter });
+    let all = client.ok("graft.graph", graph(json!({}))).await;
+    assert_eq!(all["total"], 4);
+    let straight = client
+        .ok(
+            "graft.graph",
+            graph(json!({ "refs": ["HEAD"], "firstParent": true })),
+        )
+        .await;
+    assert_eq!(straight["total"], 3);
+    assert!(
+        straight["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["width"] == 1),
+        "no lane waits for a commit that is not listed: {straight}"
+    );
+
+    for (kind, query) in [
+        ("message", "needle"),
+        ("path", "NEEDLE"),
+        ("content", "haystack"),
+    ] {
+        let found = client
+            .ok(
+                "graft.graph.find",
+                json!({ "root": CROFT_ROOT, "kind": kind, "query": query }),
+            )
+            .await;
+        check(&client.schema, "GraphFindResult", &found, kind);
+        let at = found["indices"][0].as_u64().expect(kind) as usize;
+        assert!(
+            found["indices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| all["rows"][i.as_u64().unwrap() as usize]["subject"] == "add the Needle"),
+            "{kind} at {at}: {found}"
+        );
+    }
+    let hash = all["rows"][0]["hash"].as_str().unwrap()[..8].to_owned();
+    let by_hash = client
+        .ok(
+            "graft.graph.find",
+            json!({ "root": CROFT_ROOT, "kind": "hash", "query": hash }),
+        )
+        .await;
+    assert_eq!(by_hash["indices"], json!([0]));
+    // Text that looks like an option is searched for, not obeyed.
+    let odd = client
+        .ok(
+            "graft.graph.find",
+            json!({ "root": CROFT_ROOT, "kind": "message", "query": "--all" }),
+        )
+        .await;
+    assert_eq!(odd["total"], 0);
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

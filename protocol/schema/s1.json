@@ -77,6 +77,10 @@
       "params": "GraphParams",
       "result": "GraphResult"
     },
+    "graft.graph.find": {
+      "params": "GraphFindParams",
+      "result": "GraphFindResult"
+    },
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
@@ -1427,6 +1431,18 @@
       ],
       "additionalProperties": false
     },
+    "GraphFindParams": {
+      "type": "object",
+      "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },
+      "required": ["root", "kind", "query"],
+      "additionalProperties": false
+    },
+    "GraphFindResult": {
+      "type": "object",
+      "properties": { "indices": { "type": "array", "items": { "type": "integer" } }, "total": { "type": "integer" } },
+      "required": ["indices", "total"],
+      "additionalProperties": false
+    },
     "GraphParams": {
       "type": "object",
       "properties": {
@@ -1448,6 +1464,7 @@
                 "type": "string"
               }
             },
+            "firstParent": { "type": "boolean" },
             "hidden": {
               "type": "array",
               "items": {
