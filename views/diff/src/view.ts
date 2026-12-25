@@ -44,6 +44,8 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
   ]);
   const act = button("Stage", "Stage", () => void store.apply());
   const stash = button("Stash", "Stash the picked lines or the hunk", () => void store.stash());
+  const unshelve = button("Unshelve", "Unshelve the picked lines or the hunk", () => void store.unshelve(true));
+  const reapply = button("Apply", "Apply the picked lines or the hunk", () => void store.unshelve(false));
   const clear = button("Clear selection", "Clear selection", () => store.clearSelection());
   const bar = el("div", { class: "diffbar", attrs: { role: "toolbar", "aria-label": "Diff" } }, [
     title,
@@ -52,6 +54,8 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     modes,
     act,
     stash,
+    unshelve,
+    reapply,
     clear,
   ]);
   const problem = el("div", { class: "problem-slot" });
@@ -254,6 +258,8 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     clear.hidden = showing || count === 0;
     stash.hidden = act.hidden || state.target?.side !== "worktree";
     stash.disabled = state.busy;
+    unshelve.hidden = reapply.hidden = showing || !state.target?.shelf || state.rows.length === 0;
+    unshelve.disabled = reapply.disabled = state.busy;
     act.disabled = state.busy || state.rows.length === 0;
     if (action) {
       const text = count > 0 ? `${action.verb} ${count} ${count === 1 ? "line" : "lines"}` : `${action.verb} hunk`;

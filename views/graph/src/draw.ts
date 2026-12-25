@@ -181,10 +181,10 @@ function drawChips(
       continue;
     }
     const w2 = Math.min(w, Math.max(24, room));
-    ctx.strokeStyle = chip.kind === "tag" || chip.kind === "stash" ? theme.dim : color(row.color);
+    ctx.strokeStyle = chip.kind !== "local" && chip.kind !== "remote" ? theme.dim : color(row.color);
     ctx.fillStyle = chip.kind === "local" ? `${color(row.color)}33` : "transparent";
     ctx.lineWidth = chip.current ? 2 : 1;
-    ctx.setLineDash(chip.kind === "tag" || chip.kind === "stash" ? [3, 2] : []);
+    ctx.setLineDash(chip.kind !== "local" && chip.kind !== "remote" ? [3, 2] : []);
     ctx.beginPath();
     ctx.roundRect(x + 0.5, mid - 8.5, w2 - 1, 17, 3);
     if (chip.kind === "local") ctx.fill();

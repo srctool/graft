@@ -21,6 +21,7 @@
 - Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
 - Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
   whether a merge would conflict.
+- Shelves: put files, hunks or lines aside under a name; apply or unshelve all or part, to a new branch too; rename, merge, export and import patches, and 30 days to restore a deleted shelf.
 - Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
 - Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
 - Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.

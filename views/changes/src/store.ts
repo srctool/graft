@@ -71,6 +71,7 @@ export function actionName(method: string | undefined): string | null {
     "graft.merge": "merge",
     "graft.rebase": "rebase",
     "graft.stash.branch": "branch from stash",
+    "graft.shelf.toBranch": "branch from shelf",
     "graft.rebase.interactive": "interactive rebase",
     "graft.cherryPick": "cherry-pick",
     "graft.revert": "revert",

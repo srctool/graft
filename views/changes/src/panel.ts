@@ -18,6 +18,7 @@ import {
   type Sidecar,
   SNAPSHOT_CHANGED,
   STATUS_CHANGED,
+  shelfUri,
   type ViewHost,
 } from "@srctool/graft-shared";
 import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
@@ -28,6 +29,7 @@ import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
 import { refsDialog } from "./refs.ts";
+import { shelfDialog } from "./shelf.ts";
 import { stashDialog } from "./stash.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
@@ -60,7 +62,11 @@ export class ProjectPanel {
       const uri = diffUri(root, file, { commit: file.commit });
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     });
-    this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root), stash };
+    const shelf = shelfDialog(sidecar, root, (saved, file) => {
+      const uri = shelfUri(root, file, saved.commit, saved.id);
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    });
+    this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root), stash, shelf };
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());

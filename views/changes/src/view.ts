@@ -76,11 +76,19 @@ export function mountChanges(
   };
   const stash = button("Stash…", "Stash changes", openStash);
   stash.hidden = !tools?.stash;
-  // Mod+Alt+S, wherever the focus is in the view.
+  const openShelf = () => {
+    asking = null;
+    tools?.shelf?.(confirm, closeTool);
+  };
+  const shelve = button("Shelve…", "Shelve changes", openShelf);
+  shelve.hidden = !tools?.shelf;
+  // Mod+Alt+S and Mod+Alt+H, wherever the focus is in the view.
   host.ownerDocument.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === "KeyS" && !stash.hidden) {
+    if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
+    const run = event.code === "KeyS" ? openStash : event.code === "KeyH" ? openShelf : null;
+    if (run && tools) {
       event.preventDefault();
-      openStash();
+      run();
     }
   });
   const undo = button("Undo", "Undo", () => void store.history("undo"));
@@ -100,6 +108,7 @@ export function mountChanges(
     edit,
     manage,
     stash,
+    shelve,
     clean,
     refresh,
     stageAll,
