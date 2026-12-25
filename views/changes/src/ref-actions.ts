@@ -62,6 +62,14 @@ export function actionsFor(ref: Picked, remotes: string[]): [string, string][] {
     ["newBranch", "New branch here…"],
     ["newTag", "New tag here…"],
   ];
+  // What the current branch can take from another one.
+  const into: [string, string][] = ref.current
+    ? []
+    : [
+        ["merge", "Merge into current…"],
+        ["rebase", "Rebase current onto…"],
+        ["reset", "Reset current here…"],
+      ];
   if (ref.kind === "local") {
     const own: [string, string][] = [
       ["rename", "Rename…"],
@@ -69,14 +77,17 @@ export function actionsFor(ref: Picked, remotes: string[]): [string, string][] {
     ];
     // Git refuses to delete a branch that any working tree has checked out.
     if (!ref.current && !ref.worktree) own.push(["delete", "Delete…"]);
-    return [...own, ...from];
+    return [...into, ...own, ...from];
   }
-  if (ref.kind === "remote") return remoteOf(ref, remotes) ? [["deleteRemote", "Delete on remote…"], ...from] : from;
+  if (ref.kind === "remote") {
+    const gone: [string, string][] = remoteOf(ref, remotes) ? [["deleteRemote", "Delete on remote…"]] : [];
+    return [...into, ...gone, ...from];
+  }
   const push: [string, string][] = remotes.length
     ? [
         ["pushTag", "Push…"],
         ["deleteRemoteTag", "Delete on remote…"],
       ]
     : [];
-  return [["checkoutTag", "Check out…"], ["deleteTag", "Delete…"], ...push, ...from];
+  return [...into, ["checkoutTag", "Check out…"], ["deleteTag", "Delete…"], ...push, ...from];
 }

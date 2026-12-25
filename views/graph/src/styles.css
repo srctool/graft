@@ -266,3 +266,18 @@ button:focus-visible {
   flex: 1;
   min-width: 14em;
 }
+
+.commit-actions .actions,
+.reset-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reset-form p,
+.reset-form ul {
+  flex-basis: 100%;
+  margin: 0;
+}
+.option.marked {
+  background: rgba(97, 175, 239, 0.22);
+}

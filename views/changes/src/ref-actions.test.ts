@@ -45,5 +45,5 @@ test("only a branch of the same name on the remote goes with a rename", () => {
 
 test("a branch named like a tag is shown in full, and a tag is not pushed without a remote", () => {
   assert.equal(list[2]?.label, "refs/heads/v1");
-  assert.deepEqual(ids(4, []), ["checkoutTag", "deleteTag", "newBranch", "newTag"]);
+  assert.deepEqual(ids(4, []), ["merge", "rebase", "reset", "checkoutTag", "deleteTag", "newBranch", "newTag"]);
 });

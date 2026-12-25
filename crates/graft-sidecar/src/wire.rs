@@ -494,6 +494,52 @@ pub struct TagRemoteParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MergeParams {
+    pub root: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub no_ff: bool,
+    pub squash: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseParams {
+    pub root: String,
+    pub onto: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitsParams {
+    pub root: String,
+    pub commits: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetParams {
+    pub root: String,
+    pub target: String,
+    pub mode: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPreviewParams {
+    pub root: String,
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationParams {
+    pub root: String,
+    pub action: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]
@@ -683,7 +729,7 @@ pub struct DetailsParams {
 
 // ---------------------------------------------------------------- results
 
-fn operation_name(operation: Operation) -> &'static str {
+pub(crate) fn operation_name(operation: Operation) -> &'static str {
     match operation {
         Operation::Merge => "merge",
         Operation::Rebase => "rebase",

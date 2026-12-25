@@ -25,6 +25,7 @@ import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
 import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
+import { mountOperation } from "./operation.ts";
 import { refsDialog } from "./refs.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
@@ -39,6 +40,7 @@ export class ProjectPanel {
   readonly branchPull: BranchPullStore;
   readonly #host: ViewHost;
   readonly #tools: Tools;
+  readonly #sidecar: Sidecar;
   /** What the drawn panel must undo when it is put away: listeners, subscriptions, the mounted parts. */
   #stop: Array<() => void> = [];
   /** The staged files as the commit box last heard them: the guards run again only when this changes. */
@@ -50,6 +52,7 @@ export class ProjectPanel {
   constructor(host: ViewHost, sidecar: Sidecar, root: string, companion = false) {
     this.#companion = companion;
     this.#host = host;
+    this.#sidecar = sidecar;
     this.root = root;
     this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root) };
     this.store = new ChangesStore(sidecar, root);
@@ -75,7 +78,8 @@ export class ProjectPanel {
     const box = document.createElement("section");
     box.className = "commit-box";
     box.setAttribute("aria-label", "Commit");
-    app.replaceChildren(bar, pull, pane, box);
+    const operation = document.createElement("section");
+    app.replaceChildren(bar, operation, pull, pane, box);
     this.#stop.push(
       mountCommitBox(box, this.commitStore, async () => {
         await this.toolbar.refresh();
@@ -83,6 +87,7 @@ export class ProjectPanel {
       }),
     );
     this.#stop.push(mountToolbar(bar, this.toolbar));
+    this.#stop.push(mountOperation(operation, this.#sidecar, this.root, this.toolbar, () => void this.store.load()));
     this.#stop.push(
       mountBranchPull(pull, this.branchPull, ({ number }) => {
         const uri = `${this.root}?pull=${number}`;

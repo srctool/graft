@@ -301,3 +301,22 @@ test("a commit made in the project on screen shows; one made in the other projec
     await host.close();
   }
 });
+
+test("a commit is reverted from its details, and two marked ones are offered together", async ({ page }) => {
+  const repo = historyRepo();
+  const { host, view } = await open(page, repo);
+  try {
+    const details = view.getByRole("complementary", { name: "Commit details" });
+    const commits = view.getByRole("listbox", { name: "Commits" });
+    await commits.getByRole("option", { name: /^Main work,/ }).click();
+    await details.getByRole("button", { name: "Revert", exact: true }).click();
+    await expect.poll(() => repo.git("log", "-1", "--format=%s").trim()).toBe('Revert "Main work"');
+
+    await commits.getByRole("option", { name: /^Add b,/ }).click();
+    await commits.getByRole("option", { name: /^initial,/ }).click({ modifiers: ["Meta"] });
+    await expect(details.getByRole("button", { name: "Cherry-pick 2 commits" })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Reset the current branch here" })).toHaveCount(0);
+  } finally {
+    await host.close();
+  }
+});
