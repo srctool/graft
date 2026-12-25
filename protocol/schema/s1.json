@@ -277,6 +277,30 @@
       "params": "RootParams",
       "result": "ProfileState"
     },
+    "graft.ssh.keys": {
+      "params": "EmptyParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.generate": {
+      "params": "SshGenerateParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.add": {
+      "params": "SshAddParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.test": {
+      "params": "SshTestParams",
+      "result": "SshTestResult"
+    },
+    "graft.ssh.scan": {
+      "params": "SshHostParams",
+      "result": "SshHostKey"
+    },
+    "graft.ssh.trust": {
+      "params": "SshTrustParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2045,6 +2069,81 @@
         "pending": { "oneOf": [{ "$ref": "#/$defs/ProfileChange" }, { "type": "null" }] }
       },
       "required": ["profiles", "identity", "pending"],
+      "additionalProperties": false
+    },
+    "SshKey": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "public": { "type": "string" },
+        "kind": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "comment": { "type": "string" },
+        "inAgent": { "type": "boolean" }
+      },
+      "required": ["path", "public", "kind", "fingerprint", "comment", "inAgent"],
+      "additionalProperties": false
+    },
+    "SshKeys": {
+      "type": "object",
+      "properties": { "keys": { "type": "array", "items": { "$ref": "#/$defs/SshKey" } } },
+      "required": ["keys"],
+      "additionalProperties": false
+    },
+    "SshTestResult": {
+      "type": "object",
+      "properties": {
+        "result": { "type": "string", "enum": ["authenticated", "unknownHost", "denied", "failed"] },
+        "login": { "type": ["string", "null"] },
+        "detail": { "type": ["string", "null"] }
+      },
+      "required": ["result", "login", "detail"],
+      "additionalProperties": false
+    },
+    "SshHostKey": {
+      "type": "object",
+      "properties": {
+        "line": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "verified": { "type": ["boolean", "null"] }
+      },
+      "required": ["line", "fingerprint", "verified"],
+      "additionalProperties": false
+    },
+    "SshGenerateParams": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "comment": { "type": "string" }, "passphrase": { "type": "string" } },
+      "required": ["name", "comment", "passphrase"],
+      "additionalProperties": false
+    },
+    "SshAddParams": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "passphrase": { "type": "string" } },
+      "required": ["path", "passphrase"],
+      "additionalProperties": false
+    },
+    "SshTestParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" }, "key": { "type": "string" } },
+      "required": ["host"],
+      "additionalProperties": false
+    },
+    "SshHostParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" } },
+      "required": ["host"],
+      "additionalProperties": false
+    },
+    "SshTrustParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" }, "line": { "type": "string" } },
+      "required": ["host", "line"],
+      "additionalProperties": false
+    },
+    "EmptyParams": {
+      "type": "object",
+      "properties": {  },
+      "required": [],
       "additionalProperties": false
     },
     "EmptyResult": {

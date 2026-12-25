@@ -863,6 +863,58 @@ export interface ProfileState {
   pending: ProfileChange | null;
 }
 
+export interface SshKey {
+  path: string;
+  public: string;
+  kind: string;
+  fingerprint: string;
+  comment: string;
+  inAgent: boolean;
+}
+
+export interface SshKeys {
+  keys: SshKey[];
+}
+
+export interface SshGenerateParams {
+  name: string;
+  comment: string;
+  passphrase: string;
+}
+
+export interface SshAddParams {
+  path: string;
+  passphrase: string;
+}
+
+export interface SshTestParams {
+  host: string;
+  key?: string;
+}
+
+export interface SshHostParams {
+  host: string;
+}
+
+export interface SshTrustParams {
+  host: string;
+  line: string;
+}
+
+export interface SshTestResult {
+  result: "authenticated" | "unknownHost" | "denied" | "failed";
+  login: string | null;
+  detail: string | null;
+}
+
+export interface SshHostKey {
+  line: string;
+  fingerprint: string;
+  verified: boolean | null;
+}
+
+export type EmptyParams = Record<string, never>;
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1544,6 +1596,12 @@ export interface GraftMethods {
   "graft.profile.apply": { params: ProfileApplyParams; result: ProfileState };
   "graft.profile.pin": { params: ProfilePinParams; result: ProfileState };
   "graft.profile.dropLocal": { params: RootParams; result: ProfileState };
+  "graft.ssh.keys": { params: EmptyParams; result: SshKeys };
+  "graft.ssh.generate": { params: SshGenerateParams; result: SshKeys };
+  "graft.ssh.add": { params: SshAddParams; result: SshKeys };
+  "graft.ssh.test": { params: SshTestParams; result: SshTestResult };
+  "graft.ssh.scan": { params: SshHostParams; result: SshHostKey };
+  "graft.ssh.trust": { params: SshTrustParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1636,6 +1694,12 @@ export const METHODS = [
   "graft.profile.apply",
   "graft.profile.pin",
   "graft.profile.dropLocal",
+  "graft.ssh.keys",
+  "graft.ssh.generate",
+  "graft.ssh.add",
+  "graft.ssh.test",
+  "graft.ssh.scan",
+  "graft.ssh.trust",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",

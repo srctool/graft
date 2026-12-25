@@ -22,6 +22,7 @@ mod refs;
 pub mod server;
 mod shelf;
 mod snapshots;
+mod ssh;
 mod stash;
 pub mod wire;
 
@@ -52,6 +53,12 @@ pub const METHODS: &[&str] = &[
     "graft.profile.apply",
     "graft.profile.pin",
     "graft.profile.dropLocal",
+    "graft.ssh.keys",
+    "graft.ssh.generate",
+    "graft.ssh.add",
+    "graft.ssh.test",
+    "graft.ssh.scan",
+    "graft.ssh.trust",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",

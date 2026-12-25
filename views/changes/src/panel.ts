@@ -31,6 +31,7 @@ import { mountOperation } from "./operation.ts";
 import { profileDialog } from "./profile.ts";
 import { refsDialog } from "./refs.ts";
 import { shelfDialog } from "./shelf.ts";
+import { sshDialog } from "./ssh.ts";
 import { stashDialog } from "./stash.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
@@ -73,6 +74,7 @@ export class ProjectPanel {
       stash,
       shelf,
       profile: profileDialog(sidecar, root),
+      ssh: sshDialog(sidecar),
     };
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());

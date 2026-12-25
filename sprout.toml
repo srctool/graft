@@ -16,7 +16,8 @@ memory = { views = "40MB", sidecar = "30MB" }
 # name. `gh` is run only to read its sign-in (`gh auth token`), when the user picks it.
 # `~/.config/graft` keeps the profiles, one set for the whole machine; in `~/.gitconfig` Graft writes only the block
 # between its two marker lines, after showing the change (Profiles).
-permissions = { fs = { read = ["project", "~/.gitconfig", "~/.config/graft"], write = ["~/.gitconfig", "~/.config/graft"], direct = ["project"] }, process = ["git", "gh"], network = ["api.github.com"], secrets = ["github-token"] }
+# `~/.ssh` and the OpenSSH programs are for SSH setup: making a key, adding it to the agent, trusting a host.
+permissions = { fs = { read = ["project", "~/.gitconfig", "~/.config/graft", "~/.ssh"], write = ["~/.gitconfig", "~/.config/graft", "~/.ssh"], direct = ["project"] }, process = ["git", "gh", "ssh", "ssh-keygen", "ssh-add", "ssh-keyscan"], network = ["api.github.com"], secrets = ["github-token"] }
 
 [interfaces]
 provides = ["scm"]
