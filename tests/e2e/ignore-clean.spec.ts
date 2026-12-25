@@ -54,9 +54,13 @@ test("the ignore file is edited, saying what a line matches and when a negation 
     await expect(editor.getByRole("status")).toHaveText("Matches run.log.");
     await patterns.pressSequentially("\nbuild/\n!build/keep.txt");
     await expect(editor.getByRole("status")).toContainText("This cannot work");
+    await editor.getByRole("combobox", { name: "Template" }).selectOption("Rust");
+    await expect(editor.getByRole("status")).toHaveText("Added Rust. Save to keep it.");
     await editor.getByRole("button", { name: "Save the ignore file" }).click();
     await expect.poll(() => existsSync(join(repo.dir, ".gitignore"))).toBe(true);
-    expect(readFileSync(join(repo.dir, ".gitignore"), "utf8")).toBe("*.log\nbuild/\n!build/keep.txt\n");
+    const saved = readFileSync(join(repo.dir, ".gitignore"), "utf8");
+    expect(saved.startsWith("*.log\nbuild/\n!build/keep.txt\n\n")).toBe(true);
+    expect(saved).toContain("\ntarget\n");
     await expect(view.getByRole("option", { name: /^run\.log/ })).toHaveCount(0);
   } finally {
     await host.close();

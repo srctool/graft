@@ -8,7 +8,7 @@
 
 import type { CleanEntry, Ignored, IgnoreTarget, WirePath } from "@srctool/graft-protocol";
 import { button, el, pathRef, type Sidecar } from "@srctool/graft-shared";
-import { bytes, choices, deadNegation, lineKind } from "./patterns.ts";
+import { bytes, choices, deadNegation, lineKind, mergeTemplate } from "./patterns.ts";
 
 export interface Tools {
   ignore(slot: HTMLElement, file: WirePath, done: () => void): void;
@@ -185,10 +185,48 @@ export function ignoreTools(sidecar: Sidecar, root: string): Tools {
           problem.replaceChildren(alert(message(error)));
         }
       };
+      const templates = el("select", { attrs: { "aria-label": "Template" } }, [
+        el("option", { text: "Add a template…", attrs: { value: "" } }),
+      ]);
+      templates.addEventListener("change", () => void add());
+      /** Puts the picked template's lines in the box; the file changes only on Save. */
+      const add = async () => {
+        const name = templates.value;
+        if (!name || text.disabled) return;
+        const opened = reads;
+        try {
+          const { content } = await sidecar.call("graft.ignore.template", { name });
+          if (opened !== reads) return;
+          const merged = mergeTemplate(text.value, content);
+          if (merged === text.value) {
+            about.textContent = `The file already has everything in ${name}.`;
+            return;
+          }
+          text.value = merged;
+          text.scrollTop = text.scrollHeight;
+          shown = "";
+          paint();
+          about.textContent = `Added ${name}. Save to keep it.`;
+        } catch (error) {
+          problem.replaceChildren(alert(message(error)));
+        } finally {
+          templates.value = "";
+        }
+      };
+      const list = async () => {
+        try {
+          const { names } = await sidecar.call("graft.ignore.templates", {});
+          templates.append(...names.map((name) => el("option", { text: name, attrs: { value: name } })));
+        } catch (error) {
+          problem.replaceChildren(alert(message(error)));
+        }
+      };
+      void list();
       target.addEventListener("change", () => void read());
       dialog(slot, "Ignore files", [
         target,
         el("div", { class: "editor" }, [colors, text]),
+        templates,
         about,
         problem,
         el("div", { class: "actions" }, [save, button("Cancel", "Cancel", done)]),

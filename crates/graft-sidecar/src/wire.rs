@@ -550,6 +550,12 @@ pub struct IgnoreReadParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct IgnoreTemplateParams {
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct IgnoreSaveParams {
     pub root: String,
     pub target: String,
