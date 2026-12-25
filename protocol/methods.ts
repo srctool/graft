@@ -543,6 +543,24 @@ export interface ReflogLostResult {
   commits: LostCommit[];
 }
 
+/** A local branch something other than Graft moved off commits it had, or deleted with commits nothing else holds. */
+export interface Rewrite {
+  branch: string;
+  was: string;
+  /** Null when the branch was deleted. */
+  now: string | null;
+  dropped: number;
+}
+
+export interface ReflogRewritesResult {
+  rewrites: Rewrite[];
+}
+
+export interface ReflogDismissParams {
+  root: Root;
+  branch: string;
+}
+
 export interface ReflogBranchParams {
   root: Root;
   name: string;
@@ -867,6 +885,8 @@ export interface GraftMethods {
   "graft.graph.find": { params: GraphFindParams; result: GraphFindResult };
   "graft.reflog.list": { params: ReflogListParams; result: ReflogListResult };
   "graft.reflog.lost": { params: RootParams; result: ReflogLostResult };
+  "graft.reflog.rewrites": { params: RootParams; result: ReflogRewritesResult };
+  "graft.reflog.dismiss": { params: ReflogDismissParams; result: EmptyResult };
   "graft.reflog.branch": { params: ReflogBranchParams; result: CheckoutResult };
   "graft.reflog.checkout": { params: ReflogCheckoutParams; result: CheckoutResult };
   "graft.reflog.restore": { params: ReflogRestoreParams; result: CheckoutResult };
@@ -935,6 +955,8 @@ export const METHODS = [
   "graft.graph.find",
   "graft.reflog.list",
   "graft.reflog.lost",
+  "graft.reflog.rewrites",
+  "graft.reflog.dismiss",
   "graft.reflog.branch",
   "graft.reflog.checkout",
   "graft.reflog.restore",

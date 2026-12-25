@@ -566,3 +566,60 @@ fn a_linked_worktree_is_a_session_of_its_own() {
         |e| matches!(e, Event::SnapshotChanged { snapshot: s, .. } if s.branch.as_deref() == Some("wt-branch")),
     );
 }
+
+#[test]
+fn a_branch_rewritten_or_deleted_outside_graft_is_reported_until_it_is_back() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("rewrite");
+    repo.commit("one", |t| t.file("a.txt", "1\n"));
+    repo.commit("two", |t| t.file("a.txt", "2\n"));
+    let two = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["switch", "-q", "-c", "side"]);
+    repo.commit("only on side", |t| t.file("b.txt", "1\n"));
+    let side = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&["branch", "merged", &two]);
+    let (_sessions, _events, session) = open(&sandbox, &repo, quick());
+    assert_eq!(session.rewrites(), []);
+
+    // A new commit is not a rewrite, and neither is deleting a branch whose commits another one holds.
+    repo.commit("three", |t| t.file("a.txt", "3\n"));
+    repo.git(&["branch", "-q", "-D", "merged"]);
+    session.refresh().unwrap();
+    assert_eq!(session.rewrites(), []);
+    let three = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    repo.git(&["reset", "-q", "--hard", "HEAD~2"]);
+    repo.git(&["branch", "-q", "-D", "side"]);
+    session.refresh().unwrap();
+    let found = session.rewrites();
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(
+        (found[0].branch.as_str(), &found[0].was, found[0].dropped),
+        ("main", &three, 2)
+    );
+    assert!(found[0].now.is_some());
+    assert_eq!(
+        (found[1].branch.as_str(), &found[1].was, &found[1].now),
+        ("side", &side, &None)
+    );
+    // Its own commit, and the one `main` no longer holds either.
+    assert_eq!(found[1].dropped, 2);
+
+    session.dismiss_rewrite("side");
+    repo.git(&["reset", "-q", "--hard", &three]);
+    session.refresh().unwrap();
+    assert_eq!(session.rewrites(), []);
+
+    // What Graft's own job moves is not reported.
+    let cwd = repo.path().to_path_buf();
+    session
+        .write(move |w| {
+            assert_eq!(w.cwd().canonicalize().unwrap(), cwd.canonicalize().unwrap());
+            w.run(&GitCommand::write(["reset", "-q", "--hard", "HEAD~1"]))
+                .unwrap();
+        })
+        .wait()
+        .unwrap();
+    assert_eq!(session.rewrites(), []);
+}

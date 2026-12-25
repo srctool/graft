@@ -9,7 +9,7 @@
  * after a reload or after the selection moved on.
  */
 
-import type { DetailsResult, GraphParams, GraphRow, Root, Run, SearchKind } from "@srctool/graft-protocol";
+import type { DetailsResult, GraphParams, GraphRow, Rewrite, Root, Run, SearchKind } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { CHUNK, chunkOf, chunksFor, MAX_CHUNKS, type Range } from "./geometry.ts";
 
@@ -94,6 +94,10 @@ export interface State {
   filters: Filters;
   /** Null until something is searched for. */
   search: Search | null;
+  /** Branches rewritten from outside Graft, to be put back or dismissed. */
+  rewrites: Rewrite[];
+  /** Why the last Restore from the banner didn't happen. */
+  rewriteProblem: Problem | null;
 }
 
 export type Move = "next" | "previous" | "first" | "last" | "pageDown" | "pageUp";
@@ -126,6 +130,8 @@ export class GraphStore {
     version: 0,
     filters: NO_FILTERS,
     search: null,
+    rewrites: [],
+    rewriteProblem: null,
   };
 
   constructor(sidecar: Sidecar, root: Root, options: StoreOptions = {}) {
@@ -213,6 +219,35 @@ export class GraphStore {
     });
     if (generation !== this.#generation) return null;
     return { chunk: { rows: result.rows, runs: result.runs }, total: result.total };
+  }
+
+  /** What was moved from outside; a failed read leaves the banner as it was. */
+  async readRewrites(): Promise<void> {
+    try {
+      const { rewrites } = await this.#sidecar.call("graft.reflog.rewrites", { root: this.#root });
+      if (JSON.stringify(rewrites) !== JSON.stringify(this.#state.rewrites)) this.#set({ rewrites });
+    } catch {
+      // The graph's own reads report what is wrong with the repository.
+    }
+  }
+
+  /** Puts a rewritten branch back, or makes a deleted one again. */
+  async restoreRewrite({ branch, was, now }: Rewrite): Promise<void> {
+    this.#set({ rewriteProblem: null });
+    try {
+      if (now === null)
+        await this.#sidecar.call("graft.reflog.branch", { root: this.#root, name: branch, commit: was });
+      else await this.#sidecar.call("graft.reflog.restore", { root: this.#root, branch, commit: was });
+    } catch (error) {
+      this.#set({ rewriteProblem: problemOf(error) });
+    }
+    await this.readRewrites();
+    await this.load();
+  }
+
+  async dismissRewrite(branch: string): Promise<void> {
+    await this.#sidecar.call("graft.reflog.dismiss", { root: this.#root, branch });
+    await this.readRewrites();
   }
 
   /** Narrows the history, then searches the new one again. */

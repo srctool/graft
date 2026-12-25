@@ -254,3 +254,15 @@ button:focus-visible {
   font-weight: 600;
   outline: 1px solid currentColor;
 }
+.rewrite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.rewrite span {
+  flex: 1;
+  min-width: 14em;
+}

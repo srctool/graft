@@ -89,6 +89,14 @@
       "params": "RootParams",
       "result": "ReflogLostResult"
     },
+    "graft.reflog.rewrites": {
+      "params": "RootParams",
+      "result": "ReflogRewritesResult"
+    },
+    "graft.reflog.dismiss": {
+      "params": "ReflogDismissParams",
+      "result": "EmptyResult"
+    },
     "graft.reflog.branch": {
       "params": "ReflogBranchParams",
       "result": "CheckoutResult"
@@ -1457,6 +1465,8 @@
     "ReflogBranchParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "name": {"type": "string"}, "commit": {"type": "string"}}, "required": ["root", "name", "commit"], "additionalProperties": false},
     "ReflogCheckoutParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "commit": {"type": "string"}}, "required": ["root", "commit"], "additionalProperties": false},
     "ReflogRestoreParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "branch": {"type": "string"}, "commit": {"type": "string"}}, "required": ["root", "branch", "commit"], "additionalProperties": false},
+    "ReflogRewritesResult": {"type": "object", "properties": {"rewrites": {"type": "array", "items": {"type": "object", "properties": {"branch": {"type": "string"}, "was": {"type": "string"}, "now": {"type": ["string", "null"]}, "dropped": {"type": "integer"}}, "required": ["branch", "was", "now", "dropped"], "additionalProperties": false}}}, "required": ["rewrites"], "additionalProperties": false},
+    "ReflogDismissParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "branch": {"type": "string"}}, "required": ["root", "branch"], "additionalProperties": false},
     "GraphFindParams": {
       "type": "object",
       "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },
