@@ -28,6 +28,7 @@ import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
 import { refsDialog } from "./refs.ts";
+import { stashDialog } from "./stash.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
 import { mountToolbar } from "./toolbar-view.ts";
@@ -55,7 +56,11 @@ export class ProjectPanel {
     this.#host = host;
     this.#sidecar = sidecar;
     this.root = root;
-    this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root) };
+    const stash = stashDialog(sidecar, root, (file) => {
+      const uri = diffUri(root, file, { commit: file.commit });
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    });
+    this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root), stash };
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());

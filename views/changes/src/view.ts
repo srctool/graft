@@ -70,6 +70,19 @@ export function mountChanges(
     tools?.refs?.(confirm, closeTool);
   });
   manage.hidden = !tools?.refs;
+  const openStash = () => {
+    asking = null;
+    tools?.stash?.(confirm, closeTool);
+  };
+  const stash = button("Stash…", "Stash changes", openStash);
+  stash.hidden = !tools?.stash;
+  // Mod+Alt+S, wherever the focus is in the view.
+  host.ownerDocument.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === "KeyS" && !stash.hidden) {
+      event.preventDefault();
+      openStash();
+    }
+  });
   const undo = button("Undo", "Undo", () => void store.history("undo"));
   const redo = button("Redo", "Redo", () => void store.history("redo"));
   // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
@@ -86,6 +99,7 @@ export function mountChanges(
     redo,
     edit,
     manage,
+    stash,
     clean,
     refresh,
     stageAll,

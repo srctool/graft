@@ -20,6 +20,7 @@ mod reflog;
 mod refs;
 pub mod server;
 mod snapshots;
+mod stash;
 pub mod wire;
 
 pub use server::{serve, Server};
@@ -44,6 +45,16 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.stash.list",
+    "graft.stash.files",
+    "graft.stash.push",
+    "graft.stash.pushSelection",
+    "graft.stash.apply",
+    "graft.stash.drop",
+    "graft.stash.clear",
+    "graft.stash.restore",
+    "graft.stash.branch",
+    "graft.stash.rename",
     "graft.conflict.read",
     "graft.conflict.take",
     "graft.conflict.resolve",

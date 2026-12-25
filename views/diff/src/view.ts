@@ -43,6 +43,7 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     showChanges,
   ]);
   const act = button("Stage", "Stage", () => void store.apply());
+  const stash = button("Stash", "Stash the picked lines or the hunk", () => void store.stash());
   const clear = button("Clear selection", "Clear selection", () => store.clearSelection());
   const bar = el("div", { class: "diffbar", attrs: { role: "toolbar", "aria-label": "Diff" } }, [
     title,
@@ -50,6 +51,7 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     views,
     modes,
     act,
+    stash,
     clear,
   ]);
   const problem = el("div", { class: "problem-slot" });
@@ -250,6 +252,8 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     const count = state.selected.size;
     act.hidden = showing || action === null || state.rows.length === 0;
     clear.hidden = showing || count === 0;
+    stash.hidden = act.hidden || state.target?.side !== "worktree";
+    stash.disabled = state.busy;
     act.disabled = state.busy || state.rows.length === 0;
     if (action) {
       const text = count > 0 ? `${action.verb} ${count} ${count === 1 ? "line" : "lines"}` : `${action.verb} hunk`;

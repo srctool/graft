@@ -622,3 +622,16 @@ button:focus-visible,
   display: flex;
   gap: 6px;
 }
+.stash-picks {
+  display: flex;
+  flex-direction: column;
+  max-height: 120px;
+  overflow: auto;
+}
+.stash-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+}

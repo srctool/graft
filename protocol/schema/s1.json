@@ -169,6 +169,46 @@
       "params": "ConflictParams",
       "result": "EmptyResult"
     },
+    "graft.stash.list": {
+      "params": "RootParams",
+      "result": "StashListResult"
+    },
+    "graft.stash.files": {
+      "params": "StashParams",
+      "result": "StashFilesResult"
+    },
+    "graft.stash.push": {
+      "params": "StashPushParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.pushSelection": {
+      "params": "StashSelectionParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.apply": {
+      "params": "StashApplyParams",
+      "result": "StashApplyResult"
+    },
+    "graft.stash.drop": {
+      "params": "StashParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.clear": {
+      "params": "RootParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.restore": {
+      "params": "StashParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.branch": {
+      "params": "StashBranchParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.rename": {
+      "params": "StashRenameParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -1292,6 +1332,241 @@
         "theirs",
         "result",
         "tool"
+      ],
+      "additionalProperties": false
+    },
+    "StashEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "base",
+        "time",
+        "message",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "StashListResult": {
+      "type": "object",
+      "properties": {
+        "stashes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StashEntry"
+          }
+        },
+        "dropped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StashEntry"
+          }
+        }
+      },
+      "required": [
+        "stashes",
+        "dropped"
+      ],
+      "additionalProperties": false
+    },
+    "StashParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "StashFilesResult": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "pathB64": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "status",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "StashPushParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "message": {
+          "type": "string"
+        },
+        "includeUntracked": {
+          "type": "boolean"
+        },
+        "keepIndex": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          }
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "additionalProperties": false
+    },
+    "StashSelectionParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
+    "StashApplyParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pop": {
+          "type": "boolean"
+        },
+        "index": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "StashApplyResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "StashBranchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "StashRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "message"
       ],
       "additionalProperties": false
     },
@@ -2563,7 +2838,8 @@
           "enum": [
             "local",
             "remote",
-            "tag"
+            "tag",
+            "stash"
           ]
         },
         "current": {

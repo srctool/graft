@@ -590,6 +590,65 @@ pub struct ConflictResolveParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct StashParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashPushParams {
+    pub root: String,
+    #[serde(default)]
+    pub message: Option<String>,
+    #[serde(default)]
+    pub include_untracked: bool,
+    #[serde(default)]
+    pub keep_index: bool,
+    #[serde(default)]
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashSelectionParams {
+    pub root: String,
+    pub selection: Vec<SelectionItem>,
+    #[serde(default = "default_context")]
+    pub context: u32,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashApplyParams {
+    pub root: String,
+    pub id: String,
+    #[serde(default)]
+    pub pop: bool,
+    #[serde(default)]
+    pub index: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashBranchParams {
+    pub root: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashRenameParams {
+    pub root: String,
+    pub id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]
