@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Changelists, GraftMethods, StatusResult } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-import { ChangesStore } from "./store.ts";
+import { actionName, ChangesStore } from "./store.ts";
 
 type Call = { method: string; params: unknown };
 
@@ -79,7 +79,7 @@ test("load opens the session, reads the status with submodules, and puts the cur
   assert.equal(store.state.rows.find((r) => r.key === store.state.cursor)?.name, "b.txt");
   assert.deepEqual(
     calls.map((c) => c.method),
-    ["graft.open", "graft.status", "graft.changelists.get"],
+    ["graft.open", "graft.status", "graft.changelists.get", "graft.oplog.list"],
   );
   assert.deepEqual(calls[1]?.params, { root: ROOT, includeSubmodules: true });
 });
@@ -336,4 +336,10 @@ test("with changelists the rows are grouped by list, move to another, and a disc
     writes.map((c) => c.method),
     ["graft.unstage", "graft.discard"],
   );
+});
+
+test("the actions of the log are named in words", () => {
+  assert.equal(actionName("graft.changelists.commit"), "commit");
+  assert.equal(actionName("graft.something.new"), "last action");
+  assert.equal(actionName(undefined), null);
 });

@@ -36,6 +36,9 @@ export interface State {
   lists: Changelists | null;
   /** Keys of the list rows left out of the next commit of their list. */
   excluded: ReadonlySet<string>;
+  /** What Undo and Redo would act on, as words; null when there is nothing. */
+  undo: string | null;
+  redo: string | null;
 }
 
 export function problemOf(error: unknown): Problem {
@@ -52,6 +55,21 @@ export function problemOf(error: unknown): Problem {
     code: "GRAFT-V-CHANGES-UNKNOWN",
     detail: null,
   };
+}
+
+/** `graft.changelists.commit` as a person reads it: "commit". */
+export function actionName(method: string | undefined): string | null {
+  if (!method) return null;
+  const names: Record<string, string> = {
+    "graft.commit": "commit",
+    "graft.changelists.commit": "commit",
+    "graft.checkout": "branch switch",
+    "graft.pull": "pull",
+    "graft.reflog.branch": "new branch",
+    "graft.reflog.checkout": "checkout",
+    "graft.reflog.restore": "branch restore",
+  };
+  return names[method] ?? "last action";
 }
 
 export class ChangesStore {
@@ -75,6 +93,8 @@ export class ChangesStore {
     review: null,
     lists: null,
     excluded: new Set(),
+    undo: null,
+    redo: null,
   };
   /** The project-relative paths a review narrows the list to. */
   #review: Set<string> | null = null;
@@ -141,6 +161,7 @@ export class ChangesStore {
       }
       const status = await this.#sidecar.call("graft.status", { root: this.#root, includeSubmodules: true });
       const lists = (await this.#sidecar.call("graft.changelists.get", { root: this.#root })) ?? null;
+      await this.#readLog();
       const text = JSON.stringify([status.groups, lists]);
       const same = text === this.#seen && this.#state.phase === "ready";
       this.#seen = text;
@@ -162,6 +183,32 @@ export class ChangesStore {
       if (this.#state.phase === "ready") this.#set({ actionError: problemOf(error) });
       else this.#set({ phase: "failed", failure: problemOf(error) });
     }
+  }
+
+  /** What Undo and Redo would act on. A log that can't be read leaves both off and the list as it is. */
+  async #readLog(): Promise<void> {
+    try {
+      const log = await this.#sidecar.call("graft.oplog.list", { root: this.#root, limit: 0 });
+      this.#set({ undo: actionName(log?.undo?.action), redo: actionName(log?.redo?.action) });
+    } catch {
+      this.#set({ undo: null, redo: null });
+    }
+  }
+
+  /** Puts back what the newest action moved, or does again what was just undone. */
+  history(which: "undo" | "redo"): Promise<void> {
+    const name = this.#state[which];
+    if (!name) return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null, notice: null });
+      try {
+        await this.#sidecar.call(`graft.${which}`, { root: this.#root });
+        this.#set({ notice: `${which === "undo" ? "Undid" : "Redid"} ${name}.` });
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      await this.#load(null);
+    });
   }
 
   /** The rows of the files in the review only, or all of them when there is none. */

@@ -70,6 +70,8 @@ pub(crate) struct HostFailure {
 /// What handlers know about the request they serve.
 #[derive(Clone)]
 pub struct Context {
+    /// The request's method: the action's name in the operation log.
+    pub method: String,
     pub cancel: CancelToken,
     pub out: mpsc::UnboundedSender<Vec<u8>>,
 }
@@ -622,6 +624,7 @@ impl Server {
     ) {
         let key = id.to_string();
         let ctx = Context {
+            method: method.clone(),
             cancel: cancel.clone(),
             out: self.out.clone(),
         };

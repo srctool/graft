@@ -24,6 +24,7 @@
 //! Mutating work goes through [`Session::write`], which runs one job at a time and refreshes when the job is
 //! done, so the versions a caller reads after it are the new ones.
 
+use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -551,17 +552,48 @@ impl Session {
         cancel: &CancelToken,
         job: impl FnOnce(&Writer<'_>) -> T + Send + 'static,
     ) -> Pending<T> {
+        self.write_as("", cancel, job)
+    }
+
+    /// [`write_with`](Self::write_with) for a request of the user's: what it ran and what it moved are added to the
+    /// operation log under `action`. An empty `action` logs nothing.
+    pub fn write_as<T: Send + 'static>(
+        &self,
+        action: &str,
+        cancel: &CancelToken,
+        job: impl FnOnce(&Writer<'_>) -> T + Send + 'static,
+    ) -> Pending<T> {
+        let action = action.to_owned();
         let inner = Arc::clone(&self.inner);
         let token = cancel.clone();
         self.inner.queue.submit(cancel, move || {
+            let commands = crate::oplog::Recorder::default();
+            let recording = inner.runner.recording(commands.clone());
             let writer = Writer {
-                runner: &inner.runner,
+                runner: &recording,
+                quiet: &inner.runner,
                 cwd: &inner.root,
                 cancel: &token,
+                undid: Cell::new(None),
             };
             // What moved since the last look was not this job's doing.
             let _ = inner.refresh(Scope::Refs, true);
+            // The log is a convenience: when it can't be read or written the action runs all the same.
+            let refs = || crate::oplog::read_refs(&inner.runner, &inner.root, &inner.cancel).ok();
+            let before = if action.is_empty() { None } else { refs() };
             let result = job(&writer);
+            let commands = std::mem::take(&mut *commands.lock().unwrap());
+            if let (Some(before), false) = (before, commands.is_empty()) {
+                if let Some(after) = refs() {
+                    let log = crate::oplog::OpLog {
+                        paths: &inner.paths,
+                    };
+                    let of = writer.undid.get();
+                    if let Err(error) = log.record(&action, of, &before, &after, commands) {
+                        eprintln!("graft: operation log: {error}");
+                    }
+                }
+            }
             // A failed refresh leaves the old snapshot; the next change or `refresh` tries again.
             let _ = inner.refresh_from(Scope::Full, true, true);
             result
@@ -575,8 +607,10 @@ impl Session {
         self.inner.queue.read(|| {
             job(&Writer {
                 runner: &self.inner.runner,
+                quiet: &self.inner.runner,
                 cwd: &self.inner.root,
                 cancel,
+                undid: Cell::new(None),
             })
         })
     }
@@ -649,9 +683,21 @@ pub struct Writer<'a> {
     runner: &'a GitRunner,
     cwd: &'a Path,
     cancel: &'a CancelToken,
+    quiet: &'a GitRunner,
+    undid: Cell<Option<u64>>,
 }
 
 impl Writer<'_> {
+    /// Runs git without noting it in the operation log: Graft's own bookkeeping, such as a snapshot.
+    pub fn quiet_runner(&self) -> &GitRunner {
+        self.quiet
+    }
+
+    /// The log entry this job undid or redid.
+    pub fn undid(&self, id: u64) {
+        self.undid.set(Some(id));
+    }
+
     pub fn run(&self, command: &GitCommand) -> Result<GitOutput, GitError> {
         self.runner.run(command, self.cwd, self.cancel)
     }

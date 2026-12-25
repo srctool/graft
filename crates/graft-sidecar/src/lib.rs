@@ -13,6 +13,7 @@ mod hosting;
 mod ignore;
 mod mcp;
 mod methods;
+mod oplog;
 mod reflog;
 pub mod server;
 mod snapshots;
@@ -43,6 +44,9 @@ pub const METHODS: &[&str] = &[
     "graft.graph",
     "graft.graph.find",
     "graft.commit.details",
+    "graft.oplog.list",
+    "graft.undo",
+    "graft.redo",
     "graft.ignore.preview",
     "graft.ignore.add",
     "graft.ignore.untrack",

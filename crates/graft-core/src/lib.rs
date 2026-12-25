@@ -15,6 +15,7 @@ pub mod guard;
 pub mod history;
 pub mod ignore;
 pub mod log;
+pub mod oplog;
 pub mod queue;
 pub mod reflog;
 pub mod session;

@@ -2215,6 +2215,68 @@ async fn a_pattern_is_ignored_and_a_clean_keeps_a_copy() {
     assert!(repo.path().join("a.txt").exists());
 }
 
+#[tokio::test]
+async fn a_commit_and_a_switch_are_undone_and_redone() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("undo");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["branch", "other"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+    let head = || repo.git(&["rev-parse", "HEAD"]);
+    let branch = || repo.git(&["branch", "--show-current"]).trim().to_owned();
+    let start = head();
+
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    client
+        .ok("graft.commit", json!({ "root": r, "message": "second" }))
+        .await;
+    let second = head();
+    client
+        .ok("graft.checkout", json!({ "root": r, "ref": "other" }))
+        .await;
+
+    let log = client
+        .ok("graft.oplog.list", json!({ "root": r, "limit": 10 }))
+        .await;
+    check(&client.schema, "OpLogListResult", &log, "log");
+    assert_eq!(log["undo"]["action"], "graft.checkout");
+    assert_eq!(log["redo"], Value::Null);
+
+    let undone = client.ok("graft.undo", json!({ "root": r })).await;
+    check(&client.schema, "UndoResult", &undone, "undo");
+    assert_eq!(branch(), "main");
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert_eq!(head(), start);
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]).trim(),
+        "a.txt"
+    );
+
+    client.ok("graft.redo", json!({ "root": r })).await;
+    assert_eq!(head(), second);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    client.ok("graft.redo", json!({ "root": r })).await;
+    assert_eq!(branch(), "other");
+
+    // Moved from outside: nothing is touched.
+    client.ok("graft.undo", json!({ "root": r })).await;
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "outside"]);
+    let outside = head();
+    assert!(client
+        .call("graft.undo", json!({ "root": r }))
+        .await
+        .is_err());
+    assert_eq!(head(), outside);
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

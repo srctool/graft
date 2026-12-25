@@ -679,6 +679,44 @@ export interface CleanRunParams {
   files: PathRef[];
 }
 
+export interface OpLogHead {
+  /** The full ref HEAD is on; null when detached. */
+  branch: string | null;
+  id: string | null;
+}
+
+export interface OpLogEntry {
+  id: number;
+  time: number;
+  /** The request that did it, such as `graft.commit`. */
+  action: string;
+  commands: { argv: string[]; code: number | null; stderr: string }[];
+  headBefore: OpLogHead;
+  headAfter: OpLogHead;
+  /** The local branches and tags it moved; null where one did not exist. */
+  refs: { name: string; before: string | null; after: string | null }[];
+  /** For an undo or a redo: the entry it undid or redid. */
+  of?: number;
+}
+
+export interface OpLogListParams {
+  root: Root;
+  limit: number;
+}
+
+export interface OpLogListResult {
+  /** Newest first. */
+  entries: OpLogEntry[];
+  /** What `graft.undo` and `graft.redo` would act on. */
+  undo: OpLogEntry | null;
+  redo: OpLogEntry | null;
+}
+
+export interface UndoResult {
+  /** The action that was undone or redone. */
+  action: string;
+}
+
 export interface DetailsParams {
   root: Root;
   hash: string;
@@ -998,6 +1036,9 @@ export interface GraftMethods {
   "graft.ignore.why": { params: IgnorePathParams; result: IgnoreWhyResult };
   "graft.clean.list": { params: CleanListParams; result: CleanListResult };
   "graft.clean.run": { params: CleanRunParams; result: EmptyResult };
+  "graft.oplog.list": { params: OpLogListParams; result: OpLogListResult };
+  "graft.undo": { params: RootParams; result: UndoResult };
+  "graft.redo": { params: RootParams; result: UndoResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.changelists.get": { params: RootParams; result: Changelists };
   "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
@@ -1076,6 +1117,9 @@ export const METHODS = [
   "graft.ignore.why",
   "graft.clean.list",
   "graft.clean.run",
+  "graft.oplog.list",
+  "graft.undo",
+  "graft.redo",
   "graft.commit.details",
   "graft.changelists.get",
   "graft.changelists.setMode",

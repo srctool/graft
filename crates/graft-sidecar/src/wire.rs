@@ -565,6 +565,13 @@ pub struct CleanRunParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OpLogListParams {
+    pub root: String,
+    pub limit: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,

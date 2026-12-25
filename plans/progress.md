@@ -267,3 +267,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-25): the repository target of Ignore is the root `.gitignore`, not the nearest one. Cost if wrong: the dialog gains the nearer files as targets.
 - Ruling (2026-12-25): "Why is this ignored?" is offered on the ignored files of the Clean list, the only place Graft lists them yet. Cost if wrong: the file tree asks `graft.ignore.why` too.
 - Ruling (2026-12-25): a clean takes a Local History snapshot first and removes nothing if that fails. Cost if wrong: a repository where snapshots fail can't be cleaned from Graft.
+- S2 operation log and undo (#218): built (`graft-core::oplog`, `graft.oplog.list`, `graft.undo`, `graft.redo`, Undo and Redo in Changes; format in Storage Formats and ADR-34, written at Wiki's request). Waits for review.
+- Ruling (2026-12-25): an entry is one request of the user's that ran a mutating command; local history's own snapshots are not entries. Undo of a commit moves the branch only (`reset --soft`), other moves use `reset --keep`, which refuses rather than lose uncommitted changes. Cost if wrong: the mode per action.
+- Ruling (2026-12-25): the log list and "Show command" have no screen yet, and the Reflog view does not mark entries as Graft's or outside's. Cost if wrong: one view over `graft.oplog.list`.

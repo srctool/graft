@@ -171,6 +171,8 @@ pub struct GitRunner {
     program: PathBuf,
     env: BTreeMap<OsString, OsString>,
     env_remove: Vec<OsString>,
+    /// Told every mutating command that ran, for the operation log.
+    record: Option<crate::oplog::Recorder>,
 }
 
 impl Default for GitRunner {
@@ -186,7 +188,15 @@ impl GitRunner {
             program: program.into(),
             env: BTreeMap::new(),
             env_remove: Vec::new(),
+            record: None,
         }
+    }
+
+    /// A runner that also notes each mutating command in `record`.
+    pub fn recording(&self, record: crate::oplog::Recorder) -> Self {
+        let mut runner = self.clone();
+        runner.record = Some(record);
+        runner
     }
 
     /// Adds an environment variable for every process (helpers, test sandboxes).
@@ -312,6 +322,12 @@ impl GitRunner {
                 .join()
                 .expect("stdin writer thread panicked")
                 .map_err(GitError::Io)?;
+        }
+        if let (Access::Write, Some(record)) = (cmd.access, &self.record) {
+            record
+                .lock()
+                .unwrap()
+                .push(crate::oplog::command(&cmd.args, status.code(), &stderr));
         }
         if status.success() || (cmd.answer_code.is_some() && status.code() == cmd.answer_code) {
             Ok(GitOutput { stdout, stderr })
