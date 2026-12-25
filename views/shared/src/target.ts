@@ -25,6 +25,8 @@ export interface Target {
   side: Side;
   /** Git doesn't track the file yet, so the working tree side has no diff. */
   untracked?: boolean;
+  /** The file is in conflict: it opens in the merge editor. */
+  conflict?: boolean;
 }
 
 /** Joins a folder under the project root into a root URI, one encoded segment at a time. */
@@ -60,6 +62,11 @@ export function diffUri(
   return `${base}${path}?${query}`;
 }
 
+/** A conflicted file, opened in the merge editor: a worktree diff URI with `conflict=1`. */
+export function conflictUri(root: string, file: { path: string; pathB64?: string | undefined }, folder = ""): string {
+  return `${diffUri(root, file, "worktree", folder)}&conflict=1`;
+}
+
 /** The target a URI names, or `null` when it is not a diff of a file in a project. */
 export function parseDiffUri(uri: string): Target | null {
   let url: URL;
@@ -87,6 +94,7 @@ export function parseDiffUri(uri: string): Target | null {
     ...(pathB64 ? { pathB64 } : {}),
     side,
     ...(url.searchParams.get("untracked") === "1" ? { untracked: true } : {}),
+    ...(url.searchParams.get("conflict") === "1" ? { conflict: true } : {}),
   };
 }
 

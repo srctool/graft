@@ -321,6 +321,24 @@ export function mountChanges(
       });
       node.append(move);
     }
+    if (row.letter === "U") {
+      // Enter on the row opens the merge editor, which has these two as well.
+      const act = (text: string, title: string, run: () => void) => {
+        const b = el("button", {
+          class: "act resolve",
+          text,
+          attrs: { type: "button", tabindex: "-1", "aria-label": `${title}: ${row.name}`, title },
+        });
+        b.addEventListener("click", (event) => {
+          event.stopPropagation();
+          run();
+        });
+        node.append(b);
+      };
+      act("Ours", "Resolve with ours", () => void store.resolve(row.key, "ours"));
+      act("Theirs", "Resolve with theirs", () => void store.resolve(row.key, "theirs"));
+      act("Merge…", "Open the merge editor", () => open(row));
+    }
     if (tools && row.letter === "?") {
       // Mouse only, like the buttons around it: I on the row is the keyboard path.
       const skip = el("button", {

@@ -565,6 +565,31 @@ pub struct RebaseInteractiveParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConflictParams {
+    pub root: String,
+    pub file: PathRef,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictTakeParams {
+    pub root: String,
+    pub file: PathRef,
+    pub side: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictResolveParams {
+    pub root: String,
+    pub file: PathRef,
+    pub content: String,
+    /// The result as the editor was opened.
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]
