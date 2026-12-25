@@ -21,6 +21,8 @@
   whether a merge would conflict.
 - Ignore an untracked file, its folder or its extension in `.gitignore`, `.git/info/exclude` or the global
   ignore file, and **Clean…** to delete the untracked or ignored files you tick.
+- **Undo** and **Redo** (`Mod+Z`, `Mod+Shift+Z`) for commits, branch switches, pulls and restores made in
+  Graft, from a log in the repository (`.git/graft/oplog.jsonl`).
 
 ## 0.1.0 (2026-12-23)
 

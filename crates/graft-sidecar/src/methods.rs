@@ -91,7 +91,8 @@ pub(crate) async fn write<T: Send + 'static>(
     job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
 ) -> Result<T, RpcError> {
     let cancel = ctx.cancel.clone();
-    blocking(move || session.write_with(&cancel, job).wait())
+    let action = ctx.method.clone();
+    blocking(move || session.write_as(&action, &cancel, job).wait())
         .await?
         .map_err(RpcError::from)?
 }
@@ -99,7 +100,8 @@ pub(crate) async fn write<T: Send + 'static>(
 /// Local history in the writer's working tree.
 pub(crate) fn history<'a>(w: &'a Writer<'_>, paths: &'a RepoPaths) -> History<'a> {
     History {
-        runner: w.runner(),
+        // Snapshots are not the user's actions.
+        runner: w.quiet_runner(),
         paths,
         cancel: w.cancel_token(),
         options: history::Options::default(),
@@ -233,6 +235,9 @@ impl Server {
             "graft.ignore.why" => self.ignore_why(parse(params)?, &ctx).await,
             "graft.clean.list" => self.clean_list(parse(params)?, &ctx).await,
             "graft.clean.run" => self.clean_run(parse(params)?, &ctx).await,
+            "graft.oplog.list" => self.oplog_list(parse(params)?, &ctx).await,
+            "graft.undo" => self.undo(parse(params)?, false, &ctx).await,
+            "graft.redo" => self.undo(parse(params)?, true, &ctx).await,
             "graft.graph.find" => self.graph_find(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,

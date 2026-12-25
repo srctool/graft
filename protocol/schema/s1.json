@@ -141,6 +141,18 @@
       "params": "CleanRunParams",
       "result": "EmptyResult"
     },
+    "graft.oplog.list": {
+      "params": "OpLogListParams",
+      "result": "OpLogListResult"
+    },
+    "graft.undo": {
+      "params": "RootParams",
+      "result": "UndoResult"
+    },
+    "graft.redo": {
+      "params": "RootParams",
+      "result": "UndoResult"
+    },
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
@@ -1512,6 +1524,10 @@
     "CleanListParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ignored": {"type": "string", "enum": ["no", "also", "only"]}}, "required": ["root", "ignored"], "additionalProperties": false},
     "CleanListResult": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}, "size": {"type": "integer"}, "folder": {"type": "boolean"}, "repository": {"type": "boolean"}, "ignored": {"type": "boolean"}}, "required": ["path", "size", "folder", "repository", "ignored"], "additionalProperties": false}}}, "required": ["entries"], "additionalProperties": false},
     "CleanRunParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ignored": {"type": "string", "enum": ["no", "also", "only"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}}, "required": ["root", "ignored", "files"], "additionalProperties": false},
+    "OpLogEntry": {"type": "object", "properties": {"id": {"type": "integer", "minimum": 0}, "time": {"type": "integer", "minimum": 0}, "action": {"type": "string"}, "commands": {"type": "array", "items": {"type": "object", "properties": {"argv": {"type": "array", "items": {"type": "string"}}, "code": {"type": ["integer", "null"]}, "stderr": {"type": "string"}}, "required": ["argv", "code", "stderr"], "additionalProperties": false}}, "headBefore": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}, "id": {"type": ["string", "null"]}}, "required": ["branch", "id"], "additionalProperties": false}, "headAfter": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}, "id": {"type": ["string", "null"]}}, "required": ["branch", "id"], "additionalProperties": false}, "refs": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "before": {"type": ["string", "null"]}, "after": {"type": ["string", "null"]}}, "required": ["name", "before", "after"], "additionalProperties": false}}, "of": {"type": "integer", "minimum": 0}}, "required": ["id", "time", "action", "commands", "headBefore", "headAfter", "refs"], "additionalProperties": false},
+    "OpLogListParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "limit": {"type": "integer", "minimum": 0}}, "required": ["root", "limit"], "additionalProperties": false},
+    "OpLogListResult": {"type": "object", "properties": {"entries": {"type": "array", "items": {"$ref": "#/$defs/OpLogEntry"}}, "undo": {"anyOf": [{"$ref": "#/$defs/OpLogEntry"}, {"type": "null"}]}, "redo": {"anyOf": [{"$ref": "#/$defs/OpLogEntry"}, {"type": "null"}]}}, "required": ["entries", "undo", "redo"], "additionalProperties": false},
+    "UndoResult": {"type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"], "additionalProperties": false},
     "GraphFindParams": {
       "type": "object",
       "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },

@@ -60,7 +60,20 @@ export function mountChanges(
     tools?.clean(confirm, closeTool);
   });
   clean.hidden = !tools;
+  const undo = button("Undo", "Undo", () => void store.history("undo"));
+  const redo = button("Redo", "Redo", () => void store.history("redo"));
+  // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
+  const shortcuts = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+    const at = event.target;
+    if (at instanceof HTMLElement && (at.isContentEditable || at.matches("input, textarea, select"))) return;
+    event.preventDefault();
+    void store.history(event.shiftKey ? "redo" : "undo");
+  };
+  host.ownerDocument.addEventListener("keydown", shortcuts);
   toolbar.append(
+    undo,
+    redo,
     clean,
     refresh,
     stageAll,
@@ -403,6 +416,15 @@ export function mountChanges(
     refresh.disabled = state.busy;
     stageAll.disabled = state.busy || !hasUnstaged;
     unstageAll.disabled = state.busy || !hasStaged;
+    for (const [node, name, word] of [
+      [undo, state.undo, "Undo"],
+      [redo, state.redo, "Redo"],
+    ] as const) {
+      node.disabled = state.busy || name === null;
+      const label = name ? `${word} ${name}` : word;
+      node.title = label;
+      node.setAttribute("aria-label", label);
+    }
     const listed = state.lists?.enabled ?? false;
     mode.setAttribute("aria-pressed", String(listed));
     mode.disabled = state.busy || state.phase !== "ready";
@@ -483,5 +505,9 @@ export function mountChanges(
   }
 
   render(store.state);
-  return store.subscribe(render);
+  const unsubscribe = store.subscribe(render);
+  return () => {
+    host.ownerDocument.removeEventListener("keydown", shortcuts);
+    unsubscribe();
+  };
 }
