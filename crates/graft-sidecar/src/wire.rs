@@ -542,6 +542,24 @@ pub struct IgnoreAddParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct IgnoreReadParams {
+    pub root: String,
+    /// `repository`, `exclude` or `global`.
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreSaveParams {
+    pub root: String,
+    pub target: String,
+    pub content: String,
+    /// The text the editor was opened with.
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct IgnorePathParams {
     pub root: String,
     pub file: PathRef,

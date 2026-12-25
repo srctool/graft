@@ -3161,3 +3161,38 @@ async fn an_image_of_the_repository_is_read_as_bytes_and_nothing_else_is() {
         .await;
     assert_eq!(code(&missing), "GIT-R-FILE-NOTFOUND");
 }
+
+#[tokio::test]
+async fn an_ignore_file_is_edited_only_while_it_is_as_it_was_opened() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("editor");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let params = |target: &str| json!({ "root": r, "target": target });
+
+    let empty = client.ok("graft.ignore.read", params("repository")).await;
+    assert_eq!(empty["content"], "");
+    client
+        .ok(
+            "graft.ignore.save",
+            json!({ "root": r, "target": "repository", "content": "*.log\n", "before": "" }),
+        )
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(".gitignore")).unwrap(),
+        "*.log\n"
+    );
+
+    std::fs::write(repo.path().join(".gitignore"), "*.tmp\n").unwrap();
+    let stale = client
+        .err(
+            "graft.ignore.save",
+            json!({ "root": r, "target": "repository", "content": "x\n", "before": "*.log\n" }),
+        )
+        .await;
+    assert_eq!(code(&stale), "GRAFT-S-IGNORE-CHANGED");
+    let kept = client.ok("graft.ignore.read", params("repository")).await;
+    assert_eq!(kept["content"], "*.tmp\n");
+}

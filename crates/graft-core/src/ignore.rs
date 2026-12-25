@@ -25,6 +25,10 @@ pub enum IgnoreError {
     Link(&'static str),
     #[error("Graft could not tell where the global ignore file is")]
     NoGlobalFile,
+    #[error("the ignore file is not UTF-8 text, so Graft does not edit it")]
+    NotText,
+    #[error("the ignore file changed since it was opened")]
+    Changed,
 }
 
 /// Where a pattern goes.
@@ -138,9 +142,8 @@ impl Ignore<'_> {
             .ok_or(IgnoreError::NoGlobalFile)
     }
 
-    /// Appends `pattern` to the target's file, unless the line is there, and returns the file.
-    pub fn add(&self, pattern: &str, target: Target) -> Result<PathBuf, IgnoreError> {
-        let pattern = check(pattern)?;
+    /// The target's ignore file, refused when the repository made it a link.
+    fn file(&self, target: Target) -> Result<PathBuf, IgnoreError> {
         let (file, name) = match target {
             Target::Repository => (self.paths.top_level.join(".gitignore"), ".gitignore"),
             Target::Exclude => (
@@ -152,11 +155,34 @@ impl Ignore<'_> {
         if !name.is_empty() && fs::symlink_metadata(&file).is_ok_and(|m| m.is_symlink()) {
             return Err(IgnoreError::Link(name));
         }
-        let now = match fs::read(&file) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e.into()),
-        };
+        Ok(file)
+    }
+
+    /// The target's file and its text; empty when there is no file yet.
+    pub fn read(&self, target: Target) -> Result<(PathBuf, String), IgnoreError> {
+        let file = self.file(target)?;
+        let text = String::from_utf8(bytes_of(&file)?).map_err(|_| IgnoreError::NotText)?;
+        Ok((file, text))
+    }
+
+    /// Writes `content` over the target's file, only while it still holds `before`, the text it was opened with.
+    pub fn save(&self, target: Target, content: &str, before: &str) -> Result<(), IgnoreError> {
+        let (file, now) = self.read(target)?;
+        if now != before {
+            return Err(IgnoreError::Changed);
+        }
+        if let Some(parent) = file.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&file, content)?;
+        Ok(())
+    }
+
+    /// Appends `pattern` to the target's file, unless the line is there, and returns the file.
+    pub fn add(&self, pattern: &str, target: Target) -> Result<PathBuf, IgnoreError> {
+        let pattern = check(pattern)?;
+        let file = self.file(target)?;
+        let now = bytes_of(&file)?;
         if now
             .split(|b| *b == b'\n')
             .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == pattern.as_bytes())
@@ -277,6 +303,15 @@ impl Ignore<'_> {
             self.run(&GitCommand::write(args))?;
         }
         Ok(())
+    }
+}
+
+/// The file's bytes; none when it is not there.
+fn bytes_of(file: &Path) -> Result<Vec<u8>, IgnoreError> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
     }
 }
 

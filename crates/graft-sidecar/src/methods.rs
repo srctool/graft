@@ -256,6 +256,8 @@ impl Server {
             "graft.ignore.preview" => self.ignore_preview(parse(params)?, &ctx).await,
             "graft.ignore.add" => self.ignore_add(parse(params)?, &ctx).await,
             "graft.ignore.untrack" => self.ignore_untrack(parse(params)?, &ctx).await,
+            "graft.ignore.read" => self.ignore_read(parse(params)?, &ctx).await,
+            "graft.ignore.save" => self.ignore_save(parse(params)?, &ctx).await,
             "graft.ignore.why" => self.ignore_why(parse(params)?, &ctx).await,
             "graft.clean.list" => self.clean_list(parse(params)?, &ctx).await,
             "graft.clean.run" => self.clean_run(parse(params)?, &ctx).await,

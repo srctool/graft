@@ -37,3 +37,28 @@ test("an untracked file is ignored by extension, and a clean deletes what was ti
     await host.close();
   }
 });
+
+test("the ignore file is edited, saying what a line matches and when a negation cannot work", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "one\n" });
+  repo.write("run.log", "log\n");
+  const host = await startHost(repo);
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(host.url);
+  const view = page.frameLocator("iframe[title=changes]");
+  try {
+    await view.getByRole("button", { name: "Edit the ignore files" }).click();
+    const editor = view.getByRole("dialog", { name: "Ignore files" });
+    const patterns = editor.getByRole("textbox", { name: "Patterns" });
+    await expect(patterns).toBeEnabled();
+    await patterns.pressSequentially("*.log");
+    await expect(editor.getByRole("status")).toHaveText("Matches run.log.");
+    await patterns.pressSequentially("\nbuild/\n!build/keep.txt");
+    await expect(editor.getByRole("status")).toContainText("This cannot work");
+    await editor.getByRole("button", { name: "Save the ignore file" }).click();
+    await expect.poll(() => existsSync(join(repo.dir, ".gitignore"))).toBe(true);
+    expect(readFileSync(join(repo.dir, ".gitignore"), "utf8")).toBe("*.log\nbuild/\n!build/keep.txt\n");
+    await expect(view.getByRole("option", { name: /^run\.log/ })).toHaveCount(0);
+  } finally {
+    await host.close();
+  }
+});
