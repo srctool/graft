@@ -3126,3 +3126,38 @@ async fn a_token_github_refuses_midway_ends_the_sign_in_and_a_rate_limit_says_wh
     assert_eq!(changed["params"]["signedIn"], false);
     assert_no_token(&c, &[TOKEN]);
 }
+
+#[tokio::test]
+async fn an_image_of_the_repository_is_read_as_bytes_and_nothing_else_is() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("images");
+    repo.commit("one", |t| {
+        t.file("docs/dot.PNG", b"\x89PNG\0one");
+        t.file("notes.txt", "secret\n");
+    });
+    std::fs::write(repo.path().join("docs/dot.PNG"), b"\x89PNG\0two").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+    let read = |side: Value, path: &str| json!({ "root": r, "path": path, "side": side });
+
+    for (side, base64) in [
+        (json!("worktree"), "iVBORwB0d28="),
+        (json!({ "commit": "HEAD" }), "iVBORwBvbmU="),
+    ] {
+        let got = client
+            .ok("graft.file.image", read(side.clone(), "docs/dot.PNG"))
+            .await;
+        assert_eq!(got["base64"], base64, "{side}");
+        assert_eq!(got["mime"], "image/png");
+        assert_eq!(got["size"], 8);
+    }
+    let text = client
+        .err("graft.file.image", read(json!("worktree"), "notes.txt"))
+        .await;
+    assert_eq!(code(&text), "GRAFT-S-FILE-NOTIMAGE");
+    let missing = client
+        .err("graft.file.image", read(json!("index"), "nope.png"))
+        .await;
+    assert_eq!(code(&missing), "GIT-R-FILE-NOTFOUND");
+}

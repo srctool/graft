@@ -8,13 +8,15 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::sync::Arc;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use graft_core::branch::{
     checkout, create_branch, list_branches, list_tags, recent_branches, BranchKind, CheckoutTarget,
     CreateBranch,
 };
 use graft_core::commit::{commit, CommitRequest};
 use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
-use graft_core::file::{read_file_text, FileSource};
+use graft_core::file::{read_file_bytes, read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
 use graft_core::guard::{check_staged, GuardConfig, Severity};
@@ -120,6 +122,27 @@ fn resolve_all(files: &[PathRef]) -> Result<Vec<GitPath>, RpcError> {
     files.iter().map(PathRef::resolve).collect()
 }
 
+fn file_source(side: Side) -> Result<FileSource, RpcError> {
+    Ok(match side {
+        Side::Name(name) if name == "index" => FileSource::Index,
+        Side::Name(name) if name == "worktree" => FileSource::Worktree,
+        Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
+        Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
+    })
+}
+
+fn image_mime(path: &[u8]) -> Option<&'static str> {
+    let dot = path.iter().rposition(|b| *b == b'.')?;
+    match path[dot + 1..].to_ascii_lowercase().as_slice() {
+        b"png" => Some("image/png"),
+        b"jpg" | b"jpeg" => Some("image/jpeg"),
+        b"gif" => Some("image/gif"),
+        b"webp" => Some("image/webp"),
+        b"svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
 /// A commit name or ref from a request: never something git could read as an option.
 fn plain_name(name: &str) -> Result<String, RpcError> {
     if name.is_empty() || name.starts_with('-') || name.contains(['\0', '\n', ' ']) {
@@ -210,6 +233,7 @@ impl Server {
             "graft.status" => self.status(parse(params)?, &ctx).await,
             "graft.diff" => self.diff(parse(params)?, &ctx).await,
             "graft.file" => self.file(parse(params)?, &ctx).await,
+            "graft.file.image" => self.file_image(parse(params)?, &ctx).await,
             "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
             "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
             "graft.commit" => self.commit(parse(params)?, &ctx).await,
@@ -408,15 +432,29 @@ impl Server {
     async fn file(self: &Arc<Self>, p: FileParams, ctx: &Context) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
         let path = p.path.resolve()?;
-        let source = match p.side {
-            Side::Name(name) if name == "index" => FileSource::Index,
-            Side::Name(name) if name == "worktree" => FileSource::Worktree,
-            Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
-            Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
-        };
+        let source = file_source(p.side)?;
         read(session, ctx, move |r| {
             let file = read_file_text(r.runner(), r.cwd(), &source, &path, r.cancel_token())?;
             Ok(json!({ "text": file.text, "size": file.size }))
+        })
+        .await
+    }
+
+    /// An image of the repository, for a rendered Markdown file. Only names that say they are images.
+    async fn file_image(self: &Arc<Self>, p: FileParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let path = p.path.resolve()?;
+        let mime = image_mime(path.as_bytes()).ok_or_else(|| {
+            RpcError::new(
+                crate::error::FILE_NOT_TEXT,
+                "GRAFT-S-FILE-NOTIMAGE",
+                "That file is not an image Graft shows.",
+            )
+        })?;
+        let source = file_source(p.side)?;
+        read(session, ctx, move |r| {
+            let bytes = read_file_bytes(r.runner(), r.cwd(), &source, &path, r.cancel_token())?;
+            Ok(json!({ "base64": STANDARD.encode(&bytes), "mime": mime, "size": bytes.len() }))
         })
         .await
     }

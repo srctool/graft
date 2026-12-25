@@ -34,3 +34,26 @@ test("two branches show what differs, one file's changes, and the conflict a mer
     await host.close();
   }
 });
+
+test("a Markdown file that differs can be read rendered, with what changed marked", async ({ page }) => {
+  const repo = makeRepo({ "README.md": "# Title\n\nOld words.\n" });
+  repo.git("switch", "-q", "-c", "feature");
+  repo.write("README.md", "# Title\n\nNew words.\n\nAnother part.\n");
+  repo.git("commit", "-q", "-am", "rewrite");
+  const host = await startHost(repo);
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(host.compareUrl);
+  const view = page.frameLocator("iframe[title=compare]");
+  try {
+    await view.getByRole("button", { name: /^README\.md/ }).click();
+    await view.getByRole("button", { name: "Show the file rendered" }).click();
+    await expect(view.getByRole("heading", { name: "Title" })).toBeVisible();
+    await expect(view.getByText("Another part.")).toBeVisible();
+    await view.getByRole("button", { name: "Mark what changed in the rendered file" }).click();
+    await expect(view.locator(".md-added").first()).toBeVisible();
+    await view.getByRole("button", { name: "Show the changes as a diff" }).click();
+    await expect(view.getByRole("group", { name: "Changes in README.md" })).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});

@@ -31,6 +31,7 @@ pub const METHODS: &[&str] = &[
     "graft.status",
     "graft.diff",
     "graft.file",
+    "graft.file.image",
     "graft.stage",
     "graft.unstage",
     "graft.commit",

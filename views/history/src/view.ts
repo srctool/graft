@@ -4,7 +4,7 @@
 /** The local history view's DOM: the snapshots on one side, what differs from the picked one on the other. */
 
 import type { HistoryEntry, HistoryFile } from "@srctool/graft-protocol";
-import { button, el } from "@srctool/graft-shared";
+import { button, createMarkdownPane, el, isMarkdownPath } from "@srctool/graft-shared";
 import type { HistoryStore, State } from "./store.ts";
 
 const CHANGE = { modified: "Changed since", deleted: "Deleted since", added: "Added since" } as const;
@@ -20,7 +20,15 @@ export function title(entry: HistoryEntry): string {
   return entry.trigger.charAt(0).toUpperCase() + entry.trigger.slice(1);
 }
 
-export function mountHistory(host: HTMLElement, store: HistoryStore): () => void {
+export interface HistoryHooks {
+  openExternal?(url: string): Promise<void>;
+}
+
+export function mountHistory(host: HTMLElement, store: HistoryStore, hooks: HistoryHooks = {}): () => void {
+  const pane = createMarkdownPane({
+    ...store.reads,
+    ...(hooks.openExternal ? { openExternal: hooks.openExternal } : {}),
+  });
   const label = el("input", { attrs: { type: "text", "aria-label": "Snapshot name", placeholder: "Name (optional)" } });
   const take = el("button", { text: "Snapshot now", attrs: { type: "submit" } });
   const form = el("form", { class: "bar" }, [el("h1", { class: "title", text: "Local history" }), label, take]);
@@ -56,11 +64,26 @@ export function mountHistory(host: HTMLElement, store: HistoryStore): () => void
       el("span", { class: "meta", text: CHANGE[file.change] }),
     ];
     if (file.change !== "added") {
+      if (isMarkdownPath(file.path))
+        children.push(button("Preview", `Preview ${file.path} as it was`, () => void store.preview(file)));
       const restore = button("Restore", `Restore ${file.path}`, () => void store.restore(file));
       restore.disabled = busy;
       children.push(restore);
     }
     return el("li", { class: "file" }, children);
+  }
+
+  function previewNodes(state: State): Node[] {
+    const p = state.preview;
+    if (!p) return [];
+    pane.show({ key: state.selected ?? "", path: p.path, text: p.text });
+    return [
+      el("div", { class: "md-bar" }, [
+        el("span", { class: "md-path", text: `${p.path} in this snapshot` }),
+        button("Close", "Close the preview", () => void store.preview(null)),
+      ]),
+      pane.element,
+    ];
   }
 
   function detailNodes(state: State): Node[] {
@@ -97,6 +120,7 @@ export function mountHistory(host: HTMLElement, store: HistoryStore): () => void
         { class: "files" },
         state.files.map((f) => fileNode(f, state.busy)),
       ),
+      ...previewNodes(state),
     ];
   }
 

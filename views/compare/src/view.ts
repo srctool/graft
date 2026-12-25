@@ -4,8 +4,8 @@
 /** The compare view's DOM: the two pickers, the summary, and the files or commits that differ. */
 
 import type { CommitFile, CompareCommit, CompareResult, DiffResult } from "@srctool/graft-protocol";
-import { buildRows, button, describe, el, lineCells, parsePatch } from "@srctool/graft-shared";
-import type { CompareStore, State, Tab } from "./store.ts";
+import { buildRows, button, createMarkdownPane, describe, el, lineCells, parsePatch } from "@srctool/graft-shared";
+import type { CompareStore, FileView, State, Tab } from "./store.ts";
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
@@ -20,7 +20,15 @@ export function mergeText(result: CompareResult): string {
   return `Would conflict in ${result.conflicts.map((c) => c.path).join(", ")}.`;
 }
 
-export function mountCompare(host: HTMLElement, store: CompareStore): () => void {
+export interface CompareHooks {
+  openExternal?(url: string): Promise<void>;
+}
+
+export function mountCompare(host: HTMLElement, store: CompareStore, hooks: CompareHooks = {}): () => void {
+  const pane = createMarkdownPane({
+    ...store.reads,
+    ...(hooks.openExternal ? { openExternal: hooks.openExternal } : {}),
+  });
   const refs = el("datalist", { attrs: { id: "refs" } });
   const picker = (label: string) =>
     el("input", { attrs: { type: "text", list: "refs", "aria-label": label, spellcheck: "false" } });
@@ -55,9 +63,44 @@ export function mountCompare(host: HTMLElement, store: CompareStore): () => void
     return el("li", {}, [pick]);
   }
 
+  function viewSwitch(state: State): HTMLElement {
+    const choice = (view: FileView, text: string, label: string) => {
+      const node = button(text, label, () => void store.show(view));
+      node.setAttribute("aria-pressed", String(state.view === view));
+      return node;
+    };
+    // With nothing to mark against, Changes is not offered and the preview stands for it.
+    const marks = state.preview === null || state.preview.old !== null;
+    return el("div", { class: "md-views", attrs: { role: "group", "aria-label": "Show as" } }, [
+      choice("diff", "Diff", "Show the changes as a diff"),
+      choice("preview", "Preview", "Show the file rendered"),
+      ...(marks ? [choice("changes", "Changes", "Mark what changed in the rendered file")] : []),
+    ]);
+  }
+
+  function previewNodes(state: State): Node[] {
+    if (state.previewProblem)
+      return [el("p", { class: "problem", text: state.previewProblem, attrs: { role: "alert" } })];
+    const p = state.preview;
+    if (!p) return [el("p", { class: "empty", text: "Reading…" })];
+    pane.show({
+      key: `${state.base} ${state.target}`,
+      path: p.path,
+      text: p.text,
+      old: state.view === "changes" ? (p.old ?? undefined) : undefined,
+      note: p.note,
+    });
+    return [pane.element];
+  }
+
   function patchNodes(state: State): Node[] {
     const file = state.file;
     if (!file) return [];
+    if (!store.previewable) return lineNodes(state, file);
+    return [viewSwitch(state), ...(state.view === "diff" ? lineNodes(state, file) : previewNodes(state))];
+  }
+
+  function lineNodes(state: State, file: CommitFile): Node[] {
     if (state.patch === null) return [el("p", { class: "empty", text: "Reading…" })];
     const hunks = parsePatch(state.patch);
     if (hunks.length === 0)

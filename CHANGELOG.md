@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Markdown preview in Compare and Local History; in previews, links to other Markdown files open with a way back and the repository's images are shown.
 - Fixed: after a few idle minutes, commit details and other panels failed with "That folder is not open in
   Graft".
 
