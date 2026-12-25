@@ -11,6 +11,7 @@ pub mod frame;
 mod hosting;
 mod mcp;
 mod methods;
+mod reflog;
 pub mod server;
 mod snapshots;
 pub mod wire;
@@ -40,6 +41,11 @@ pub const METHODS: &[&str] = &[
     "graft.graph",
     "graft.graph.find",
     "graft.commit.details",
+    "graft.reflog.list",
+    "graft.reflog.lost",
+    "graft.reflog.branch",
+    "graft.reflog.checkout",
+    "graft.reflog.restore",
     "graft.changelists.get",
     "graft.changelists.setMode",
     "graft.changelists.create",

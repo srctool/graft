@@ -252,3 +252,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-25): a search and the author type keep every row and step through the matches, instead of removing the others, so the graph stays whole. Cost if wrong: filtering rows out needs lanes laid out over the matches only.
 - Ruling (2026-12-25): the branch list offers Solo and Hide; "pin" waits for a left panel, which Graft does not have yet. Cost if wrong: pinning is added with the panel.
 - Ruling (2026-12-25): a search hands back at most 1000 matches, with the total beside them. Cost if wrong: older matches of a very common word need a narrower search.
+- S2 reflog (#216): the view and recovery are built (`graft.reflog.*`, `views/reflog`). Waits for review. The banner for a rewrite from outside Graft follows.
+- Ruling (2026-12-25): entries don't say "Graft" or "outside Graft", which needs the operation log (#218). Cost if wrong: the column is added with it.
+- Ruling (2026-12-25): cherry-pick from an entry waits for S3, where cherry-pick and its conflicts are built. Cost if wrong: one more button.
+- Ruling (2026-12-25): the branch that is checked out is restored with `git reset --keep`, so uncommitted changes are never overwritten; a branch checked out in another worktree is refused. Cost if wrong: the user stashes or commits first.
+- Ruling (2026-12-25): "Find lost commits" lists every unreachable commit, newest 200, without local history's own snapshots. Cost if wrong: older ones are found from the terminal.

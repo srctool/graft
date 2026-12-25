@@ -14,6 +14,7 @@ pub mod guard;
 pub mod history;
 pub mod log;
 pub mod queue;
+pub mod reflog;
 pub mod session;
 pub mod stage;
 pub mod status;

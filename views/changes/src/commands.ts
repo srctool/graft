@@ -14,6 +14,7 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.issues": "issues",
   "srctool.graft.signIn": "pulls",
   "srctool.graft.localHistory": "history",
+  "srctool.graft.reflog": "reflog",
 };
 
 export const COMMANDS = Object.keys(LISTS);

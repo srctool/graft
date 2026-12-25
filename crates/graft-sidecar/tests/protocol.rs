@@ -2042,6 +2042,64 @@ async fn the_history_is_searched_and_followed_along_first_parents() {
     assert_eq!(odd["total"], 0);
 }
 
+#[tokio::test]
+async fn the_reflog_lists_moves_and_puts_a_branch_back() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("reflog");
+    repo.commit("one", |t| t.file("a.txt", "1\n"));
+    repo.commit("two", |t| t.file("a.txt", "2\n"));
+    let two = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let list = client
+        .ok(
+            "graft.reflog.list",
+            json!({ "root": r, "ref": "refs/heads/main", "count": 2 }),
+        )
+        .await;
+    check(&client.schema, "ReflogListResult", &list, "list");
+    assert_eq!(list["total"], 3);
+    assert_eq!(list["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(list["entries"][0]["old"], two.as_str());
+
+    client
+        .ok(
+            "graft.reflog.restore",
+            json!({ "root": r, "branch": "main", "commit": two }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "main"]).trim(), two);
+    client
+        .ok(
+            "graft.reflog.branch",
+            json!({ "root": r, "name": "kept", "commit": two }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "kept"]).trim(), two);
+    assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
+    client
+        .ok(
+            "graft.reflog.checkout",
+            json!({ "root": r, "commit": "kept~1" }),
+        )
+        .await;
+    assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "");
+
+    let lost = client.ok("graft.reflog.lost", json!({ "root": r })).await;
+    check(&client.schema, "ReflogLostResult", &lost, "lost");
+    assert_eq!(lost["commits"], json!([]));
+    let odd = client
+        .call(
+            "graft.reflog.list",
+            json!({ "root": r, "ref": "--all", "count": 1 }),
+        )
+        .await;
+    assert!(odd.is_err(), "{odd:?}");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {
