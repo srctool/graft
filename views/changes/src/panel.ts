@@ -28,6 +28,7 @@ import { mountCommitBox } from "./commit-view.ts";
 import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
+import { profileDialog } from "./profile.ts";
 import { refsDialog } from "./refs.ts";
 import { shelfDialog } from "./shelf.ts";
 import { stashDialog } from "./stash.ts";
@@ -66,7 +67,13 @@ export class ProjectPanel {
       const uri = shelfUri(root, file, saved.commit, saved.id);
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     });
-    this.#tools = { ...ignoreTools(sidecar, root), refs: refsDialog(sidecar, root), stash, shelf };
+    this.#tools = {
+      ...ignoreTools(sidecar, root),
+      refs: refsDialog(sidecar, root),
+      stash,
+      shelf,
+      profile: profileDialog(sidecar, root),
+    };
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());

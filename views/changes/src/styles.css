@@ -40,6 +40,12 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  min-height: 0;
+}
+/* A tall question scrolls in its own space instead of sliding under the commit box. */
+.confirm-slot {
+  min-height: 0;
+  overflow: auto;
 }
 .toolbar {
   display: flex;
@@ -634,4 +640,10 @@ button:focus-visible,
   list-style: none;
   max-height: 160px;
   overflow: auto;
+}
+
+/* The lines a profile change writes to the git config. */
+.dialog pre.gitconfig {
+  overflow: auto;
+  font-family: var(--croft-font-mono, ui-monospace, monospace);
 }

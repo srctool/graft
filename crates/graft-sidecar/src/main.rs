@@ -11,6 +11,7 @@ use tokio::io::BufReader;
 #[tokio::main]
 async fn main() {
     let server = Server::new(GitRunner::new("git"), SessionConfig::default());
+    server.keep_profiles_at_home();
     server.set_history_interval(Duration::from_secs(5 * 60));
     let input = BufReader::new(tokio::io::stdin());
     if let Err(error) = serve(server, input, tokio::io::stdout()).await {

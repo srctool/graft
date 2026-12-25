@@ -1762,6 +1762,66 @@ async fn local_history_snapshots_restores_and_backs_up_a_discard() {
 }
 
 #[tokio::test]
+async fn a_profile_is_saved_written_to_the_git_config_and_pinned() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    let data = sandbox.work_dir().join("graft-config");
+    server.keep_profiles(data.clone(), sandbox.global_config().to_owned());
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("profiled");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let profile = json!({
+        "name": "Work",
+        "userName": "Ada",
+        "userEmail": "ada@acme.example",
+        "rules": [{ "kind": "remote", "pattern": "github.com/acme/*" }],
+    });
+    let saved = client
+        .ok(
+            "graft.profile.save",
+            json!({ "root": CROFT_ROOT, "profile": profile }),
+        )
+        .await;
+    assert_eq!(saved["profiles"][0]["id"], "work");
+    let before = saved["pending"]["before"].as_str().unwrap().to_owned();
+    assert!(data.join("profiles/work/profile.gitconfig").exists());
+
+    let stale = client
+        .err(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": "other" }),
+        )
+        .await;
+    assert_eq!(stale["data"]["code"], "GIT-R-PROFILE-CHANGED");
+    let written = client
+        .ok(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": before }),
+        )
+        .await;
+    assert_eq!(written["pending"], Value::Null);
+
+    let pinned = client
+        .ok(
+            "graft.profile.pin",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(pinned["identity"]["userEmail"], "ada@acme.example");
+    assert_eq!(pinned["identity"]["pinned"], "work");
+    let gone = client
+        .ok(
+            "graft.profile.delete",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(gone["identity"]["profile"], Value::Null);
+}
+
+#[tokio::test]
 async fn snapshots_are_taken_on_their_own_and_before_a_checkout() {
     let sandbox = Sandbox::new();
     let server = Server::new(sandbox.runner().clone(), quick());

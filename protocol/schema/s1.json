@@ -253,6 +253,30 @@
       "params": "ShelfImportParams",
       "result": "ShelfIdResult"
     },
+    "graft.profile.list": {
+      "params": "RootParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.save": {
+      "params": "ProfileSaveParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.delete": {
+      "params": "ProfileParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.apply": {
+      "params": "ProfileApplyParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.pin": {
+      "params": "ProfilePinParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.dropLocal": {
+      "params": "RootParams",
+      "result": "ProfileState"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -1932,6 +1956,95 @@
         "name",
         "patch"
       ],
+      "additionalProperties": false
+    },
+    "Profile": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
+        "signingKey": { "type": "string" },
+        "sshKey": { "type": "string" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
+      },
+      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "rules"],
+      "additionalProperties": false
+    },
+    "ProfileRule": {
+      "type": "object",
+      "properties": { "kind": { "type": "string", "enum": ["path", "remote"] }, "pattern": { "type": "string" } },
+      "required": ["kind", "pattern"],
+      "additionalProperties": false
+    },
+    "ProfileInput": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
+        "signingKey": { "type": "string" },
+        "sshKey": { "type": "string" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
+      },
+      "required": ["name", "userName", "userEmail"],
+      "additionalProperties": false
+    },
+    "ProfileSaveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "profile": { "$ref": "#/$defs/ProfileInput" } },
+      "required": ["root", "profile"],
+      "additionalProperties": false
+    },
+    "ProfileParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "id": { "type": "string" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "ProfileApplyParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "before": { "type": "string" } },
+      "required": ["root", "before"],
+      "additionalProperties": false
+    },
+    "ProfilePinParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "id": { "type": "string" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "ProfileIdentity": {
+      "type": "object",
+      "properties": {
+        "profile": { "type": ["string", "null"] },
+        "pinned": { "type": ["string", "null"] },
+        "userName": { "type": ["string", "null"] },
+        "userEmail": { "type": ["string", "null"] },
+        "overridden": { "type": "boolean" }
+      },
+      "required": ["profile", "pinned", "userName", "userEmail", "overridden"],
+      "additionalProperties": false
+    },
+    "ProfileChange": {
+      "type": "object",
+      "properties": { "before": { "type": "string" }, "after": { "type": "string" } },
+      "required": ["before", "after"],
+      "additionalProperties": false
+    },
+    "ProfileState": {
+      "type": "object",
+      "properties": {
+        "profiles": { "type": "array", "items": { "$ref": "#/$defs/Profile" } },
+        "identity": { "$ref": "#/$defs/ProfileIdentity" },
+        "pending": { "oneOf": [{ "$ref": "#/$defs/ProfileChange" }, { "type": "null" }] }
+      },
+      "required": ["profiles", "identity", "pending"],
       "additionalProperties": false
     },
     "EmptyResult": {

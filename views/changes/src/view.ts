@@ -82,10 +82,17 @@ export function mountChanges(
   };
   const shelve = button("Shelve…", "Shelve changes", openShelf);
   shelve.hidden = !tools?.shelf;
-  // Mod+Alt+S and Mod+Alt+H, wherever the focus is in the view.
+  const openProfile = () => {
+    asking = null;
+    tools?.profile?.(confirm, closeTool);
+  };
+  const profile = button("Profiles…", "Profiles", openProfile);
+  profile.hidden = !tools?.profile;
+  // Mod+Alt+S, Mod+Alt+H and Mod+Alt+P, wherever the focus is in the view.
   host.ownerDocument.addEventListener("keydown", (event) => {
     if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
-    const run = event.code === "KeyS" ? openStash : event.code === "KeyH" ? openShelf : null;
+    const keys: Record<string, () => void> = { KeyS: openStash, KeyH: openShelf, KeyP: openProfile };
+    const run = keys[event.code];
     if (run && tools) {
       event.preventDefault();
       run();
@@ -109,6 +116,7 @@ export function mountChanges(
     manage,
     stash,
     shelve,
+    profile,
     clean,
     refresh,
     stageAll,

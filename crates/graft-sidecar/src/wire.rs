@@ -722,6 +722,53 @@ pub struct ShelfImportParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ProfileInput {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    pub user_name: String,
+    pub user_email: String,
+    #[serde(default)]
+    pub signing: graft_core::profile::SigningFormat,
+    #[serde(default)]
+    pub signing_key: String,
+    #[serde(default)]
+    pub ssh_key: String,
+    #[serde(default)]
+    pub rules: Vec<graft_core::profile::Rule>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSaveParams {
+    pub root: String,
+    pub profile: ProfileInput,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileApplyParams {
+    pub root: String,
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilePinParams {
+    pub root: String,
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]
