@@ -215,3 +215,42 @@ button:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.graph-bar {
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.graph-bar .find,
+.graph-bar .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 8px;
+}
+.graph-bar input[type="search"] {
+  flex: 1;
+  min-width: 120px;
+}
+.graph-bar [hidden] {
+  display: none;
+}
+.branches {
+  max-height: 160px;
+  overflow: auto;
+  padding: 4px 8px;
+}
+.branch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+.branch-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branches button[aria-pressed="true"] {
+  font-weight: 600;
+  outline: 1px solid currentColor;
+}

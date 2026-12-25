@@ -19,7 +19,10 @@ use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
 use graft_core::guard::{check_staged, GuardConfig, Severity};
 use graft_core::history::{self, History};
-use graft_core::log::{lay_out, read_details, read_log, CommitRow, LogScope, People};
+use graft_core::log::{
+    lay_out, read_details, read_first_parent_log, read_log, search_log, CommitRow, LogScope,
+    People, SearchKind,
+};
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::stage::{apply_selection, Direction, Selection};
 use graft_core::status::{read_status, StatusOptions};
@@ -37,6 +40,19 @@ use crate::server::{Context, Server};
 use crate::wire::*;
 
 /// The graph as of one `refs_version` and filter: read and laid out once, then served in windows.
+/// The most matches `graft.graph.find` hands back; `total` says how many there are.
+const FIND_LIMIT: usize = 1000;
+
+fn scope_of(filter: GraphFilter) -> LogScope {
+    if filter.refs.is_empty() {
+        LogScope::All {
+            hidden: filter.hidden,
+        }
+    } else {
+        LogScope::Only { refs: filter.refs }
+    }
+}
+
 pub struct GraphData {
     key: String,
     rows: Vec<CommitRow>,
@@ -202,6 +218,7 @@ impl Server {
             "graft.branches" => self.branches(parse(params)?, &ctx).await,
             "graft.worktree.list" => self.worktrees(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
+            "graft.graph.find" => self.graph_find(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
             "graft.changelists.get" => self.lists_get(parse(params)?, &ctx).await,
@@ -814,18 +831,21 @@ impl Server {
 
     // ------------------------------------------------------------ graph
 
-    async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
-        let session = self.session(&p.root)?;
-        let path = self.path_of(&p.root)?;
-        let filter = p.filter.unwrap_or_default();
-        let scope = if filter.refs.is_empty() {
-            LogScope::All {
-                hidden: filter.hidden,
-            }
-        } else {
-            LogScope::Only { refs: filter.refs }
-        };
-        let key = format!("{}|{:?}", session.snapshot().refs_version, scope);
+    /// The laid-out history for one filter, read once per state of the refs.
+    async fn graph_data(
+        self: &Arc<Self>,
+        root: &str,
+        filter: GraphFilter,
+        ctx: &Context,
+    ) -> Result<Arc<GraphData>, RpcError> {
+        let session = self.session(root)?;
+        let path = self.path_of(root)?;
+        let first_parent = filter.first_parent;
+        let scope = scope_of(filter);
+        let key = format!(
+            "{}|{first_parent}|{scope:?}",
+            session.snapshot().refs_version
+        );
         let cached = self
             .graphs
             .lock()
@@ -840,14 +860,24 @@ impl Server {
                 let data = Arc::new(
                     read(Arc::clone(&session), ctx, move |r| {
                         let mut people = People::default();
-                        let rows = read_log(
-                            r.runner(),
-                            r.cwd(),
-                            &scope,
-                            None,
-                            &mut people,
-                            r.cancel_token(),
-                        )?;
+                        let rows = if first_parent {
+                            read_first_parent_log(
+                                r.runner(),
+                                r.cwd(),
+                                &scope,
+                                &mut people,
+                                r.cancel_token(),
+                            )?
+                        } else {
+                            read_log(
+                                r.runner(),
+                                r.cwd(),
+                                &scope,
+                                None,
+                                &mut people,
+                                r.cancel_token(),
+                            )?
+                        };
                         let layout = lay_out(&rows);
                         let mut labels: HashMap<String, Vec<Value>> = HashMap::new();
                         for b in list_branches(r.runner(), r.cwd(), r.cancel_token())? {
@@ -880,6 +910,82 @@ impl Server {
                 data
             }
         };
+        Ok(data)
+    }
+
+    /// The rows of the filtered history that match, as positions in it, newest first.
+    async fn graph_find(
+        self: &Arc<Self>,
+        p: GraphFindParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let filter = p.filter.unwrap_or_default();
+        let first_parent = filter.first_parent;
+        let scope = scope_of(filter.clone());
+        let data = self.graph_data(&p.root, filter, ctx).await?;
+        let query = p.query.trim().to_owned();
+        if query.is_empty() {
+            return Ok(json!({ "indices": [], "total": 0 }));
+        }
+        let kind = match p.kind.as_str() {
+            "message" => Some(SearchKind::Message),
+            "author" => Some(SearchKind::Author),
+            "path" => Some(SearchKind::Path),
+            "content" => Some(SearchKind::Content),
+            "hash" | "authorType" => None,
+            _ => return Err(RpcError::params("kind is not one graft.graph.find knows")),
+        };
+        let matches: HashSet<String> = match kind {
+            Some(kind) => {
+                let session = self.session(&p.root)?;
+                read(session, ctx, move |r| {
+                    Ok(search_log(
+                        r.runner(),
+                        r.cwd(),
+                        &scope,
+                        first_parent,
+                        kind,
+                        &query,
+                        r.cancel_token(),
+                    )?)
+                })
+                .await?
+                .into_iter()
+                .collect()
+            }
+            // What the rows already hold needs no second log.
+            None => {
+                let query = query.to_lowercase();
+                data.rows
+                    .iter()
+                    .filter(|c| {
+                        if p.kind == "hash" {
+                            c.id.starts_with(&query)
+                        } else {
+                            author_type_name(c.author_type) == query
+                        }
+                    })
+                    .map(|c| c.id.clone())
+                    .collect()
+            }
+        };
+        let found: Vec<usize> = data
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches.contains(&c.id))
+            .map(|(i, _)| i)
+            .collect();
+        let total = found.len();
+        Ok(
+            json!({ "indices": found.into_iter().take(FIND_LIMIT).collect::<Vec<_>>(), "total": total }),
+        )
+    }
+
+    async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
+        let data = self
+            .graph_data(&p.root, p.filter.unwrap_or_default(), ctx)
+            .await?;
         let total = data.rows.len();
         if p.from >= total || p.count == 0 {
             return Ok(json!({ "rows": [], "runs": [], "total": total, "complete": true }));

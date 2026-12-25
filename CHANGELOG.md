@@ -12,6 +12,8 @@
   its own commit message. Commit or discard one list at a time.
 - Source control companion: the changes panel beside another sprout, such as Tend. Files open as diffs in Graft.
 - A tick on each file says what the commit takes, and **Commit and Push** does both.
+- Graph: search by message, author, hash, file path, changed text or author type; show all branches or the
+  current one, hide remotes, follow first parents only, and solo or hide any branch.
 
 ## 0.1.0 (2026-12-23)
 

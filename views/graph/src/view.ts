@@ -9,7 +9,7 @@
  * pointer and screen readers use, and it can't disagree with the picture because both come from the same rows.
  */
 
-import type { DetailsResult } from "@srctool/graft-protocol";
+import type { BranchesResult, DetailsResult } from "@srctool/graft-protocol";
 import { button, el } from "@srctool/graft-shared";
 import { draw, readTheme } from "./draw.ts";
 import {
@@ -23,10 +23,16 @@ import {
   timeOf,
 } from "./format.ts";
 import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
-import type { GraphStore, Problem, State } from "./store.ts";
+import { filterOf, type GraphStore, type Problem, type State } from "./store.ts";
+import { mountToolbar } from "./toolbar.ts";
 
 /** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
-export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => number; dispose: () => void } {
+export function mountGraph(
+  app: HTMLElement,
+  store: GraphStore,
+  branches?: () => Promise<BranchesResult>,
+): { page: () => number; dispose: () => void } {
+  const bar = el("div", { class: "graph-bar" });
   const status = el("div", { class: "status", attrs: { role: "status" } });
   const canvas = el("canvas", { attrs: { "aria-hidden": "true" } });
   const spacer = el("div", { class: "spacer" });
@@ -36,7 +42,7 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
   });
   scroller.append(spacer);
   const viewport = el("div", { class: "viewport" }, [canvas, scroller]);
-  const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [status, viewport]);
+  const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [bar, status, viewport]);
   const aside = el("aside", { class: "details", attrs: { "aria-label": "Commit details" } });
   app.replaceChildren(history, aside);
 
@@ -144,7 +150,9 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     } else if (state.phase === "failed" && state.failure) {
       status.append(problemBlock("The history couldn't be read.", state.failure, () => void store.load()));
     } else if (state.total === 0) {
-      status.textContent = "No commits yet. Make the first commit and it shows here.";
+      status.textContent = filterOf(state.filters)
+        ? "No commits match these filters."
+        : "No commits yet. Make the first commit and it shows here.";
     } else {
       status.hidden = true;
     }
@@ -205,12 +213,14 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     lastSelected = state.selected;
     schedule();
   });
+  const stopBar = branches ? mountToolbar(bar, store, branches) : undefined;
   resize();
   return {
     page,
     dispose: () => {
       observer.disconnect();
       unsubscribe();
+      stopBar?.();
     },
   };
 }

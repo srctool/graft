@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { DetailsResult, GraftMethods, GraphRow, Snapshot } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { CHUNK } from "./geometry.ts";
-import { GraphStore } from "./store.ts";
+import { filterOf, GraphStore, NO_FILTERS } from "./store.ts";
 
 const ROOT = "croft://local/p/";
 
@@ -272,4 +272,14 @@ test("coming back reads the history again only when a ref moved", async () => {
   assert.equal(f.graph.length, 1);
   await store.refreshIfStale();
   assert.equal(f.graph.length, 1, "and the new version is remembered");
+});
+
+test("the filters become what graft.graph takes: solo wins over the current branch, remotes are a pattern", () => {
+  assert.equal(filterOf(NO_FILTERS), undefined);
+  assert.deepEqual(filterOf({ ...NO_FILTERS, currentOnly: true, hideRemotes: true }), {
+    refs: ["HEAD"],
+    hidden: ["refs/remotes/*"],
+    firstParent: false,
+  });
+  assert.deepEqual(filterOf({ ...NO_FILTERS, currentOnly: true, solo: ["refs/heads/a"] })?.refs, ["refs/heads/a"]);
 });

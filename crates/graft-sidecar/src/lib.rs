@@ -38,6 +38,7 @@ pub const METHODS: &[&str] = &[
     "graft.checkout",
     "graft.worktree.list",
     "graft.graph",
+    "graft.graph.find",
     "graft.commit.details",
     "graft.changelists.get",
     "graft.changelists.setMode",

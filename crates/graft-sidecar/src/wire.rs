@@ -422,7 +422,7 @@ pub struct CheckoutParams {
     pub create_from: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphFilter {
     /// Only what these refs reach (solo); when empty, every ref except `hidden`.
@@ -430,6 +430,9 @@ pub struct GraphFilter {
     pub refs: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
+    /// Follow only the first parent of each merge.
+    #[serde(default)]
+    pub first_parent: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -439,6 +442,17 @@ pub struct GraphParams {
     #[serde(default)]
     pub from: usize,
     pub count: usize,
+    #[serde(default)]
+    pub filter: Option<GraphFilter>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphFindParams {
+    pub root: String,
+    /// `message`, `author`, `path`, `content`, `hash` or `authorType`.
+    pub kind: String,
+    pub query: String,
     #[serde(default)]
     pub filter: Option<GraphFilter>,
 }

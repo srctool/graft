@@ -248,3 +248,7 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): in the staging area the tick is the staged state; with changelists it is kept in the view only, and every file starts ticked. Cost if wrong: ticks are forgotten when the view reloads.
 - Ruling (2026-12-24): "Rollback" is the existing **Discard** (a local history copy first), so one action has one name. Cost if wrong: a label change.
 - Ruling (2026-12-24): the companion leaves out the pull request strip. Cost if wrong: it is added back.
+- S2 graph filters and search (#214): built; `graft.graph` takes `firstParent`, and `graft.graph.find` is new. Waits for review.
+- Ruling (2026-12-25): a search and the author type keep every row and step through the matches, instead of removing the others, so the graph stays whole. Cost if wrong: filtering rows out needs lanes laid out over the matches only.
+- Ruling (2026-12-25): the branch list offers Solo and Hide; "pin" waits for a left panel, which Graft does not have yet. Cost if wrong: pinning is added with the panel.
+- Ruling (2026-12-25): a search hands back at most 1000 matches, with the total beside them. Cost if wrong: older matches of a very common word need a narrower search.

@@ -11,19 +11,23 @@
 
 import { onHostEvent, opening, rootOf, type Sidecar, SNAPSHOT_CHANGED, type ViewHost } from "@srctool/graft-shared";
 import { GraphStore } from "./store.ts";
+import { branchesOf } from "./toolbar.ts";
 import { mountGraph } from "./view.ts";
 
 export class GraphPanel {
   readonly root: string;
   readonly store: GraphStore;
   readonly #host: ViewHost;
+  readonly #branches: ReturnType<typeof branchesOf>;
   #stop: Array<() => void> = [];
   #pageRows = 20;
 
   constructor(host: ViewHost, sidecar: Sidecar, root: string) {
     this.#host = host;
     this.root = root;
-    this.store = new GraphStore(opening(sidecar, root), root, { detailsDelay: 60, page: () => this.#pageRows });
+    const open = opening(sidecar, root);
+    this.#branches = branchesOf(open, root);
+    this.store = new GraphStore(open, root, { detailsDelay: 60, page: () => this.#pageRows });
   }
 
   get attached(): boolean {
@@ -33,7 +37,7 @@ export class GraphPanel {
   /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
   attach(app: HTMLElement): void {
     this.detach();
-    const mounted = mountGraph(app, this.store);
+    const mounted = mountGraph(app, this.store, this.#branches);
     this.#pageRows = mounted.page();
     this.#stop.push(mounted.dispose);
     // A commit, checkout or fetch moves HEAD or a ref: read the history again. The selection stays on its commit.
