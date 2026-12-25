@@ -125,6 +125,14 @@ export interface FileResult {
   size: number;
 }
 
+/** An image of the repository (png, jpg, gif, webp, svg), for a rendered Markdown file. */
+export interface FileImageResult {
+  base64: string;
+  mime: string;
+  /** Bytes on that side. */
+  size: number;
+}
+
 export interface DiffLine {
   /** Present on added and removed lines; the id to stage that line. */
   id: string | null;
@@ -290,6 +298,132 @@ export interface WorktreesResult {
   worktrees: Worktree[];
 }
 
+export interface FileRef {
+  path?: string;
+  /** For a path that is not UTF-8. */
+  pathB64?: string;
+}
+
+export interface HistoryEntry {
+  /** A commit: `graft.commit.details` lists its files, `graft.diff` shows one. */
+  id: string;
+  time: number;
+  /** `changes`, `manual`, or `before <operation>`. */
+  trigger: string;
+  label: string | null;
+  head: string | null;
+}
+
+export interface HistoryListParams {
+  root: Root;
+  limit?: number;
+}
+
+export interface HistoryListResult {
+  entries: HistoryEntry[];
+}
+
+export interface HistoryFile {
+  path: string;
+  pathB64?: string;
+  /** How the folder now differs from the snapshot: `added` files were made after it. */
+  change: "modified" | "deleted" | "added";
+}
+
+export interface HistoryFilesParams {
+  root: Root;
+  id: string;
+}
+
+export interface HistoryFilesResult {
+  files: HistoryFile[];
+}
+
+export interface Changelist {
+  id: number;
+  name: string;
+  description: string;
+  /** The commit message being written for it. */
+  draft: string;
+  files: WirePath[];
+}
+
+/** The whole state: every `graft.changelists.*` call but `commit` answers with it. */
+export interface Changelists {
+  /** Whether the repository shows changelists in place of staged and unstaged. */
+  enabled: boolean;
+  active: number;
+  lists: Changelist[];
+}
+
+export interface SetModeParams {
+  root: Root;
+  enabled: boolean;
+  /** Turning changelists off: stage the active list's files. */
+  stageActive?: boolean;
+}
+
+export interface CreateListParams {
+  root: Root;
+  name: string;
+  description?: string;
+}
+
+export interface EditListParams {
+  root: Root;
+  id: number;
+  name?: string;
+  description?: string;
+  draft?: string;
+}
+
+export interface ListIdParams {
+  root: Root;
+  id: number;
+}
+
+export interface MoveFilesParams {
+  root: Root;
+  files: FileRef[];
+  to: number;
+}
+
+export interface CommitListParams {
+  root: Root;
+  id: number;
+  /** Only these of the list's files; all of them when absent. */
+  files?: FileRef[];
+  message?: string;
+  amend?: boolean;
+  signoff?: boolean;
+  noVerify?: boolean;
+  allow?: string[];
+}
+
+export interface SnapshotNowParams {
+  root: Root;
+  label?: string;
+}
+
+export interface SnapshotNowResult {
+  /** Null when nothing changed since the last one and no label was given. */
+  entry: HistoryEntry | null;
+}
+
+export interface RestoreParams {
+  root: Root;
+  id: string;
+  /** None: the whole tree. */
+  files?: FileRef[];
+}
+
+export interface DiscardParams {
+  root: Root;
+  files: FileRef[];
+  /** Back to the last commit, staged changes too; otherwise back to what is staged. */
+  toHead?: boolean;
+}
+
 export interface CheckoutParams {
   root: Root;
   /** A local branch, or a remote one such as `origin/x` (creates `x` tracking it). */
@@ -311,6 +445,8 @@ export interface GraphParams {
   filter?: {
     /** Only what these refs reach (solo). */
     refs?: string[];
+    /** Follow only the first parent of each merge. */
+    firstParent?: boolean;
     /** Every ref except these. */
     hidden?: string[];
   };
@@ -360,6 +496,267 @@ export interface GraphResult {
   runs: Run[];
   total: number;
   complete: boolean;
+}
+
+export type SearchKind = "message" | "author" | "path" | "content" | "hash" | "authorType";
+
+export interface GraphFindParams {
+  root: Root;
+  kind: SearchKind;
+  /** For `authorType`: `person`, `aiAssisted` or `bot`. */
+  query: string;
+  filter?: GraphParams["filter"];
+}
+
+export interface GraphFindResult {
+  /** Positions in the filtered history, newest first; at most 1000 of the `total`. */
+  indices: number[];
+  total: number;
+}
+
+export interface ReflogListParams {
+  root: Root;
+  /** `HEAD` or `refs/heads/…`; every one of them when absent. */
+  ref?: string;
+  from?: number;
+  count: number;
+}
+
+/** One move of `HEAD` or of a local branch. */
+export interface ReflogEntry {
+  ref: string;
+  new: string;
+  /** Null for the ref's oldest entry, which the reflog doesn't say. */
+  old: string | null;
+  /** Unix seconds. */
+  time: number;
+  message: string;
+}
+
+export interface ReflogListResult {
+  /** Newest first. */
+  entries: ReflogEntry[];
+  total: number;
+}
+
+/** A commit no ref and no reflog points to. */
+export interface LostCommit {
+  hash: string;
+  time: number;
+  author: string;
+  subject: string;
+}
+
+export interface ReflogLostResult {
+  commits: LostCommit[];
+}
+
+/** A local branch something other than Graft moved off commits it had, or deleted with commits nothing else holds. */
+export interface Rewrite {
+  branch: string;
+  was: string;
+  /** Null when the branch was deleted. */
+  now: string | null;
+  dropped: number;
+}
+
+export interface ReflogRewritesResult {
+  rewrites: Rewrite[];
+}
+
+export interface ReflogDismissParams {
+  root: Root;
+  branch: string;
+}
+
+export interface ReflogBranchParams {
+  root: Root;
+  name: string;
+  commit: string;
+}
+
+export interface ReflogCheckoutParams {
+  root: Root;
+  commit: string;
+}
+
+export interface ReflogRestoreParams {
+  root: Root;
+  /** A local branch, by its short name. */
+  branch: string;
+  commit: string;
+}
+
+export interface CompareParams {
+  root: Root;
+  /** A branch, tag or commit: the side compared against. */
+  base: string;
+  target: string;
+  /** The trees as they are now, rather than what the target changed since the merge base. */
+  direct?: boolean;
+}
+
+export interface CompareCommit {
+  hash: string;
+  time: number;
+  author: string;
+  subject: string;
+}
+
+export interface CompareResult {
+  /** The two commits compared. */
+  base: string;
+  target: string;
+  /** Null when they share no history. */
+  mergeBase: string | null;
+  ahead: number;
+  behind: number;
+  /** The newest 500 of each side. */
+  aheadCommits: CompareCommit[];
+  behindCommits: CompareCommit[];
+  files: CommitFile[];
+  /** What a merge of the target into the base would leave in conflict; null when it can't be tried. */
+  conflicts: WirePath[] | null;
+}
+
+export interface ComparePatchParams extends CompareParams {
+  file: PathRef;
+  /** Where the file was before a rename. */
+  oldFile?: PathRef;
+}
+
+export interface ComparePatchResult {
+  patch: string;
+}
+
+export type IgnoreTarget = "repository" | "exclude" | "global";
+export type Ignored = "no" | "also" | "only";
+
+export interface IgnorePreviewParams {
+  root: Root;
+  pattern: string;
+}
+
+export interface IgnorePreviewResult {
+  /** The untracked files the pattern alone would ignore; the first 200 of `total`. */
+  files: WirePath[];
+  total: number;
+}
+
+export interface IgnoreAddParams {
+  root: Root;
+  pattern: string;
+  target: IgnoreTarget;
+}
+
+export interface IgnoreAddResult {
+  /** The file the pattern is in. */
+  file: string;
+}
+
+export interface IgnoreReadParams {
+  root: Root;
+  target: IgnoreTarget;
+}
+
+export interface IgnoreReadResult {
+  file: string;
+  /** Empty when there is no file yet. */
+  content: string;
+}
+
+export interface IgnoreSaveParams {
+  root: Root;
+  target: IgnoreTarget;
+  content: string;
+  /** The text it was opened with: a file changed since is left alone (`GRAFT-S-IGNORE-CHANGED`). */
+  before: string;
+}
+
+export type IgnoreTemplatesParams = Record<string, never>;
+
+export interface IgnoreTemplatesResult {
+  /** The bundled `github/gitignore` templates. */
+  names: string[];
+}
+
+export interface IgnoreTemplateParams {
+  name: string;
+}
+
+export interface IgnoreTemplateResult {
+  content: string;
+}
+
+export interface IgnorePathParams {
+  root: Root;
+  file: PathRef;
+}
+
+export interface IgnoreWhyResult {
+  reason: { source: string; line: number; pattern: string } | null;
+}
+
+export interface CleanListParams {
+  root: Root;
+  ignored: Ignored;
+}
+
+export interface CleanEntry extends WirePath {
+  size: number;
+  folder: boolean;
+  /** A repository of its own. */
+  repository: boolean;
+  ignored: boolean;
+}
+
+export interface CleanListResult {
+  /** Largest first. */
+  entries: CleanEntry[];
+}
+
+export interface CleanRunParams {
+  root: Root;
+  ignored: Ignored;
+  files: PathRef[];
+}
+
+export interface OpLogHead {
+  /** The full ref HEAD is on; null when detached. */
+  branch: string | null;
+  id: string | null;
+}
+
+export interface OpLogEntry {
+  id: number;
+  time: number;
+  /** The request that did it, such as `graft.commit`. */
+  action: string;
+  commands: { argv: string[]; code: number | null; stderr: string }[];
+  headBefore: OpLogHead;
+  headAfter: OpLogHead;
+  /** The local branches and tags it moved; null where one did not exist. */
+  refs: { name: string; before: string | null; after: string | null }[];
+  /** For an undo or a redo: the entry it undid or redid. */
+  of?: number;
+}
+
+export interface OpLogListParams {
+  root: Root;
+  limit: number;
+}
+
+export interface OpLogListResult {
+  /** Newest first. */
+  entries: OpLogEntry[];
+  /** What `graft.undo` and `graft.redo` would act on. */
+  undo: OpLogEntry | null;
+  redo: OpLogEntry | null;
+}
+
+export interface UndoResult {
+  /** The action that was undone or redone. */
+  action: string;
 }
 
 export interface DetailsParams {
@@ -654,6 +1051,7 @@ export interface GraftMethods {
   "graft.status": { params: StatusParams; result: StatusResult };
   "graft.diff": { params: DiffParams; result: DiffResult };
   "graft.file": { params: FileParams; result: FileResult };
+  "graft.file.image": { params: FileParams; result: FileImageResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -665,7 +1063,43 @@ export interface GraftMethods {
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
+  "graft.graph.find": { params: GraphFindParams; result: GraphFindResult };
+  "graft.reflog.list": { params: ReflogListParams; result: ReflogListResult };
+  "graft.reflog.lost": { params: RootParams; result: ReflogLostResult };
+  "graft.reflog.rewrites": { params: RootParams; result: ReflogRewritesResult };
+  "graft.reflog.dismiss": { params: ReflogDismissParams; result: EmptyResult };
+  "graft.reflog.branch": { params: ReflogBranchParams; result: CheckoutResult };
+  "graft.reflog.checkout": { params: ReflogCheckoutParams; result: CheckoutResult };
+  "graft.reflog.restore": { params: ReflogRestoreParams; result: CheckoutResult };
+  "graft.compare": { params: CompareParams; result: CompareResult };
+  "graft.compare.patch": { params: ComparePatchParams; result: ComparePatchResult };
+  "graft.ignore.preview": { params: IgnorePreviewParams; result: IgnorePreviewResult };
+  "graft.ignore.add": { params: IgnoreAddParams; result: IgnoreAddResult };
+  "graft.ignore.untrack": { params: IgnorePathParams; result: EmptyResult };
+  "graft.ignore.read": { params: IgnoreReadParams; result: IgnoreReadResult };
+  "graft.ignore.save": { params: IgnoreSaveParams; result: EmptyResult };
+  "graft.ignore.templates": { params: IgnoreTemplatesParams; result: IgnoreTemplatesResult };
+  "graft.ignore.template": { params: IgnoreTemplateParams; result: IgnoreTemplateResult };
+  "graft.ignore.why": { params: IgnorePathParams; result: IgnoreWhyResult };
+  "graft.clean.list": { params: CleanListParams; result: CleanListResult };
+  "graft.clean.run": { params: CleanRunParams; result: EmptyResult };
+  "graft.oplog.list": { params: OpLogListParams; result: OpLogListResult };
+  "graft.undo": { params: RootParams; result: UndoResult };
+  "graft.redo": { params: RootParams; result: UndoResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
+  "graft.changelists.get": { params: RootParams; result: Changelists };
+  "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
+  "graft.changelists.create": { params: CreateListParams; result: Changelists };
+  "graft.changelists.edit": { params: EditListParams; result: Changelists };
+  "graft.changelists.delete": { params: ListIdParams; result: Changelists };
+  "graft.changelists.activate": { params: ListIdParams; result: Changelists };
+  "graft.changelists.move": { params: MoveFilesParams; result: Changelists };
+  "graft.changelists.commit": { params: CommitListParams; result: CommitResult };
+  "graft.history.list": { params: HistoryListParams; result: HistoryListResult };
+  "graft.history.files": { params: HistoryFilesParams; result: HistoryFilesResult };
+  "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
+  "graft.history.restore": { params: RestoreParams; result: EmptyResult };
+  "graft.discard": { params: DiscardParams; result: EmptyResult };
   "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
   "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
@@ -703,6 +1137,7 @@ export const METHODS = [
   "graft.status",
   "graft.diff",
   "graft.file",
+  "graft.file.image",
   "graft.stage",
   "graft.unstage",
   "graft.commit",
@@ -714,7 +1149,43 @@ export const METHODS = [
   "graft.checkout",
   "graft.worktree.list",
   "graft.graph",
+  "graft.graph.find",
+  "graft.reflog.list",
+  "graft.reflog.lost",
+  "graft.reflog.rewrites",
+  "graft.reflog.dismiss",
+  "graft.reflog.branch",
+  "graft.reflog.checkout",
+  "graft.reflog.restore",
+  "graft.compare",
+  "graft.compare.patch",
+  "graft.ignore.preview",
+  "graft.ignore.add",
+  "graft.ignore.untrack",
+  "graft.ignore.why",
+  "graft.ignore.read",
+  "graft.ignore.save",
+  "graft.ignore.templates",
+  "graft.ignore.template",
+  "graft.clean.list",
+  "graft.clean.run",
+  "graft.oplog.list",
+  "graft.undo",
+  "graft.redo",
   "graft.commit.details",
+  "graft.changelists.get",
+  "graft.changelists.setMode",
+  "graft.changelists.create",
+  "graft.changelists.edit",
+  "graft.changelists.delete",
+  "graft.changelists.activate",
+  "graft.changelists.move",
+  "graft.changelists.commit",
+  "graft.history.list",
+  "graft.history.files",
+  "graft.history.snapshot",
+  "graft.history.restore",
+  "graft.discard",
   "graft.hosting.account",
   "graft.hosting.signIn",
   "graft.hosting.signOut",

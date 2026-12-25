@@ -164,10 +164,92 @@ impl Default for LogScope {
 
 /// `git log --topo-order -z …` for `scope`, at most `limit` commits.
 pub fn log_command(scope: &LogScope, limit: Option<usize>) -> GitCommand {
+    command(scope, limit, LOG_FORMAT, &[], None)
+}
+
+/// What a search over the history looks in (Commit Graph, Search).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchKind {
+    /// The whole message, ignoring case.
+    Message,
+    /// The author's name or email, ignoring case.
+    Author,
+    /// Commits that touched a path containing the text.
+    Path,
+    /// Commits that changed how often the text occurs (`git log -S`).
+    Content,
+}
+
+/// The ids of the commits of `scope` that match, newest first. The text is never read as a pattern or an option.
+pub fn search_log(
+    runner: &GitRunner,
+    cwd: &Path,
+    scope: &LogScope,
+    first_parent: bool,
+    kind: SearchKind,
+    query: &str,
+    cancel: &CancelToken,
+) -> Result<Vec<String>, LogError> {
+    let mut extra = Vec::new();
+    if first_parent {
+        extra.push("--first-parent".to_owned());
+    }
+    let mut path = None;
+    match kind {
+        SearchKind::Message | SearchKind::Author => {
+            extra.extend(["--fixed-strings", "--regexp-ignore-case"].map(String::from));
+            let option = if kind == SearchKind::Message {
+                "--grep"
+            } else {
+                "--author"
+            };
+            extra.push(format!("{option}={query}"));
+        }
+        SearchKind::Content => extra.push(format!("-S{query}")),
+        SearchKind::Path => path = Some(format!(":(icase)*{query}*")),
+    }
+    let out = runner.run(
+        &command(scope, None, "%H", &extra, path.as_deref()),
+        cwd,
+        cancel,
+    )?;
+    out.stdout
+        .split(|b| *b == 0)
+        .filter(|t| !t.is_empty())
+        .map(|t| object_id(t).map_err(LogError::from))
+        .collect()
+}
+
+/// [`read_log`] along first parents only: each row keeps just the parent the walk followed, so no lane waits for a
+/// commit that is not listed.
+pub fn read_first_parent_log(
+    runner: &GitRunner,
+    cwd: &Path,
+    scope: &LogScope,
+    people: &mut People,
+    cancel: &CancelToken,
+) -> Result<Vec<CommitRow>, LogError> {
+    let extra = ["--first-parent".to_owned()];
+    let out = runner.run(&command(scope, None, LOG_FORMAT, &extra, None), cwd, cancel)?;
+    let mut rows = parse_log(&out.stdout, people)?;
+    for row in &mut rows {
+        row.parents.truncate(1);
+    }
+    Ok(rows)
+}
+
+fn command(
+    scope: &LogScope,
+    limit: Option<usize>,
+    format: &str,
+    extra: &[String],
+    path: Option<&str>,
+) -> GitCommand {
     let mut args: Vec<String> = ["log", "--topo-order", "--no-show-signature", "-z"]
         .map(String::from)
         .to_vec();
-    args.push(format!("--format={LOG_FORMAT}"));
+    args.push(format!("--format={format}"));
+    args.extend(extra.iter().cloned());
     if let Some(limit) = limit {
         args.push(format!("--max-count={limit}"));
     }
@@ -188,6 +270,9 @@ pub fn log_command(scope: &LogScope, limit: Option<usize>) -> GitCommand {
             refs.sort();
             args.extend(refs);
         }
+    }
+    if let Some(path) = path {
+        args.extend(["--".to_owned(), path.to_owned()]);
     }
     GitCommand::read(args)
 }

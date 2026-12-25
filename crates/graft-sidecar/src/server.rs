@@ -40,7 +40,7 @@ const HOST_SCHEME: &str = "croft://";
 /// How long the host has to answer a request of ours.
 const HOST_TIMEOUT: Duration = Duration::from_secs(10);
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -70,6 +70,8 @@ pub(crate) struct HostFailure {
 /// What handlers know about the request they serve.
 #[derive(Clone)]
 pub struct Context {
+    /// The request's method: the action's name in the operation log.
+    pub method: String,
     pub cancel: CancelToken,
     pub out: mpsc::UnboundedSender<Vec<u8>>,
 }
@@ -116,6 +118,8 @@ pub struct Server {
     roots: Mutex<HashMap<String, PathBuf>>,
     /// The same, the other way round, for the events.
     names: Arc<Mutex<HashMap<PathBuf, String>>>,
+    /// Roots closed with `graft.close`, which a later call doesn't reopen.
+    pub(crate) closed: Mutex<HashSet<String>>,
     /// The host's watch on each placed root, by the root, to stop it on close.
     watches: Mutex<HashMap<String, String>>,
     /// Requests to the host that wait for an answer, by id.
@@ -132,6 +136,8 @@ pub struct Server {
     ui_next: AtomicU64,
     /// The hosting account: what is known of it this run (never the token's text in a message or a log).
     pub(crate) hosting: crate::hosting::Hosting,
+    /// How often each open repository gets a local history snapshot; `None` (the default) takes none.
+    pub(crate) history_interval: Mutex<Option<Duration>>,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -194,10 +200,12 @@ impl Server {
             };
             Self {
                 sessions: Sessions::new(runner, sink, config),
+                history_interval: Mutex::new(None),
                 graphs: Mutex::new(HashMap::new()),
                 inflight: Mutex::new(HashMap::new()),
                 roots: Mutex::new(HashMap::new()),
                 names,
+                closed: Mutex::default(),
                 watches: Mutex::new(HashMap::new()),
                 host_pending: Mutex::new(HashMap::new()),
                 host_next: AtomicU64::new(1),
@@ -616,6 +624,7 @@ impl Server {
     ) {
         let key = id.to_string();
         let ctx = Context {
+            method: method.clone(),
             cancel: cancel.clone(),
             out: self.out.clone(),
         };
@@ -680,6 +689,10 @@ where
         }
     });
 
+    let history = server.history_interval().map(|interval| {
+        let server = Arc::clone(&server);
+        tokio::spawn(async move { server.keep_history(interval).await })
+    });
     let mut tasks = tokio::task::JoinSet::new();
     let result = loop {
         let frame = match read_frame(&mut input).await {
@@ -747,6 +760,9 @@ where
     };
 
     // The input ended: stop what runs, let the responses leave, and stop the writer.
+    if let Some(history) = history {
+        history.abort();
+    }
     server.shutdown().await;
     while tasks.join_next().await.is_some() {}
     let _ = server.out.send(Vec::new());

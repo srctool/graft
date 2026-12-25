@@ -62,6 +62,8 @@ pub struct GitCommand {
     args: Vec<OsString>,
     access: Access,
     input: Option<Vec<u8>>,
+    /// An exit code besides 0 that is an answer, not a failure.
+    answer_code: Option<i32>,
 }
 
 impl GitCommand {
@@ -92,7 +94,14 @@ impl GitCommand {
             args: args.into_iter().map(|a| a.as_ref().to_owned()).collect(),
             access,
             input: None,
+            answer_code: None,
         }
+    }
+
+    /// Takes `code` as success too: `merge-tree` exits 1 to say there are conflicts, and lists them on stdout.
+    pub fn allowing_exit(mut self, code: i32) -> Self {
+        self.answer_code = Some(code);
+        self
     }
 
     /// Bytes written to the process's stdin, which is then closed.
@@ -162,6 +171,8 @@ pub struct GitRunner {
     program: PathBuf,
     env: BTreeMap<OsString, OsString>,
     env_remove: Vec<OsString>,
+    /// Told every mutating command that ran, for the operation log.
+    record: Option<crate::oplog::Recorder>,
 }
 
 impl Default for GitRunner {
@@ -177,7 +188,15 @@ impl GitRunner {
             program: program.into(),
             env: BTreeMap::new(),
             env_remove: Vec::new(),
+            record: None,
         }
+    }
+
+    /// A runner that also notes each mutating command in `record`.
+    pub fn recording(&self, record: crate::oplog::Recorder) -> Self {
+        let mut runner = self.clone();
+        runner.record = Some(record);
+        runner
     }
 
     /// Adds an environment variable for every process (helpers, test sandboxes).
@@ -191,6 +210,17 @@ impl GitRunner {
     pub fn without_env(mut self, key: impl Into<OsString>) -> Self {
         self.env_remove.push(key.into());
         self
+    }
+
+    /// The value git sees for `key`: the runner's own, else the one inherited from Graft's environment.
+    pub fn variable(&self, key: &str) -> Option<OsString> {
+        if let Some(value) = self.env.get(OsStr::new(key)) {
+            return Some(value.clone());
+        }
+        if self.env_remove.iter().any(|removed| removed == key) {
+            return None;
+        }
+        std::env::var_os(key)
     }
 
     /// Runs `cmd` in `cwd` and waits for it. A non-zero exit is [`GitError::Failed`].
@@ -293,7 +323,13 @@ impl GitRunner {
                 .expect("stdin writer thread panicked")
                 .map_err(GitError::Io)?;
         }
-        if status.success() {
+        if let (Access::Write, Some(record)) = (cmd.access, &self.record) {
+            record
+                .lock()
+                .unwrap()
+                .push(crate::oplog::command(&cmd.args, status.code(), &stderr));
+        }
+        if status.success() || (cmd.answer_code.is_some() && status.code() == cmd.answer_code) {
             Ok(GitOutput { stdout, stderr })
         } else {
             Err(GitError::Failed {

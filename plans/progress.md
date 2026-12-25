@@ -222,3 +222,64 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (2026-12-24): `scm` calls now open a `croft://` root that no Graft view has opened, because a calling sprout cannot send `graft.open` (before, `status`, `diff` and `branch` answered "not open" without a Graft view). Bare paths are still refused. Cost if wrong: a session and its watcher stay open for a root only another sprout asked about.
 - Ruling (2026-12-24): no switch method. Croft has no call that opens or switches a project; graft#333's second point waits for Croft. Cost if wrong: Tend's pill lists worktrees but cannot switch.
 - Ruling (2026-12-24): a worktree path that is not UTF-8 is sent with replacement characters, as `Branch.worktree` already is. Cost if wrong: such a tree can be shown but not addressed.
+- S2 started (2026-12-24): `milestone/s2` cut from `milestone/s1c` (b978559); plan in `plans/S2.md`. The author asked for S1c through S5 in order, with one release after S5. Croft gap for worktree switching filed as srctool/croft#260.
+- S2 task 1 (#217): local history core built (`graft-core::history`).
+- Ruling (2026-12-24): the 1 GB budget of unique snapshot objects is not built; retention by age and the 10 MB file limit are. Cost if wrong: a repository with many large changing files under 10 MB grows until the snapshots age out.
+- Ruling (2026-12-24): thinning keeps the newest snapshot however old it is. Cost if wrong: one commit kept past 30 days.
+- Ruling (2026-12-24): a restore of the whole tree removes only tracked files the snapshot lacks; untracked files made later stay. Cost if wrong: the tree after "Restore all" has extra files the user deletes by hand.
+- S2 task 2 (#217): sidecar `graft.history.list`, `snapshot`, `restore` and `graft.discard`; snapshots before checkout and pull and on a timer.
+- Ruling (2026-12-24): automatic snapshots are a timer (soon after a repository opens, then every 5 minutes, only when the tree differs), not "after changes settle". Cost if wrong: a file made and deleted inside one interval is in no snapshot.
+- Ruling (2026-12-24): `graft.discard` refuses the whole request when one file is over the snapshot size limit, or is a folder. Cost if wrong: the user removes it outside Graft.
+- Ruling (2026-12-24): a discard to the last commit backs up the file as it is on disk; a staged version that differs from it is not kept. Cost if wrong: that staged version is recoverable only as a dangling blob.
+- S2 task 3 (#217): local history view (snapshots, what differs since one, restore a file or all, snapshot now with a name), Discard on unstaged files in Changes, `graft.history.files`, command "Graft: Local history".
+- Ruling (2026-12-24): the view shows no line diff against the current file and no restore of single hunks yet; both need a new diff side. Cost if wrong: the user restores a file to read the old text.
+- Ruling (2026-12-24): no per-file history entry and no search across snapshots yet. Cost if wrong: the user finds the snapshot by time.
+- S2 plan: #330 is re-scoped to the Changes companion (changed files only, the same tree as Changes, changelists; stash and shelves join in S3), so it is built after changelists (#219).
+- Fix (#338): the sidecar reopens a `croft://` root on demand after a restart, sends `error.data.detail` as text, and is kept alive (Croft #269 covers the other error fields Croft drops).
+- Ruling (2026-12-24): `keepAlive = true`, because an idle-stopped sidecar takes no snapshots and watches nothing. Cost if wrong: the sidecar's memory stays in use while Croft is open.
+- S2 task 8 (#219), core: `graft-core::changelists` (versioned store, lists, reconcile with status, per-repo mode, commit of one list through a temporary index).
+- Ruling (2026-12-24): changes are assigned to lists by file only; assigning single hunks (ADR-15, Changelists) is not built yet. Cost if wrong: two changes in one file can't go to different lists, and adding it later needs a second field in `changelists.json` that an older Graft would drop.
+- Ruling (2026-12-24): the view mode is per repository only; the app and profile levels wait for settings and profiles. Cost if wrong: it is turned on repository by repository.
+- S2 task 8 (#219), sidecar: `graft.changelists.*` (state, mode, lists, move, commit one list behind the commit guard).
+- S2 task 8 (#219), view: changelists in the Changes view (toggle, lists, move with M, create, rename, delete, discard, commit one list with its draft). Complete with the core and sidecar parts.
+- Ruling (2026-12-24): submodules keep staged and unstaged while the repository shows changelists, since lists are per working copy and only the repository's are wired. Cost if wrong: a submodule's changes can't be grouped.
+- S2 task 10 (#330): source control companion (`contributes.companions`, `views/changes/companion.html`), include ticks, commit of some of a list's files, Commit and Push, diffs named to Graft. Stash and shelf sections come with S3 (#227, #228).
+- Ruling (2026-12-24): a companion gets no events from Croft, so while it is shown it asks for the project and status every 4 seconds. Cost if wrong: up to 4 seconds of delay and a little idle work; remove once Croft delivers events (srctool/croft#277).
+- Ruling (2026-12-24): in the staging area the tick is the staged state; with changelists it is kept in the view only, and every file starts ticked. Cost if wrong: ticks are forgotten when the view reloads.
+- Ruling (2026-12-24): "Rollback" is the existing **Discard** (a local history copy first), so one action has one name. Cost if wrong: a label change.
+- Ruling (2026-12-24): the companion leaves out the pull request strip. Cost if wrong: it is added back.
+- S2 graph filters and search (#214): built; `graft.graph` takes `firstParent`, and `graft.graph.find` is new. Waits for review.
+- Ruling (2026-12-25): a search and the author type keep every row and step through the matches, instead of removing the others, so the graph stays whole. Cost if wrong: filtering rows out needs lanes laid out over the matches only.
+- Ruling (2026-12-25): the branch list offers Solo and Hide; "pin" waits for a left panel, which Graft does not have yet. Cost if wrong: pinning is added with the panel.
+- Ruling (2026-12-25): a search hands back at most 1000 matches, with the total beside them. Cost if wrong: older matches of a very common word need a narrower search.
+- S2 reflog (#216): the view and recovery are built (`graft.reflog.*`, `views/reflog`). Waits for review. The banner for a rewrite from outside Graft follows.
+- Ruling (2026-12-25): entries don't say "Graft" or "outside Graft", which needs the operation log (#218). Cost if wrong: the column is added with it.
+- Ruling (2026-12-25): cherry-pick from an entry waits for S3, where cherry-pick and its conflicts are built. Cost if wrong: one more button.
+- Ruling (2026-12-25): the branch that is checked out is restored with `git reset --keep`, so uncommitted changes are never overwritten; a branch checked out in another worktree is refused. Cost if wrong: the user stashes or commits first.
+- Ruling (2026-12-25): "Find lost commits" lists every unreachable commit, newest 200, without local history's own snapshots. Cost if wrong: older ones are found from the terminal.
+- S2 reflog (#216) part 2: the outside-rewrite banner is built (`graft.reflog.rewrites`, `graft.reflog.dismiss`). Waits for review.
+- Ruling (2026-12-25): the banner covers what happens while the project is open; a rewrite made while Graft was closed is found in the reflog only, since nothing remembers the old tips. Cost if wrong: they are kept in the repository, which needs a storage format.
+- Ruling (2026-12-25): a deleted branch is reported when it had commits no other branch, tag or remote holds ("unpushed commits" of the note, and also unmerged ones). Cost if wrong: a few more notices.
+- S2 compare branches (#215): built (`graft.compare`, `graft.compare.patch`, `views/compare`). Waits for review.
+- Ruling (2026-12-25): a file's changes are shown inside the compare view, unified, rather than in a diff tab, which takes one commit only. Cost if wrong: the diff view learns a range.
+- Ruling (2026-12-25): comparing working copies waits for Agent Worktrees, and PR heads, "create a pull request", cherry-pick and patch export for the milestones that build them. Cost if wrong: each is added to this view.
+- S2 ignore and clean (#220), part 1: built (`graft.ignore.*`, `graft.clean.*`, the Ignore and Clean dialogs in Changes). Waits for review. Not built: the `.gitignore` editor (highlighting, live matches per line, the negation warning) and the bundled templates, so #220 stays open.
+- Ruling (2026-12-25): the repository target of Ignore is the root `.gitignore`, not the nearest one. Cost if wrong: the dialog gains the nearer files as targets.
+- Ruling (2026-12-25): "Why is this ignored?" is offered on the ignored files of the Clean list, the only place Graft lists them yet. Cost if wrong: the file tree asks `graft.ignore.why` too.
+- Ruling (2026-12-25): a clean takes a Local History snapshot first and removes nothing if that fails. Cost if wrong: a repository where snapshots fail can't be cleaned from Graft.
+- S2 operation log and undo (#218): built (`graft-core::oplog`, `graft.oplog.list`, `graft.undo`, `graft.redo`, Undo and Redo in Changes; format in Storage Formats and ADR-34, written at Wiki's request). Waits for review.
+- Ruling (2026-12-25): an entry is one request of the user's that ran a mutating command; local history's own snapshots are not entries. Undo of a commit moves the branch only (`reset --soft`), other moves use `reset --keep`, which refuses rather than lose uncommitted changes. Cost if wrong: the mode per action.
+- Ruling (2026-12-25): the log list and "Show command" have no screen yet, and the Reflog view does not mark entries as Graft's or outside's. Cost if wrong: one view over `graft.oplog.list`.
+
+- S2-8 (#221, Markdown preview, 2026-12-25): ready for PM; built on `milestone/s2` at 7c62cf8. The diff view's preview (S1b) gains links to other Markdown files with **Back**, and the repository's images (new read `graft.file.image`: png, jpg, gif, webp, svg, 8 MiB). Compare has Diff/Preview/Changes for a Markdown file (against the merge base, or the base when direct); Local History previews a file as the snapshot has it. The pane is shared (`views/shared/src/markdown-pane.ts`).
+- Ruling (S2-8): a linked file that is not Markdown is not opened, and a followed file has no Changes marks. Cost if wrong: an opener call, or a second read of the old side.
+- Ruling (S2-8): search inside the preview (`Mod+F`) and syntax highlighting of fenced code are not built; highlighting waits for the diff view's highlighter (S1b-4), search for Croft's webview find. Cost if wrong: one task in the shared pane.
+- Ruling (S2-8): Compare's choice of view lasts while the view is open, not per repository across restarts (as in S1b-6). Cost if wrong: save it with the view state.
+- Not verified in S2-8: the real Croft host (that the views' frames allow `data:` images); Git 2.38 locally (CI `git-min`).
+
+- S2 (#220 part 2, the ignore file editor, 2026-12-25): ready for PM; built on `milestone/s2` at c6234fd. **Ignore files…** in Changes edits the root `.gitignore`, `.git/info/exclude` or the global file (new `graft.ignore.read` and `graft.ignore.save`; a file changed since it was opened, or a link in the repository, is not written). Comments and negations are colored.
+- Ruling (#220): the matches shown are those of the line with the caret, not of every line at once (one `git ls-files` per line would walk large ignored folders each time). Cost if wrong: a match count per line.
+- Ruling (#220): the dead-negation warning recognises folders named outright, not globs. Cost if wrong: a case without a warning; git's behaviour is unchanged.
+- Not built in #220: the bundled `github/gitignore` templates (downloading them waits for Wiki's yes), so #220 stays open. Not verified: the real Croft host; Git 2.38 locally (CI `git-min`).
+- S2 (#220 part 3, ignore templates, 2026-12-25): ready for PM. The 164 top-level `github/gitignore` templates (CC0-1.0, commit 2dd7806, download approved by Wiki) are in `crates/graft-core/templates/gitignore.json`; **Add a template…** in the ignore file editor merges one into the box (new `graft.ignore.templates`, `graft.ignore.template`). This finishes #220.
+- Ruling (2026-12-25): only the top-level templates are bundled, not `Global/` or `community/`; the two that are links in the source (Clojure, Fortran) hold their target's text. A block of a template with no new pattern is left out with its comments. Cost if wrong: more templates fetched, or the merge changed.

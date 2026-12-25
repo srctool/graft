@@ -207,3 +207,27 @@ test("a file that is not text says why and the diff is one click away", async ({
     await host.close();
   }
 });
+
+test("a link to another Markdown file opens it with a way back, and the repository's images show", async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>\n';
+  const repo = makeRepo({ "docs/a.md": "# A\n", "docs/b.md": "# B\n\n![dot](../dot.svg)\n", "dot.svg": svg });
+  repo.write("docs/a.md", "# A\n\n[next](b.md) [out](../../x.md) ![dot](/dot.svg) ![gone](none.png)\n");
+  const host = await open(page, repo);
+  try {
+    const { diff } = await openDiff(page, /a\.md, Modified/);
+    await diff.getByRole("button", { name: "Show the file rendered" }).click();
+    const page_ = diff.getByRole("document", { name: "Rendered file" });
+    await expect(page_.getByRole("img", { name: "dot" })).toHaveAttribute("src", /^data:image\/svg\+xml;base64,/);
+    await expect(page_.getByText("docs/none.png")).toBeVisible();
+
+    await page_.getByRole("link", { name: "out" }).click();
+    await expect(page_.getByText("That link leads out of the repository.")).toBeVisible();
+    await page_.getByRole("link", { name: "next" }).click();
+    await expect(page_.getByRole("heading", { name: "B" })).toBeVisible();
+    await expect(page_.getByRole("img", { name: "dot" })).toHaveAttribute("src", /^data:image/);
+    await page_.getByRole("button", { name: "Back to the file before" }).click();
+    await expect(page_.getByRole("heading", { name: "A" })).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});

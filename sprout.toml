@@ -22,7 +22,8 @@ recommends = []
 
 [sidecar]
 command = "bin/graft-sidecar"     # per platform inside the .sprout
-keepAlive = false
+# Kept running: an idle-stopped sidecar takes no local history snapshots and watches no files.
+keepAlive = true
 
 # The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
 [[contributes.views]]
@@ -30,6 +31,14 @@ id = "changes"
 part = "graft"
 area = "side"
 entry = "views/changes/dist/index.html"
+
+# The same changes panel beside another sprout (ADR-52 to ADR-54): Croft opens it next to a sprout that asks for
+# `scm`, such as Tend. It names an `entry` of its own, not a view, so the workbench makes no second frame for it.
+[[contributes.companions]]
+id = "source-control"
+part = "graft"
+title = "Source control"
+entry = "views/changes/dist/companion.html"
 
 # The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
 [[contributes.views]]
@@ -97,6 +106,45 @@ part = "graft"
 view = "issue"
 title = "Issue"
 
+# Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
+[[contributes.views]]
+id = "history"
+part = "graft"
+area = "main"
+entry = "views/history/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "history"
+part = "graft"
+view = "history"
+title = "Local history"
+
+# The reflog (S2): where HEAD and the branches have been, the commits nothing points to, and the ways back.
+[[contributes.views]]
+id = "reflog"
+part = "graft"
+area = "main"
+entry = "views/reflog/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "reflog"
+part = "graft"
+view = "reflog"
+title = "Reflog"
+
+# Compare branches (S2): what each side has that the other doesn't, and whether they would merge.
+[[contributes.views]]
+id = "compare"
+part = "graft"
+area = "main"
+entry = "views/compare/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "compare"
+part = "graft"
+view = "compare"
+title = "Compare"
+
 # The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
 [[contributes.views]]
 id = "graph"
@@ -126,6 +174,21 @@ title = "Graft: Issues"
 id = "srctool.graft.signIn"
 part = "graft"
 title = "Graft: Sign in to GitHub"
+
+[[contributes.commands]]
+id = "srctool.graft.localHistory"
+part = "graft"
+title = "Graft: Local history"
+
+[[contributes.commands]]
+id = "srctool.graft.reflog"
+part = "graft"
+title = "Graft: Reflog"
+
+[[contributes.commands]]
+id = "srctool.graft.compare"
+part = "graft"
+title = "Graft: Compare branches"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; the diff view type opens in the main area beside the history.
@@ -182,6 +245,9 @@ input = "protocol/mcp/commit.json"
 #   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
 #   pulls:  croft://local/<id>/?pulls=open                               the list of pull requests
 #   issues: croft://local/<id>/?issues=open                              the list of issues
+#   history: croft://local/<id>/?history=open                            local history
+#   reflog: croft://local/<id>/?reflog=open                              the reflog
+#   compare: croft://local/<id>/?compare=open                            compare branches
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -218,6 +284,30 @@ access = "read"
 part = "graft"
 id = "issues"
 view = "issues"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "history"
+view = "history"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "reflog"
+view = "reflog"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "compare"
+view = "compare"
 patterns = ["*"]
 rank = -10
 access = "read"

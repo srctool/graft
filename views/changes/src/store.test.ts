@@ -3,16 +3,16 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GraftMethods, StatusResult } from "@srctool/graft-protocol";
+import type { Changelists, GraftMethods, StatusResult } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-import { ChangesStore } from "./store.ts";
+import { actionName, ChangesStore } from "./store.ts";
 
 type Call = { method: string; params: unknown };
 
 /** A sidecar that holds a tiny working copy in memory and applies whole-file stage and unstage to it. */
 function fake(
   initial: Record<string, "unstaged" | "staged" | "untracked">,
-  extra: { notRepo?: boolean; failStatus?: number } = {},
+  extra: { notRepo?: boolean; failStatus?: number; lists?: Changelists } = {},
 ) {
   const files = new Map(Object.entries(initial));
   const calls: Call[] = [];
@@ -42,6 +42,9 @@ function fake(
       const result = (value: unknown) => value as GraftMethods[M]["result"];
       if (method === "graft.open")
         return result({ sessionId: "s", isRepo: !extra.notRepo, gitVersion: "2.54.0", snapshot: null });
+      if (method === "graft.changelists.get") return result(extra.lists ?? { enabled: false, active: 0, lists: [] });
+      if (method === "graft.changelists.move") return result(extra.lists);
+      if (method === "graft.discard") return result({});
       if (method === "graft.status") {
         if (failures > 0) {
           failures -= 1;
@@ -76,7 +79,7 @@ test("load opens the session, reads the status with submodules, and puts the cur
   assert.equal(store.state.rows.find((r) => r.key === store.state.cursor)?.name, "b.txt");
   assert.deepEqual(
     calls.map((c) => c.method),
-    ["graft.open", "graft.status"],
+    ["graft.open", "graft.status", "graft.changelists.get", "graft.oplog.list"],
   );
   assert.deepEqual(calls[1]?.params, { root: ROOT, includeSubmodules: true });
 });
@@ -294,4 +297,49 @@ test("a review of files that no longer have changes shows an empty list and says
   assert.equal(first, null);
   assert.deepEqual(names(store), []);
   assert.deepEqual(store.state.review, { asked: 1, shown: 0 });
+});
+
+test("with changelists the rows are grouped by list, move to another, and a discard unstages first", async () => {
+  const lists: Changelists = {
+    enabled: true,
+    active: 1,
+    lists: [
+      { id: 0, name: "Default", description: "", draft: "", files: [{ path: "b.txt" }] },
+      { id: 1, name: "Keys", description: "", draft: "", files: [] },
+    ],
+  };
+  const { sidecar, calls } = fake({ "a.txt": "unstaged", "b.txt": "staged" }, { lists });
+  const store = new ChangesStore(sidecar, ROOT);
+  await store.load();
+  assert.deepEqual(
+    store.state.rows.map((r) => `${r.listId}:${r.section}:${r.name}`),
+    ["0:list:b.txt", "1:list:a.txt"],
+    "a file no list knows yet shows in the active one",
+  );
+
+  await store.toggle();
+  assert.equal(
+    calls.some((c) => c.method === "graft.stage" || c.method === "graft.unstage"),
+    false,
+  );
+
+  await store.moveToList(store.state.rows[1]?.key ?? "", 0);
+  assert.deepEqual(calls.find((c) => c.method === "graft.changelists.move")?.params, {
+    root: ROOT,
+    files: [{ path: "a.txt" }],
+    to: 0,
+  });
+
+  await store.discardList(0);
+  const writes = calls.filter((c) => c.method === "graft.unstage" || c.method === "graft.discard");
+  assert.deepEqual(
+    writes.map((c) => c.method),
+    ["graft.unstage", "graft.discard"],
+  );
+});
+
+test("the actions of the log are named in words", () => {
+  assert.equal(actionName("graft.changelists.commit"), "commit");
+  assert.equal(actionName("graft.something.new"), "last action");
+  assert.equal(actionName(undefined), null);
 });

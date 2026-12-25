@@ -94,6 +94,11 @@ export class ProjectContext {
     return this.#current;
   }
 
+  /** Asks the host again, for a view it sends no events to. A change reaches the subscribers as an event's would. */
+  refresh(): Promise<void> {
+    return this.#refresh(false);
+  }
+
   /** Calls `listener` on every change of the active project, not for the project `start` found. */
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);

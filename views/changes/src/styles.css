@@ -43,6 +43,7 @@ body {
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-bottom: 1px solid var(--g-line);
@@ -495,4 +496,106 @@ button:focus-visible,
 .branch-pull .dot.wait {
   background: var(--g-mod);
   border-color: var(--g-mod);
+}
+.toolbar button[aria-pressed="true"] {
+  background: var(--g-active);
+}
+.toolbar button[hidden],
+.list-pick[hidden] {
+  display: none;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.list-head .list-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .include {
+  margin: 0;
+  flex: none;
+}
+.commit-push[hidden] {
+  display: none;
+}
+.toolbar button {
+  white-space: nowrap;
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+  max-height: 60vh;
+  overflow: auto;
+}
+.dialog .fields,
+.dialog .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dialog .fields input {
+  flex: 1;
+  min-width: 10em;
+}
+.dialog p {
+  margin: 0;
+}
+.removable {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 3em;
+}
+.removable li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.removable label {
+  flex: 1;
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
+.editor {
+  display: grid;
+  min-height: 12em;
+}
+.editor > * {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--croft-border, #3a3f4b);
+  font:
+    12px / 18px ui-monospace,
+    monospace;
+  white-space: pre;
+  overflow: auto;
+  height: 14em;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.editor textarea {
+  color: transparent;
+  background: transparent;
+  caret-color: var(--g-fg);
+  resize: none;
+}
+.editor .colors {
+  color: var(--g-fg);
+}
+.editor .comment {
+  color: var(--g-dim);
+}
+.editor .negation {
+  color: var(--croft-warning, #e5c07b);
 }

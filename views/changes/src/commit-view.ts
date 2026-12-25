@@ -28,7 +28,7 @@ function findingNode(f: Finding, store: CommitStore, allowed: boolean): HTMLElem
   if (blocks && !allowed) {
     children.push(
       el("div", { class: "actions" }, [
-        button("Unstage file", `Unstage ${f.path}`, () => void store.unstage(f)),
+        ...(store.state.list ? [] : [button("Unstage file", `Unstage ${f.path}`, () => void store.unstage(f))]),
         button("Allow once", `Allow ${f.rule} in ${where(f)} once`, () => void store.allowOnce(f.fingerprint)),
       ]),
     );
@@ -37,7 +37,7 @@ function findingNode(f: Finding, store: CommitStore, allowed: boolean): HTMLElem
 }
 
 /** Draws the commit box into `host` and keeps drawing as it changes. Returns a function that stops it. */
-export function mountCommitBox(host: HTMLElement, store: CommitStore): () => void {
+export function mountCommitBox(host: HTMLElement, store: CommitStore, push?: () => Promise<void>): () => void {
   const summary = el("input", {
     class: "summary",
     attrs: {
@@ -64,14 +64,22 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   const allowedLine = el("div", { class: "allowed" });
   const guard = el("section", { class: "guard", attrs: { "aria-label": "Commit guards" } }, [findings, allowedLine]);
   const commit = el("button", { class: "commit", attrs: { type: "button" } });
+  const commitPush = el("button", { class: "commit-push", text: "Commit and Push", attrs: { type: "button" } });
+  commitPush.hidden = !push;
   const why = el("span", { class: "why", attrs: { id: "commit-why" } });
   commit.setAttribute("aria-describedby", "commit-why");
   const problem = el("div", { class: "problem-slot" });
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
+  const list = el("select", { attrs: { "aria-label": "Changelist to commit" } });
+  const listRow = el("label", { class: "list-pick" }, [document.createTextNode("Changelist "), list]);
+  listRow.hidden = true;
+  list.addEventListener("change", () => void store.pickList(Number(list.value)));
+  summary.addEventListener("change", () => void store.saveDraft());
+  description.addEventListener("change", () => void store.saveDraft());
   host.replaceChildren(
-    el("div", { class: "fields" }, [summary, hint, description, options]),
+    el("div", { class: "fields" }, [listRow, summary, hint, description, options]),
     guard,
-    el("div", { class: "commit-row" }, [commit, why]),
+    el("div", { class: "commit-row" }, [commit, commitPush, why]),
     problem,
     status,
   );
@@ -81,6 +89,10 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   signoff.addEventListener("change", () => store.setSignoff(signoff.checked));
   amend.addEventListener("change", () => void store.setAmend(amend.checked));
   commit.addEventListener("click", () => void store.commit());
+  commitPush.addEventListener("click", () => {
+    // A push that fails says so in the toolbar; the commit stays.
+    void store.commit().then((done) => (done ? push?.() : undefined));
+  });
   host.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -91,6 +103,7 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
   let findingsDrawn: unknown = null;
   let allowedDrawn: unknown = null;
   let errorDrawn: unknown = null;
+  let listDrawn: unknown = null;
 
   function render(s: CommitState): void {
     // Typing is the user's: only write a field when the store changed it (a commit cleared it, or amend filled it).
@@ -119,12 +132,22 @@ export function mountCommitBox(host: HTMLElement, store: CommitStore): () => voi
       guard.hidden = s.findings.length === 0 && s.allowed.size === 0;
     }
 
+    if (listDrawn !== s.list) {
+      listDrawn = s.list;
+      listRow.hidden = !s.list;
+      list.replaceChildren(
+        ...(s.list?.choices.map((c) => el("option", { text: c.name, attrs: { value: String(c.id) } })) ?? []),
+      );
+      if (s.list) list.value = String(s.list.id);
+    }
+    const count = s.list ? s.list.files : s.staged;
     const reason = blockedReason(s);
     commit.disabled = reason !== null;
+    commitPush.disabled = reason !== null;
     commit.textContent = s.amend
       ? "Amend commit"
-      : s.staged > 0
-        ? `Commit ${s.staged} ${s.staged === 1 ? "file" : "files"}`
+      : count > 0
+        ? `Commit ${count} ${count === 1 ? "file" : "files"}`
         : "Commit";
     why.textContent = reason ?? "";
     if (errorDrawn !== s.error) {

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- An editor for `.gitignore`, `.git/info/exclude` and the global ignore file: it shows what the line under the cursor matches and warns about a negation that cannot work.
+- Markdown preview in Compare and Local History; in previews, links to other Markdown files open with a way back and the repository's images are shown.
+- Fixed: after a few idle minutes, commit details and other panels failed with "That folder is not open in
+  Graft".
+
+- Local history: Graft snapshots the working tree on a timer and before checkout, pull and discard. See what
+  differs since a snapshot and restore one file or all of them.
+- Discard a file's unstaged changes, after a question; a copy stays in local history.
+- Changelists: a repository can group its changes into named lists in place of staged and unstaged, each with
+  its own commit message. Commit or discard one list at a time.
+- Source control companion: the changes panel beside another sprout, such as Tend. Files open as diffs in Graft.
+- A tick on each file says what the commit takes, and **Commit and Push** does both.
+- Graph: search by message, author, hash, file path, changed text or author type; show all branches or the
+  current one, hide remotes, follow first parents only, and solo or hide any branch.
+- Reflog: where `HEAD` and each branch have been, and the commits nothing points to any more. Check a commit
+  out, start a branch on it, or put a branch back where it was.
+- Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
+- Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
+  whether a merge would conflict.
+- **Add a template…** in the ignore file editor adds one of GitHub's `.gitignore` templates, bundled with
+  Graft, without repeating lines the file already has.
+- Ignore an untracked file, its folder or its extension in `.gitignore`, `.git/info/exclude` or the global
+  ignore file, and **Clean…** to delete the untracked or ignored files you tick.
+- **Undo** and **Redo** (`Mod+Z`, `Mod+Shift+Z`) for commits, branch switches, pulls and restores made in
+  Graft, from a log in the repository (`.git/graft/oplog.jsonl`).
+
 ## 0.1.0 (2026-12-23)
 
 The first release of Graft as a Croft sprout. Needs Croft 0.7 and Git 2.38 or newer.

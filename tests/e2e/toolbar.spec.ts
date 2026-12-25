@@ -37,7 +37,7 @@ test("the toolbar shows the branch and its counts", async ({ page }) => {
   repo.git("commit", "-q", "-m", "local");
   const { host, view } = await open(page, repo);
   try {
-    await expect(view.getByRole("button", { name: "Branch" })).toContainText("main");
+    await expect(view.getByRole("button", { name: "Branch", exact: true })).toContainText("main");
     await expect(view.getByLabel("Ahead and behind")).toHaveText("↑1");
   } finally {
     await host.close();
@@ -139,7 +139,7 @@ test("the branch popup finds a branch by typing and switches with Enter", async 
   repo.git("branch", "other");
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("button", { name: "Branch" }).click();
+    await view.getByRole("button", { name: "Branch", exact: true }).click();
     const filter = view.getByRole("combobox", { name: "Filter branches" });
     await expect(filter).toBeFocused();
     await expect(view.getByRole("option")).toHaveCount(3);
@@ -147,7 +147,7 @@ test("the branch popup finds a branch by typing and switches with Enter", async 
     await expect(view.getByRole("option")).toHaveCount(2); // feature/login, and Create
     await page.keyboard.press("Enter");
     await expect.poll(() => repo.git("branch", "--show-current").trim()).toBe("feature/login");
-    await expect(view.getByRole("button", { name: "Branch" })).toContainText("feature/login");
+    await expect(view.getByRole("button", { name: "Branch", exact: true })).toContainText("feature/login");
     await expect(view.locator(".syncbar").getByRole("listbox")).toBeHidden();
   } finally {
     await host.close();
@@ -158,7 +158,7 @@ test("typing a new name creates the branch from the current one", async ({ page 
   const { repo } = withOrigin();
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("button", { name: "Branch" }).click();
+    await view.getByRole("button", { name: "Branch", exact: true }).click();
     await view.getByRole("combobox", { name: "Filter branches" }).fill("topic/new");
     await view.getByRole("option", { name: /Create branch “topic\/new”/ }).click();
     await expect.poll(() => repo.git("branch", "--show-current").trim()).toBe("topic/new");
@@ -176,7 +176,7 @@ test("a remote branch is checked out as a local one tracking it; the current bra
   repo.git("fetch", "-q");
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("button", { name: "Branch" }).click();
+    await view.getByRole("button", { name: "Branch", exact: true }).click();
     await expect(view.getByRole("option", { name: /^main/ })).toHaveAttribute("aria-disabled", "true");
     await view.getByRole("option", { name: /origin\/remote-only/ }).click();
     await expect.poll(() => repo.git("branch", "--show-current").trim()).toBe("remote-only");
@@ -196,7 +196,7 @@ test("a checkout git refuses shows why, and the popup stays open", async ({ page
   repo.write("a.txt", "dirty\n");
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("button", { name: "Branch" }).click();
+    await view.getByRole("button", { name: "Branch", exact: true }).click();
     await view.getByRole("option", { name: /^other/ }).click();
     const problem = view.locator(".syncbar").getByRole("alert");
     await expect(problem).toContainText(/GIT-/);
@@ -212,11 +212,11 @@ test("Escape closes the popup and gives the focus back to the branch button", as
   const { repo } = withOrigin();
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("button", { name: "Branch" }).click();
+    await view.getByRole("button", { name: "Branch", exact: true }).click();
     await expect(view.locator(".syncbar").getByRole("listbox")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(view.locator(".syncbar").getByRole("listbox")).toBeHidden();
-    await expect(view.getByRole("button", { name: "Branch" })).toBeFocused();
+    await expect(view.getByRole("button", { name: "Branch", exact: true })).toBeFocused();
   } finally {
     await host.close();
   }
@@ -228,7 +228,7 @@ test("a commit made in a terminal moves the counts when Croft reports the change
   const { repo } = withOrigin();
   const { host, view } = await open(page, repo);
   try {
-    await expect(view.getByRole("button", { name: "Branch" })).toContainText("main");
+    await expect(view.getByRole("button", { name: "Branch", exact: true })).toContainText("main");
     await expect(view.getByLabel("Ahead and behind")).toHaveText("");
     repo.write("t.txt", "x\n");
     repo.git("add", "t.txt");

@@ -66,6 +66,7 @@ test("Commit says why it can't be pressed", () => {
     busy: false,
     error: null,
     notice: null,
+    list: null,
   };
   assert.equal(blockedReason(base), null);
   assert.match(blockedReason({ ...base, staged: 0 }) ?? "", /Stage changes/);
@@ -236,4 +237,39 @@ test("the session is opened once, before the first call, even if the list hasn't
   await store.staged(1);
   assert.deepEqual(calls.map((c) => c.method).slice(0, 2), ["graft.open", "graft.snapshot"]);
   assert.equal(of(calls, "graft.open").length, 1);
+});
+
+const lists = (enabled: boolean, active = 0) => ({
+  enabled,
+  active,
+  lists: [
+    { id: 0, name: "Default", description: "", draft: "Default work\n\nWhy.", files: [{ path: "a.txt" }] },
+    { id: 1, name: "Keys", description: "", draft: "", files: [] },
+  ],
+});
+
+test("with changelists the box shows the active list's draft, and commits and saves that list", async () => {
+  const { sidecar, calls } = fake({ "graft.changelists.commit": () => ({ commit: "abcdef0123" }) });
+  const store = new CommitStore(sidecar, ROOT, async () => {});
+  store.setSummary("staging message");
+  store.lists(lists(true));
+  assert.equal(store.state.summary, "Default work");
+  assert.equal(store.state.description, "Why.");
+  assert.equal(blockedReason(store.state), null);
+
+  store.setSummary("Better");
+  await store.pickList(1);
+  assert.deepEqual(of(calls, "graft.changelists.edit")[0]?.params, { root: ROOT, id: 0, draft: "Better\n\nWhy." });
+  assert.match(blockedReason(store.state) ?? "", /no changes/);
+
+  await store.pickList(0);
+  store.setSummary("Ship it");
+  await store.commit();
+  assert.equal(of(calls, "graft.changelists.commit")[0]?.params.id, 0);
+  assert.equal(of(calls, "graft.commit").length, 0);
+  assert.equal(of(calls, "graft.guardCheck").length, 0);
+
+  store.lists(lists(false));
+  assert.equal(store.state.list, null);
+  assert.equal(store.state.summary, "staging message", "the staging area's message comes back");
 });

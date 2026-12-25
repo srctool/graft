@@ -28,6 +28,9 @@ const VIEWS: Record<string, string> = {
   "/pull/": join(REPO_ROOT, "views/pull/dist"),
   "/issues/": join(REPO_ROOT, "views/issues/dist"),
   "/issue/": join(REPO_ROOT, "views/issue/dist"),
+  "/history/": join(REPO_ROOT, "views/history/dist"),
+  "/reflog/": join(REPO_ROOT, "views/reflog/dist"),
+  "/compare/": join(REPO_ROOT, "views/compare/dist"),
 };
 const SIDECAR =
   process.env.GRAFT_SIDECAR ??
@@ -203,10 +206,14 @@ export interface Host {
   pullUrl: string;
   /** A page with the issues list alone, and one with the issue view alone. */
   issuesUrl: string;
+  historyUrl: string;
+  reflogUrl: string;
+  compareUrl: string;
   issueUrl: string;
   github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
+  companionUrl: string;
   graphUrl: string;
   /** Makes the next call of `method` fail with a git error, once. */
   failNext(method: string): void;
@@ -307,7 +314,7 @@ const PAGE = `<!doctype html>
 </script>`;
 
 // A GitHub view alone: a list, or one pull request or issue (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
-type HostingView = "pulls" | "pull" | "issues" | "issue";
+type HostingView = "pulls" | "pull" | "issues" | "issue" | "history" | "reflog" | "compare";
 const hostingPage = (view: HostingView) => `<!doctype html>
 <meta charset="utf-8">
 <title>Graft test host: ${view}</title>
@@ -349,6 +356,12 @@ const hostingPage = (view: HostingView) => `<!doctype html>
     if (uri) send({ id: 2, method: "openers.handle", params: { uris: [uri], openerId: "${view}", reason: "open" } });
   });
 </script>`;
+
+/** The changes panel as a companion beside another sprout: like Croft, it gets no published events. */
+const COMPANION_PAGE = PAGE.replace('src="/view/index.html"', 'src="/view/companion.html"').replace(
+  "if (frame.topics && frame.topics.has(topic))",
+  "if (frame !== changes && frame.topics && frame.topics.has(topic))",
+);
 
 // The graph view alone, with the host calls it makes: the active project, event subscription and the sidecar.
 const GRAPH_PAGE = `<!doctype html>
@@ -519,19 +532,25 @@ export async function startHost(
     res.setHeader("Access-Control-Allow-Origin", "*");
     if (
       url.pathname === "/" ||
+      url.pathname === "/companion-host" ||
       url.pathname === "/graph-host" ||
       url.pathname === "/pulls-host" ||
       url.pathname === "/pull-host" ||
       url.pathname === "/issues-host" ||
-      url.pathname === "/issue-host"
+      url.pathname === "/issue-host" ||
+      url.pathname === "/history-host" ||
+      url.pathname === "/reflog-host" ||
+      url.pathname === "/compare-host"
     ) {
       res.setHeader("Content-Type", "text/html");
       res.end(
         url.pathname === "/"
           ? PAGE
-          : url.pathname === "/graph-host"
-            ? GRAPH_PAGE
-            : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
+          : url.pathname === "/companion-host"
+            ? COMPANION_PAGE
+            : url.pathname === "/graph-host"
+              ? GRAPH_PAGE
+              : hostingPage(url.pathname.slice(1, -"-host".length) as HostingView),
       );
       return;
     }
@@ -552,11 +571,15 @@ export async function startHost(
 
   return {
     url: `http://127.0.0.1:${port}/`,
+    companionUrl: `http://127.0.0.1:${port}/companion-host`,
     graphUrl: `http://127.0.0.1:${port}/graph-host`,
     pullsUrl: `http://127.0.0.1:${port}/pulls-host`,
     pullUrl: `http://127.0.0.1:${port}/pull-host`,
     issuesUrl: `http://127.0.0.1:${port}/issues-host`,
     issueUrl: `http://127.0.0.1:${port}/issue-host`,
+    historyUrl: `http://127.0.0.1:${port}/history-host`,
+    reflogUrl: `http://127.0.0.1:${port}/reflog-host`,
+    compareUrl: `http://127.0.0.1:${port}/compare-host`,
     github,
     calls,
     replies,

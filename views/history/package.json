@@ -1,0 +1,17 @@
+{
+  "name": "@srctool/graft-history",
+  "version": "0.0.0",
+  "description": "The local history view: snapshots of the working tree and restoring from them",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

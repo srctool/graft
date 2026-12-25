@@ -8,18 +8,24 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::sync::Arc;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use graft_core::branch::{
     checkout, create_branch, list_branches, list_tags, recent_branches, BranchKind, CheckoutTarget,
     CreateBranch,
 };
 use graft_core::commit::{commit, CommitRequest};
 use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
-use graft_core::file::{read_file_text, FileSource};
+use graft_core::file::{read_file_bytes, read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
 use graft_core::guard::{check_staged, GuardConfig, Severity};
-use graft_core::log::{lay_out, read_details, read_log, CommitRow, LogScope, People};
-use graft_core::session::{detect_operation, Session, Writer};
+use graft_core::history::{self, History};
+use graft_core::log::{
+    lay_out, read_details, read_first_parent_log, read_log, search_log, CommitRow, LogScope,
+    People, SearchKind,
+};
+use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::stage::{apply_selection, Direction, Selection};
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
@@ -36,6 +42,19 @@ use crate::server::{Context, Server};
 use crate::wire::*;
 
 /// The graph as of one `refs_version` and filter: read and laid out once, then served in windows.
+/// The most matches `graft.graph.find` hands back; `total` says how many there are.
+const FIND_LIMIT: usize = 1000;
+
+fn scope_of(filter: GraphFilter) -> LogScope {
+    if filter.refs.is_empty() {
+        LogScope::All {
+            hidden: filter.hidden,
+        }
+    } else {
+        LogScope::Only { refs: filter.refs }
+    }
+}
+
 pub struct GraphData {
     key: String,
     rows: Vec<CommitRow>,
@@ -68,15 +87,60 @@ pub(crate) async fn read<T: Send + 'static>(
 }
 
 /// A mutation: queued behind the repository's earlier ones; the session refreshes before this returns.
-async fn write<T: Send + 'static>(
+pub(crate) async fn write<T: Send + 'static>(
     session: Arc<Session>,
     ctx: &Context,
     job: impl FnOnce(&Writer<'_>) -> Result<T, RpcError> + Send + 'static,
 ) -> Result<T, RpcError> {
     let cancel = ctx.cancel.clone();
-    blocking(move || session.write_with(&cancel, job).wait())
+    let action = ctx.method.clone();
+    blocking(move || session.write_as(&action, &cancel, job).wait())
         .await?
         .map_err(RpcError::from)?
+}
+
+/// Local history in the writer's working tree.
+pub(crate) fn history<'a>(w: &'a Writer<'_>, paths: &'a RepoPaths) -> History<'a> {
+    History {
+        // Snapshots are not the user's actions.
+        runner: w.quiet_runner(),
+        paths,
+        cancel: w.cancel_token(),
+        options: history::Options::default(),
+    }
+}
+
+/// A snapshot ahead of an operation that changes files. A snapshot that cannot be made never stops the
+/// operation (Local History).
+pub(crate) fn backup(w: &Writer<'_>, paths: &RepoPaths, trigger: &str) {
+    if let Err(error) = history(w, paths).take(trigger, None) {
+        eprintln!("graft-sidecar: local history: {error}");
+    }
+}
+
+fn resolve_all(files: &[PathRef]) -> Result<Vec<GitPath>, RpcError> {
+    files.iter().map(PathRef::resolve).collect()
+}
+
+fn file_source(side: Side) -> Result<FileSource, RpcError> {
+    Ok(match side {
+        Side::Name(name) if name == "index" => FileSource::Index,
+        Side::Name(name) if name == "worktree" => FileSource::Worktree,
+        Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
+        Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
+    })
+}
+
+fn image_mime(path: &[u8]) -> Option<&'static str> {
+    let dot = path.iter().rposition(|b| *b == b'.')?;
+    match path[dot + 1..].to_ascii_lowercase().as_slice() {
+        b"png" => Some("image/png"),
+        b"jpg" | b"jpeg" => Some("image/jpeg"),
+        b"gif" => Some("image/gif"),
+        b"webp" => Some("image/webp"),
+        b"svg" => Some("image/svg+xml"),
+        _ => None,
+    }
 }
 
 /// A commit name or ref from a request: never something git could read as an option.
@@ -142,6 +206,15 @@ impl Server {
         params: Value,
         ctx: Context,
     ) -> Result<Value, RpcError> {
+        // The host stops an idle sidecar and starts a new one on the next call, which has nothing open, while the
+        // views still hold the roots they opened. A root that was closed stays closed, and `graft.activate` only
+        // chooses between what is open. `providers.call` and `mcp.call` open their own.
+        let root = params.get("root").and_then(Value::as_str);
+        if !matches!(method, "graft.open" | "graft.close" | "graft.activate")
+            && !root.is_some_and(|r| self.closed.lock().unwrap().contains(r))
+        {
+            self.open_for_caller(&params).await?;
+        }
         match method {
             "initialize" => {
                 Ok(json!({ "capabilities": { "graft": "s1", "methods": crate::METHODS } }))
@@ -160,6 +233,7 @@ impl Server {
             "graft.status" => self.status(parse(params)?, &ctx).await,
             "graft.diff" => self.diff(parse(params)?, &ctx).await,
             "graft.file" => self.file(parse(params)?, &ctx).await,
+            "graft.file.image" => self.file_image(parse(params)?, &ctx).await,
             "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
             "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
             "graft.commit" => self.commit(parse(params)?, &ctx).await,
@@ -170,8 +244,46 @@ impl Server {
             "graft.branches" => self.branches(parse(params)?, &ctx).await,
             "graft.worktree.list" => self.worktrees(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
+            "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
+            "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
+            "graft.reflog.rewrites" => self.reflog_rewrites(parse(params)?),
+            "graft.reflog.dismiss" => self.reflog_dismiss(parse(params)?),
+            "graft.reflog.branch" => self.reflog_branch(parse(params)?, &ctx).await,
+            "graft.reflog.checkout" => self.reflog_checkout(parse(params)?, &ctx).await,
+            "graft.reflog.restore" => self.reflog_restore(parse(params)?, &ctx).await,
+            "graft.compare" => self.compare(parse(params)?, &ctx).await,
+            "graft.compare.patch" => self.compare_patch(parse(params)?, &ctx).await,
+            "graft.ignore.preview" => self.ignore_preview(parse(params)?, &ctx).await,
+            "graft.ignore.add" => self.ignore_add(parse(params)?, &ctx).await,
+            "graft.ignore.untrack" => self.ignore_untrack(parse(params)?, &ctx).await,
+            "graft.ignore.read" => self.ignore_read(parse(params)?, &ctx).await,
+            "graft.ignore.save" => self.ignore_save(parse(params)?, &ctx).await,
+            "graft.ignore.templates" => {
+                Ok(json!({ "names": graft_core::ignore::template_names() }))
+            }
+            "graft.ignore.template" => self.ignore_template(parse(params)?).await,
+            "graft.ignore.why" => self.ignore_why(parse(params)?, &ctx).await,
+            "graft.clean.list" => self.clean_list(parse(params)?, &ctx).await,
+            "graft.clean.run" => self.clean_run(parse(params)?, &ctx).await,
+            "graft.oplog.list" => self.oplog_list(parse(params)?, &ctx).await,
+            "graft.undo" => self.undo(parse(params)?, false, &ctx).await,
+            "graft.redo" => self.undo(parse(params)?, true, &ctx).await,
+            "graft.graph.find" => self.graph_find(parse(params)?, &ctx).await,
             "graft.graph" => self.graph(parse(params)?, &ctx).await,
             "graft.commit.details" => self.commit_details(parse(params)?, &ctx).await,
+            "graft.changelists.get" => self.lists_get(parse(params)?, &ctx).await,
+            "graft.changelists.setMode" => self.lists_set_mode(parse(params)?, &ctx).await,
+            "graft.changelists.create" => self.lists_create(parse(params)?, &ctx).await,
+            "graft.changelists.edit" => self.lists_edit(parse(params)?, &ctx).await,
+            "graft.changelists.delete" => self.lists_delete(parse(params)?, &ctx).await,
+            "graft.changelists.activate" => self.lists_activate(parse(params)?, &ctx).await,
+            "graft.changelists.move" => self.lists_move(parse(params)?, &ctx).await,
+            "graft.changelists.commit" => self.lists_commit(parse(params)?, &ctx).await,
+            "graft.history.list" => self.history_list(parse(params)?, &ctx).await,
+            "graft.history.files" => self.history_files(parse(params)?, &ctx).await,
+            "graft.history.snapshot" => self.history_snapshot(parse(params)?, &ctx).await,
+            "graft.history.restore" => self.history_restore(parse(params)?, &ctx).await,
+            "graft.discard" => self.discard(parse(params)?, &ctx).await,
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
             "graft.hosting.signOut" => self.hosting_sign_out(&ctx).await,
@@ -218,8 +330,8 @@ impl Server {
         }
     }
 
-    /// The calling sprout can't send `graft.open`, and Graft may have no view open, so a provider call opens its
-    /// root itself. Only a `croft://` root, which the host places under Graft's permissions: a bare path would let
+    /// Opens the root a request names when it isn't open: another sprout can't send `graft.open`, and a view
+    /// doesn't know the sidecar was restarted. Only a `croft://` root, which the host places under Graft's permissions: a bare path would let
     /// any caller have git run in a folder of its choosing (Threat Model).
     async fn open_for_caller(self: &Arc<Self>, params: &Value) -> Result<(), RpcError> {
         let Some(root) = params.get("root").and_then(Value::as_str) else {
@@ -237,6 +349,7 @@ impl Server {
     // ---------------------------------------------------------- session
 
     async fn open(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        self.closed.lock().unwrap().remove(&p.root);
         let path = self.resolve_root(&p.root).await?;
         let this = Arc::clone(self);
         let opened = blocking(move || this.sessions.open(&path)).await??;
@@ -259,6 +372,7 @@ impl Server {
     }
 
     async fn close(self: &Arc<Self>, p: RootParams) -> Result<Value, RpcError> {
+        self.closed.lock().unwrap().insert(p.root.clone());
         // A root the host never placed has nothing to close.
         let Ok(path) = self.path_of(&p.root) else {
             return Ok(json!({}));
@@ -324,15 +438,29 @@ impl Server {
     async fn file(self: &Arc<Self>, p: FileParams, ctx: &Context) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
         let path = p.path.resolve()?;
-        let source = match p.side {
-            Side::Name(name) if name == "index" => FileSource::Index,
-            Side::Name(name) if name == "worktree" => FileSource::Worktree,
-            Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
-            Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
-        };
+        let source = file_source(p.side)?;
         read(session, ctx, move |r| {
             let file = read_file_text(r.runner(), r.cwd(), &source, &path, r.cancel_token())?;
             Ok(json!({ "text": file.text, "size": file.size }))
+        })
+        .await
+    }
+
+    /// An image of the repository, for a rendered Markdown file. Only names that say they are images.
+    async fn file_image(self: &Arc<Self>, p: FileParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let path = p.path.resolve()?;
+        let mime = image_mime(path.as_bytes()).ok_or_else(|| {
+            RpcError::new(
+                crate::error::FILE_NOT_TEXT,
+                "GRAFT-S-FILE-NOTIMAGE",
+                "That file is not an image Graft shows.",
+            )
+        })?;
+        let source = file_source(p.side)?;
+        read(session, ctx, move |r| {
+            let bytes = read_file_bytes(r.runner(), r.cwd(), &source, &path, r.cancel_token())?;
+            Ok(json!({ "base64": STANDARD.encode(&bytes), "mime": mime, "size": bytes.len() }))
         })
         .await
     }
@@ -526,7 +654,9 @@ impl Server {
         let mut request = PullRequest::new(mode);
         request.auto_stash = p.auto_stash;
         let (token, notifier) = (p.progress_token, ctx.clone());
+        let paths = session.paths().clone();
         write(session, ctx, move |w| {
+            backup(w, &paths, "before pull");
             let before = head_id(w);
             let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
                 Arc::new(move |p| notifier.progress(&token, progress_json(&p)));
@@ -645,7 +775,9 @@ impl Server {
     ) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
         let observed = Arc::clone(&session);
+        let paths = session.paths().clone();
         write(session, ctx, move |w| {
+            backup(w, &paths, "before checkout");
             if let Some(start) = &p.create_from {
                 let mut request = CreateBranch::new(p.reference.clone());
                 request.start = Some(start.clone());
@@ -677,20 +809,107 @@ impl Server {
         Ok(json!({ "snapshot": snapshot_json(&observed.snapshot()) }))
     }
 
+    // ---------------------------------------------------- local history
+
+    async fn history_list(
+        self: &Arc<Self>,
+        p: HistoryListParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        read(session, ctx, move |r| {
+            let entries = history(r, &paths).list(Some(p.limit))?;
+            Ok(json!({ "entries": entries.iter().map(history_json).collect::<Vec<_>>() }))
+        })
+        .await
+    }
+
+    /// A write: the working tree is stored as git objects to compare it.
+    async fn history_files(
+        self: &Arc<Self>,
+        p: HistoryFilesParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let id = plain_name(&p.id)?;
+        write(session, ctx, move |w| {
+            let changes = history(w, &paths).changes(&id)?;
+            Ok(json!({
+                "files": changes
+                    .iter()
+                    .map(|(since, path)| history_file_json(*since, path))
+                    .collect::<Vec<_>>()
+            }))
+        })
+        .await
+    }
+
+    async fn history_snapshot(
+        self: &Arc<Self>,
+        p: SnapshotNowParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        write(session, ctx, move |w| {
+            let entry = history(w, &paths).take("manual", p.label.as_deref())?;
+            Ok(json!({ "entry": entry.as_ref().map(history_json) }))
+        })
+        .await
+    }
+
+    async fn history_restore(
+        self: &Arc<Self>,
+        p: RestoreParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let files = resolve_all(&p.files)?;
+        let id = plain_name(&p.id)?;
+        write(session, ctx, move |w| {
+            let history = history(w, &paths);
+            history.take("before restore", None)?;
+            history.restore(&id, &files)?;
+            Ok(json!({}))
+        })
+        .await
+    }
+
+    async fn discard(self: &Arc<Self>, p: DiscardParams, ctx: &Context) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let files = resolve_all(&p.files)?;
+        // An empty list must never mean every file.
+        if files.is_empty() {
+            return Err(RpcError::params("name the files to discard"));
+        }
+        write(session, ctx, move |w| {
+            history(w, &paths).discard(&files, p.to_head)?;
+            Ok(json!({}))
+        })
+        .await
+    }
+
     // ------------------------------------------------------------ graph
 
-    async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
-        let session = self.session(&p.root)?;
-        let path = self.path_of(&p.root)?;
-        let filter = p.filter.unwrap_or_default();
-        let scope = if filter.refs.is_empty() {
-            LogScope::All {
-                hidden: filter.hidden,
-            }
-        } else {
-            LogScope::Only { refs: filter.refs }
-        };
-        let key = format!("{}|{:?}", session.snapshot().refs_version, scope);
+    /// The laid-out history for one filter, read once per state of the refs.
+    async fn graph_data(
+        self: &Arc<Self>,
+        root: &str,
+        filter: GraphFilter,
+        ctx: &Context,
+    ) -> Result<Arc<GraphData>, RpcError> {
+        let session = self.session(root)?;
+        let path = self.path_of(root)?;
+        let first_parent = filter.first_parent;
+        let scope = scope_of(filter);
+        let key = format!(
+            "{}|{first_parent}|{scope:?}",
+            session.snapshot().refs_version
+        );
         let cached = self
             .graphs
             .lock()
@@ -705,14 +924,24 @@ impl Server {
                 let data = Arc::new(
                     read(Arc::clone(&session), ctx, move |r| {
                         let mut people = People::default();
-                        let rows = read_log(
-                            r.runner(),
-                            r.cwd(),
-                            &scope,
-                            None,
-                            &mut people,
-                            r.cancel_token(),
-                        )?;
+                        let rows = if first_parent {
+                            read_first_parent_log(
+                                r.runner(),
+                                r.cwd(),
+                                &scope,
+                                &mut people,
+                                r.cancel_token(),
+                            )?
+                        } else {
+                            read_log(
+                                r.runner(),
+                                r.cwd(),
+                                &scope,
+                                None,
+                                &mut people,
+                                r.cancel_token(),
+                            )?
+                        };
                         let layout = lay_out(&rows);
                         let mut labels: HashMap<String, Vec<Value>> = HashMap::new();
                         for b in list_branches(r.runner(), r.cwd(), r.cancel_token())? {
@@ -745,6 +974,82 @@ impl Server {
                 data
             }
         };
+        Ok(data)
+    }
+
+    /// The rows of the filtered history that match, as positions in it, newest first.
+    async fn graph_find(
+        self: &Arc<Self>,
+        p: GraphFindParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let filter = p.filter.unwrap_or_default();
+        let first_parent = filter.first_parent;
+        let scope = scope_of(filter.clone());
+        let data = self.graph_data(&p.root, filter, ctx).await?;
+        let query = p.query.trim().to_owned();
+        if query.is_empty() {
+            return Ok(json!({ "indices": [], "total": 0 }));
+        }
+        let kind = match p.kind.as_str() {
+            "message" => Some(SearchKind::Message),
+            "author" => Some(SearchKind::Author),
+            "path" => Some(SearchKind::Path),
+            "content" => Some(SearchKind::Content),
+            "hash" | "authorType" => None,
+            _ => return Err(RpcError::params("kind is not one graft.graph.find knows")),
+        };
+        let matches: HashSet<String> = match kind {
+            Some(kind) => {
+                let session = self.session(&p.root)?;
+                read(session, ctx, move |r| {
+                    Ok(search_log(
+                        r.runner(),
+                        r.cwd(),
+                        &scope,
+                        first_parent,
+                        kind,
+                        &query,
+                        r.cancel_token(),
+                    )?)
+                })
+                .await?
+                .into_iter()
+                .collect()
+            }
+            // What the rows already hold needs no second log.
+            None => {
+                let query = query.to_lowercase();
+                data.rows
+                    .iter()
+                    .filter(|c| {
+                        if p.kind == "hash" {
+                            c.id.starts_with(&query)
+                        } else {
+                            author_type_name(c.author_type) == query
+                        }
+                    })
+                    .map(|c| c.id.clone())
+                    .collect()
+            }
+        };
+        let found: Vec<usize> = data
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches.contains(&c.id))
+            .map(|(i, _)| i)
+            .collect();
+        let total = found.len();
+        Ok(
+            json!({ "indices": found.into_iter().take(FIND_LIMIT).collect::<Vec<_>>(), "total": total }),
+        )
+    }
+
+    async fn graph(self: &Arc<Self>, p: GraphParams, ctx: &Context) -> Result<Value, RpcError> {
+        let data = self
+            .graph_data(&p.root, p.filter.unwrap_or_default(), ctx)
+            .await?;
         let total = data.rows.len();
         if p.from >= total || p.count == 0 {
             return Ok(json!({ "rows": [], "runs": [], "total": total, "complete": true }));

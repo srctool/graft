@@ -23,6 +23,7 @@ import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
 import { mountBranchPull } from "./branch-pull-view.ts";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
+import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
@@ -36,14 +37,20 @@ export class ProjectPanel {
   readonly toolbar: ToolbarStore;
   readonly branchPull: BranchPullStore;
   readonly #host: ViewHost;
+  readonly #tools: Tools;
   /** What the drawn panel must undo when it is put away: listeners, subscriptions, the mounted parts. */
   #stop: Array<() => void> = [];
   /** The staged files as the commit box last heard them: the guards run again only when this changes. */
   #stagedKey = "";
 
-  constructor(host: ViewHost, sidecar: Sidecar, root: string) {
+  /** Beside another sprout: no pull request strip, which belongs to Graft's own window. */
+  readonly #companion: boolean;
+
+  constructor(host: ViewHost, sidecar: Sidecar, root: string, companion = false) {
+    this.#companion = companion;
     this.#host = host;
     this.root = root;
+    this.#tools = ignoreTools(sidecar, root);
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());
@@ -68,7 +75,12 @@ export class ProjectPanel {
     box.className = "commit-box";
     box.setAttribute("aria-label", "Commit");
     app.replaceChildren(bar, pull, pane, box);
-    this.#stop.push(mountCommitBox(box, this.commitStore));
+    this.#stop.push(
+      mountCommitBox(box, this.commitStore, async () => {
+        await this.toolbar.refresh();
+        await this.toolbar.push();
+      }),
+    );
     this.#stop.push(mountToolbar(bar, this.toolbar));
     this.#stop.push(
       mountBranchPull(pull, this.branchPull, ({ number }) => {
@@ -78,23 +90,41 @@ export class ProjectPanel {
     );
     // The toolbar knows the branch and HEAD; the minute timer brings the checks up to date while the window is seen.
     const lookForPull = () => void this.branchPull.update(this.toolbar.state.snapshot);
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") lookForPull();
-    }, STANDS_MS);
+    if (!this.#companion) {
+      const timer = setInterval(() => {
+        if (document.visibilityState !== "hidden") lookForPull();
+      }, STANDS_MS);
+      this.#stop.push(
+        this.toolbar.subscribe(lookForPull),
+        () => clearInterval(timer),
+        onHostEvent(this.#host, "srctool.graft.hostingChanged", () => {
+          this.branchPull.forget();
+          lookForPull();
+        }),
+      );
+      lookForPull();
+    }
+    const openList = (list: "history" | "reflog") => {
+      const uri = `${this.root}?${list}=open`;
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    };
     this.#stop.push(
-      this.toolbar.subscribe(lookForPull),
-      () => clearInterval(timer),
-      onHostEvent(this.#host, "srctool.graft.hostingChanged", () => {
-        this.branchPull.forget();
-        lookForPull();
-      }),
+      mountChanges(
+        pane,
+        this.store,
+        (row) => this.openDiff(row),
+        () => openList("history"),
+        () => openList("reflog"),
+        this.#tools,
+      ),
     );
-    lookForPull();
-    this.#stop.push(mountChanges(pane, this.store, (row) => this.openDiff(row)));
+    // What was typed for a list is kept when the panel is put away.
+    this.#stop.push(() => void this.commitStore.saveDraft());
     // The guards look at what is staged: check again whenever the list of staged files changes.
     this.#stop.push(
       this.store.subscribe((state) => {
         if (state.phase !== "ready") return;
+        this.commitStore.lists(state.lists, (id) => this.store.included(id));
         const key = JSON.stringify(state.groups.map((g) => g.staged.map((r) => r.key)));
         if (key === this.#stagedKey) return;
         this.#stagedKey = key;
@@ -139,13 +169,9 @@ export class ProjectPanel {
   openDiff(row: Row): void {
     const group = this.store.state.groups.find((g) => g.key === row.groupKey);
     if (!group || group.rootIsBytes) return;
-    const uri = diffUri(
-      this.root,
-      row.file,
-      row.section === "staged" ? "index" : "worktree",
-      group.root,
-      row.letter === "?",
-    );
-    void this.#host.request("openers.open", { uri }).catch(() => {});
+    const inIndex = row.section === "list" ? !row.file.worktree && !row.file.untracked : row.section === "staged";
+    const uri = diffUri(this.root, row.file, inIndex ? "index" : "worktree", group.root, row.letter === "?");
+    // Named, so a file opens as a diff in Graft and not in the editor the panel sits beside.
+    void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
   }
 }

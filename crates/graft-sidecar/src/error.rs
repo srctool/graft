@@ -21,7 +21,7 @@
 //! | -32018 | the branch is in another worktree | `GIT-R-BRANCH-OTHERWT` |
 //! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL` |
 //! | -32020 | git is missing or too old | `GIT-X-GIT-OLD`, `GIT-X-GIT-SPAWN` |
-//! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
+//! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTIMAGE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
 //! | -32030 | the hosting account cannot be used | `GRAFT-S-HOSTING-BADTOKEN`, `-NETWORK`, `-DENIED`, `-NOKEYCHAIN`, `-NOGH`, `-GITHUB` (a status in `data.status`), `-SIGNEDOUT`, `-RATELIMIT` (`data.resetsAt`), `-FORBIDDEN` (`data.sso`), `-NOTFOUND`, `-NOTTEXT`, `-TOOLARGE`, `-CANCELLED` |
 //!
 //! `data.detail` holds the argv, the exit code and the redacted stderr, for logs and **Show output**; the
@@ -30,11 +30,13 @@
 use std::sync::OnceLock;
 
 use graft_core::branch::BranchError;
+use graft_core::changelists::ChangelistError;
 use graft_core::commit::CommitError;
 use graft_core::diff::DiffError;
 use graft_core::file::FileError;
 use graft_core::git::GitError;
 use graft_core::guard::{Finding, GuardError, Severity};
+use graft_core::history::HistoryError;
 use graft_core::log::LogError;
 use graft_core::queue::QueueError;
 use graft_core::session::SessionError;
@@ -126,7 +128,15 @@ impl RpcError {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({ "code": self.code, "message": self.message, "data": self.data })
+        // Croft reads `data.detail` as text, and drops the whole of `data`, Graft's code included, when it isn't.
+        let mut data = self.data.clone();
+        if let Some(detail) = data
+            .get_mut("detail")
+            .filter(|d| !d.is_string() && !d.is_null())
+        {
+            *detail = Value::String(serde_json::to_string_pretty(detail).unwrap_or_default());
+        }
+        json!({ "code": self.code, "message": self.message, "data": data })
     }
 }
 
@@ -319,6 +329,60 @@ impl From<WorktreeError> for RpcError {
         match error {
             WorktreeError::Git(e) => e.into(),
             WorktreeError::Parse(e) => e.into(),
+        }
+    }
+}
+
+impl From<HistoryError> for RpcError {
+    fn from(error: HistoryError) -> Self {
+        match error {
+            HistoryError::Git(e) => e.into(),
+            HistoryError::Parse(e) => e.into(),
+            HistoryError::Io(_) => RpcError::internal("local history could not write its index"),
+            HistoryError::NewerFormat => RpcError::new(
+                CONFLICT,
+                "GIT-R-HISTORY-NEWER",
+                "This repository's local history was written by a newer Graft.",
+            ),
+            HistoryError::Unknown => RpcError::new(
+                NOT_FOUND,
+                "GIT-R-HISTORY-NOTFOUND",
+                "That snapshot is no longer in the local history.",
+            ),
+            HistoryError::TooLarge => RpcError::new(
+                CONFLICT,
+                "GIT-R-HISTORY-TOOLARGE",
+                "A file is too large to back up, so nothing was discarded.",
+            ),
+            HistoryError::NotAFile => RpcError::params("only files can be discarded, not folders"),
+        }
+    }
+}
+
+impl From<ChangelistError> for RpcError {
+    fn from(error: ChangelistError) -> Self {
+        let conflict = |code, text: &str| RpcError::new(CONFLICT, code, text);
+        match error {
+            ChangelistError::Git(e) => e.into(),
+            ChangelistError::Io(_) => RpcError::internal("the changelists could not be written"),
+            ChangelistError::NewerFormat => conflict(
+                "GIT-R-CHANGELIST-NEWER",
+                "This repository's changelists were written by a newer Graft.",
+            ),
+            ChangelistError::Unknown => RpcError::new(
+                NOT_FOUND,
+                "GIT-R-CHANGELIST-NOTFOUND",
+                "That changelist no longer exists.",
+            ),
+            ChangelistError::NameTaken => conflict(
+                "GIT-R-CHANGELIST-NAME",
+                "A changelist needs a name that no other list has.",
+            ),
+            ChangelistError::DefaultStays => RpcError::params("the Default changelist stays"),
+            ChangelistError::Conflicted => conflict(
+                "GIT-C-CHANGELIST-CONFLICT",
+                "Finish the merge before committing a changelist.",
+            ),
         }
     }
 }

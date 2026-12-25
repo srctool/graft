@@ -4,14 +4,20 @@
 //! Graft's Git engine. Git is only ever reached through [`git::GitRunner`] (ADR-2).
 
 pub mod branch;
+pub mod changelists;
 pub mod commit;
+pub mod compare;
 pub mod diff;
 pub mod file;
 pub mod git;
 pub mod graph;
 pub mod guard;
+pub mod history;
+pub mod ignore;
 pub mod log;
+pub mod oplog;
 pub mod queue;
+pub mod reflog;
 pub mod session;
 pub mod stage;
 pub mod status;

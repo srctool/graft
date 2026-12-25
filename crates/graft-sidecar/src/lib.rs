@@ -4,13 +4,19 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod changelists;
+mod compare;
 mod contrib;
 pub mod error;
 pub mod frame;
 mod hosting;
+mod ignore;
 mod mcp;
 mod methods;
+mod oplog;
+mod reflog;
 pub mod server;
+mod snapshots;
 pub mod wire;
 
 pub use server::{serve, Server};
@@ -25,6 +31,7 @@ pub const METHODS: &[&str] = &[
     "graft.status",
     "graft.diff",
     "graft.file",
+    "graft.file.image",
     "graft.stage",
     "graft.unstage",
     "graft.commit",
@@ -36,7 +43,43 @@ pub const METHODS: &[&str] = &[
     "graft.checkout",
     "graft.worktree.list",
     "graft.graph",
+    "graft.graph.find",
     "graft.commit.details",
+    "graft.oplog.list",
+    "graft.undo",
+    "graft.redo",
+    "graft.ignore.preview",
+    "graft.ignore.add",
+    "graft.ignore.untrack",
+    "graft.ignore.why",
+    "graft.ignore.read",
+    "graft.ignore.save",
+    "graft.ignore.templates",
+    "graft.ignore.template",
+    "graft.clean.list",
+    "graft.clean.run",
+    "graft.compare",
+    "graft.compare.patch",
+    "graft.reflog.list",
+    "graft.reflog.lost",
+    "graft.reflog.rewrites",
+    "graft.reflog.dismiss",
+    "graft.reflog.branch",
+    "graft.reflog.checkout",
+    "graft.reflog.restore",
+    "graft.changelists.get",
+    "graft.changelists.setMode",
+    "graft.changelists.create",
+    "graft.changelists.edit",
+    "graft.changelists.delete",
+    "graft.changelists.activate",
+    "graft.changelists.move",
+    "graft.changelists.commit",
+    "graft.history.list",
+    "graft.history.files",
+    "graft.history.snapshot",
+    "graft.history.restore",
+    "graft.discard",
     "graft.hosting.account",
     "graft.hosting.signIn",
     "graft.hosting.signOut",
