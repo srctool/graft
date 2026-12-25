@@ -87,6 +87,8 @@ export interface State {
   widest: number;
   /** The selected row, which the keyboard also acts on. */
   selected: number | null;
+  /** Commits picked out with Ctrl or Cmd, by hash. */
+  marked: ReadonlySet<string>;
   details: Details;
   failure: Problem | null;
   /** Bumps whenever rows arrive, so a view knows to draw again. */
@@ -125,6 +127,7 @@ export class GraphStore {
     total: 0,
     widest: 1,
     selected: null,
+    marked: new Set(),
     details: { phase: "none" },
     failure: null,
     version: 0,
@@ -195,6 +198,8 @@ export class GraphStore {
         total,
         widest: Math.max(1, ...first.chunk.rows.map((r) => r.width)),
         selected,
+        // The rows may have moved: what was marked is picked again.
+        marked: new Set(),
         details: selected === null ? { phase: "none" } : this.#state.details,
         failure: null,
         version: this.#state.version + 1,
@@ -355,6 +360,36 @@ export class GraphStore {
   selectedRow(): GraphRow | undefined {
     const at = this.#state.selected;
     return at === null ? undefined : this.row(at);
+  }
+
+  /** Marks a commit, or takes its mark away. The first mark joins the selected commit. */
+  mark(index: number): void {
+    const hash = this.row(index)?.hash;
+    if (!hash) return;
+    const marked = new Set(this.#state.marked);
+    const selected = this.selectedRow()?.hash;
+    if (marked.size === 0 && selected) marked.add(selected);
+    if (!marked.delete(hash)) marked.add(hash);
+    this.#set({ marked });
+  }
+
+  clearMarks(): void {
+    if (this.#state.marked.size > 0) this.#set({ marked: new Set() });
+  }
+
+  /** The commits an action works on, newest first: the marked ones, else the selected one. */
+  picked(): string[] {
+    const { marked } = this.#state;
+    if (marked.size === 0) {
+      const row = this.selectedRow();
+      return row ? [row.hash] : [];
+    }
+    const at: [number, string][] = [];
+    for (const [c, { rows }] of this.#chunks)
+      rows.forEach((r, i) => {
+        if (marked.has(r.hash)) at.push([c * CHUNK + i, r.hash]);
+      });
+    return at.sort((a, b) => a[0] - b[0]).map(([, hash]) => hash);
   }
 
   /** Selects a row (its window is loaded first) and, after the delay, reads its details. */

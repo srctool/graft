@@ -3257,3 +3257,54 @@ async fn branches_and_tags_are_changed_and_a_deletion_can_be_undone() {
         .await;
     assert_eq!(repo.git(&["tag"]), "");
 }
+
+#[tokio::test]
+async fn a_merge_that_conflicts_is_shown_and_aborted() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("integrate");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    repo.git(&["switch", "--quiet", "-c", "topic"]);
+    repo.commit("theirs", |t| t.file("a.txt", "theirs\n"));
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("ours", |t| t.file("a.txt", "ours\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+
+    let stopped = client
+        .ok(
+            "graft.merge",
+            json!({ "root": r, "ref": "refs/heads/topic", "noFf": false, "squash": false }),
+        )
+        .await;
+    assert_eq!(stopped["result"], "conflicts");
+    let status = client
+        .ok("graft.operation.status", json!({ "root": r }))
+        .await;
+    assert_eq!(status["progress"]["operation"], "merge");
+    assert_eq!(status["progress"]["conflicts"], 1);
+    client
+        .ok(
+            "graft.operation.resume",
+            json!({ "root": r, "action": "abort" }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+
+    let leaving = client
+        .ok(
+            "graft.reset.preview",
+            json!({ "root": r, "target": "HEAD~1" }),
+        )
+        .await;
+    assert_eq!(leaving["total"], 1);
+    client
+        .ok(
+            "graft.reset",
+            json!({ "root": r, "target": "HEAD~1", "mode": "hard" }),
+        )
+        .await;
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+}

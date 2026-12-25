@@ -113,6 +113,38 @@
       "params": "TagRemoteParams",
       "result": "EmptyResult"
     },
+    "graft.merge": {
+      "params": "MergeParams",
+      "result": "IntegrateResult"
+    },
+    "graft.rebase": {
+      "params": "RebaseParams",
+      "result": "IntegrateResult"
+    },
+    "graft.cherryPick": {
+      "params": "CommitsParams",
+      "result": "IntegrateResult"
+    },
+    "graft.revert": {
+      "params": "CommitsParams",
+      "result": "IntegrateResult"
+    },
+    "graft.reset": {
+      "params": "ResetParams",
+      "result": "EmptyResult"
+    },
+    "graft.reset.preview": {
+      "params": "ResetPreviewParams",
+      "result": "ResetPreviewResult"
+    },
+    "graft.operation.status": {
+      "params": "RootParams",
+      "result": "OperationStatusResult"
+    },
+    "graft.operation.resume": {
+      "params": "OperationParams",
+      "result": "IntegrateResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -765,6 +797,238 @@
       "required": [
         "deleted",
         "unmerged"
+      ],
+      "additionalProperties": false
+    },
+    "MergeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "noFf": {
+          "type": "boolean"
+        },
+        "squash": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "ref",
+        "noFf",
+        "squash"
+      ],
+      "additionalProperties": false
+    },
+    "RebaseParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "onto": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "onto"
+      ],
+      "additionalProperties": false
+    },
+    "CommitsParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "root",
+        "commits"
+      ],
+      "additionalProperties": false
+    },
+    "ResetParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "soft",
+            "mixed",
+            "hard"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "target",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "ResetPreviewParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "OperationParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "skip",
+            "abort"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "IntegrateResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "upToDate",
+            "staged",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "ResetPreviewResult": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "pushed": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commits",
+        "total",
+        "pushed",
+        "changed"
+      ],
+      "additionalProperties": false
+    },
+    "OperationStatusResult": {
+      "type": "object",
+      "properties": {
+        "progress": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "rebase",
+                    "cherryPick",
+                    "revert",
+                    "bisect"
+                  ]
+                },
+                "step": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "conflicts": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "operation",
+                "step",
+                "steps",
+                "conflicts"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "progress"
       ],
       "additionalProperties": false
     },

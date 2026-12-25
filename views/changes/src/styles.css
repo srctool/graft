@@ -599,3 +599,18 @@ button:focus-visible,
 .editor .negation {
   color: var(--croft-warning, #e5c07b);
 }
+
+.operation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.operation p {
+  margin: 0;
+}
+.operation .actions {
+  display: flex;
+  gap: 6px;
+}

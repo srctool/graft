@@ -21,6 +21,8 @@
 - Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
 - Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
   whether a merge would conflict.
+- Merge, rebase, cherry-pick, revert and reset: from **Branches and tags…** and from a commit in the graph (Ctrl
+  or Cmd marks several). A banner in Changes continues, skips or aborts one that stopped on conflicts.
 - **Branches and tags…** in Changes: create, rename, delete and set the upstream of branches, locally and on a
   remote; create lightweight, annotated or signed tags, check them out, push and delete them.
 - **Add a template…** in the ignore file editor adds one of GitHub's `.gitignore` templates, bundled with

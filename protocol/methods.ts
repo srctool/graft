@@ -510,6 +510,65 @@ export interface BranchDeleteResult {
   unmerged: LostCommit[];
 }
 
+export interface MergeParams {
+  root: Root;
+  ref: string;
+  noFf: boolean;
+  squash: boolean;
+}
+
+export interface RebaseParams {
+  root: Root;
+  onto: string;
+}
+
+export interface CommitsParams {
+  root: Root;
+  commits: string[];
+}
+
+export interface ResetParams {
+  root: Root;
+  target: string;
+  mode: "soft" | "mixed" | "hard";
+}
+
+export interface ResetPreviewParams {
+  root: Root;
+  target: string;
+}
+
+export interface OperationParams {
+  root: Root;
+  action: "continue" | "skip" | "abort";
+}
+
+export interface IntegrateResult {
+  /** `staged`: a squash merge's changes wait to be committed. `conflicts`: it stopped for the user. */
+  result: "done" | "upToDate" | "staged" | "conflicts";
+}
+
+export interface ResetPreviewResult {
+  /** The commits that leave the branch, newest first; `total` counts them all. */
+  commits: LostCommit[];
+  total: number;
+  /** Some are on the upstream already: a push would need force. */
+  pushed: boolean;
+  /** Tracked files with uncommitted changes, which a hard reset overwrites. */
+  changed: number;
+}
+
+export interface OperationProgress {
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect";
+  step: number | null;
+  steps: number | null;
+  conflicts: number;
+}
+
+export interface OperationStatusResult {
+  progress: OperationProgress | null;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1150,6 +1209,14 @@ export interface GraftMethods {
   "graft.tag.checkout": { params: TagParams; result: CheckoutResult };
   "graft.tag.push": { params: TagPushParams; result: EmptyResult };
   "graft.tag.deleteRemote": { params: TagRemoteParams; result: EmptyResult };
+  "graft.merge": { params: MergeParams; result: IntegrateResult };
+  "graft.rebase": { params: RebaseParams; result: IntegrateResult };
+  "graft.cherryPick": { params: CommitsParams; result: IntegrateResult };
+  "graft.revert": { params: CommitsParams; result: IntegrateResult };
+  "graft.reset": { params: ResetParams; result: EmptyResult };
+  "graft.reset.preview": { params: ResetPreviewParams; result: ResetPreviewResult };
+  "graft.operation.status": { params: RootParams; result: OperationStatusResult };
+  "graft.operation.resume": { params: OperationParams; result: IntegrateResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1237,6 +1304,14 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.merge",
+  "graft.rebase",
+  "graft.cherryPick",
+  "graft.revert",
+  "graft.reset",
+  "graft.reset.preview",
+  "graft.operation.status",
+  "graft.operation.resume",
   "graft.tags",
   "graft.branch.create",
   "graft.branch.rename",

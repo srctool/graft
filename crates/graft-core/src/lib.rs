@@ -14,6 +14,7 @@ pub mod graph;
 pub mod guard;
 pub mod history;
 pub mod ignore;
+pub mod integrate;
 pub mod log;
 pub mod oplog;
 pub mod queue;

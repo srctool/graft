@@ -11,6 +11,7 @@
 
 import type { BranchesResult, DetailsResult, Rewrite } from "@srctool/graft-protocol";
 import { button, el } from "@srctool/graft-shared";
+import type { Actions } from "./actions.ts";
 import { draw, readTheme } from "./draw.ts";
 import {
   countsText,
@@ -39,6 +40,7 @@ export function mountGraph(
   branches?: () => Promise<BranchesResult>,
   showReflog?: () => void,
   compare?: () => void,
+  actions?: Actions,
 ): { page: () => number; dispose: () => void } {
   const bar = el("div", { class: "graph-bar" });
   const banner = el("div", { class: "rewrites" });
@@ -139,8 +141,10 @@ export function mountGraph(
         if (!node) {
           node = el("div", { class: "option", attrs: { role: "option", id: `commit-${i}` } });
           node.style.top = `${i * ROW_H}px`;
-          node.addEventListener("click", () => {
+          node.addEventListener("click", (event) => {
             scroller.focus();
+            if (event.ctrlKey || event.metaKey) return store.mark(i);
+            store.clearMarks();
             void store.select(i);
           });
           spacer.append(node);
@@ -154,6 +158,7 @@ export function mountGraph(
         node.setAttribute("aria-posinset", String(i + 1));
         node.setAttribute("aria-setsize", String(state.total));
         node.setAttribute("aria-selected", String(i === state.selected));
+        node.classList.toggle("marked", state.marked.has(row.hash));
       }
     }
     if (state.selected !== null && options.has(state.selected)) {
@@ -173,6 +178,7 @@ export function mountGraph(
     } else if (ctx) {
       ctx.clearRect(0, 0, cssW, cssH);
     }
+    actions?.show(state.details.phase === "ready" ? store.picked() : []);
     if (state.details !== shownDetails) {
       shownDetails = state.details;
       renderDetails(state);
@@ -217,6 +223,7 @@ export function mountGraph(
     } else if (d.phase === "failed") {
       aside.append(problemBlock("The commit couldn't be read.", d.problem, () => void store.retryDetails()));
     } else {
+      if (actions) aside.append(actions.node);
       aside.append(...detailsNodes(d.commit));
     }
   }

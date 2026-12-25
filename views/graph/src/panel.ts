@@ -10,6 +10,7 @@
  */
 
 import { onHostEvent, opening, rootOf, type Sidecar, SNAPSHOT_CHANGED, type ViewHost } from "@srctool/graft-shared";
+import { commitActions } from "./actions.ts";
 import { GraphStore } from "./store.ts";
 import { branchesOf } from "./toolbar.ts";
 import { mountGraph } from "./view.ts";
@@ -19,6 +20,7 @@ export class GraphPanel {
   readonly store: GraphStore;
   readonly #host: ViewHost;
   readonly #branches: ReturnType<typeof branchesOf>;
+  readonly #actions: ReturnType<typeof commitActions>;
   #stop: Array<() => void> = [];
   #pageRows = 20;
 
@@ -26,6 +28,7 @@ export class GraphPanel {
     this.#host = host;
     this.root = root;
     const open = opening(sidecar, root);
+    this.#actions = commitActions(open, root);
     this.#branches = branchesOf(open, root);
     this.store = new GraphStore(open, root, { detailsDelay: 60, page: () => this.#pageRows });
   }
@@ -41,7 +44,7 @@ export class GraphPanel {
       const uri = `${this.root}?${list}=open`;
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     };
-    const mounted = mountGraph(app, this.store, this.#branches, openList("reflog"), openList("compare"));
+    const mounted = mountGraph(app, this.store, this.#branches, openList("reflog"), openList("compare"), this.#actions);
     this.#pageRows = mounted.page();
     this.#stop.push(mounted.dispose);
     // A commit, checkout or fetch moves HEAD or a ref: read the history again. The selection stays on its commit.

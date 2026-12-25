@@ -11,6 +11,7 @@ pub mod error;
 pub mod frame;
 mod hosting;
 mod ignore;
+mod integrate;
 mod mcp;
 mod methods;
 mod oplog;
@@ -42,6 +43,14 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.merge",
+    "graft.rebase",
+    "graft.cherryPick",
+    "graft.revert",
+    "graft.reset",
+    "graft.reset.preview",
+    "graft.operation.status",
+    "graft.operation.resume",
     "graft.tags",
     "graft.branch.create",
     "graft.branch.rename",

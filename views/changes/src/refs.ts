@@ -86,7 +86,88 @@ export function refsDialog(sidecar: Sidecar, root: string): (slot: HTMLElement, 
         tags.remotes.map((r) => [r, r]),
       );
 
+    const outcome = (result: string, done: string) =>
+      result === "conflicts"
+        ? "Stopped on conflicts. Close this and fix them."
+        : result === "upToDate"
+          ? "Already up to date."
+          : result === "staged"
+            ? "The changes are staged. Commit them to finish."
+            : done;
+
+    /** Commits by their short id and subject. */
+    const listed = (commits: { id: string; subject: string }[]) =>
+      el(
+        "ul",
+        { class: "lost" },
+        commits.map((c) => el("li", { text: `${c.id} ${c.subject}` })),
+      );
+
     const forms: Record<string, (ref: Picked) => void> = {
+      merge(ref) {
+        const [noFf, noFfRow] = check("Always make a merge commit");
+        const [squash, squashRow] = check("Squash into staged changes");
+        void run(async () => {
+          const found = await sidecar.call("graft.compare", { root, base: "HEAD", target: ref.ref });
+          const clash = found.conflicts?.length
+            ? ` It would conflict in ${found.conflicts.map((f) => f.path).join(", ")}.`
+            : "";
+          ask(
+            "Merge",
+            async () => {
+              const { result } = await sidecar.call("graft.merge", {
+                root,
+                ref: ref.ref,
+                noFf: noFf.checked,
+                squash: squash.checked,
+              });
+              return outcome(result, `Merged ${ref.name}.`);
+            },
+            [noFfRow, squashRow],
+            `Merge ${ref.name}: ${found.ahead} commits, ${found.files.length} files.${clash}`,
+          );
+          return null;
+        });
+      },
+      rebase(ref) {
+        void run(async () => {
+          const found = await sidecar.call("graft.reset.preview", { root, target: ref.ref });
+          const warn = found.pushed ? " Some are pushed already: you will need a force push." : "";
+          ask(
+            "Rebase",
+            async () => {
+              const { result } = await sidecar.call("graft.rebase", { root, onto: ref.ref });
+              return outcome(result, `Rebased onto ${ref.name}.`);
+            },
+            [listed(found.commits)],
+            `Rebase onto ${ref.name}: ${found.total} commits are replayed.${warn}`,
+          );
+          return null;
+        });
+      },
+      reset(ref) {
+        const mode = select("Reset mode", [
+          ["mixed", "Mixed: keep the changes, unstaged"],
+          ["soft", "Soft: keep the changes, staged"],
+          ["hard", "Hard: discard the changes"],
+        ]);
+        void run(async () => {
+          const found = await sidecar.call("graft.reset.preview", { root, target: ref.ref });
+          const files = found.changed
+            ? ` A hard reset overwrites ${found.changed} changed files (a copy goes to Local history).`
+            : "";
+          ask(
+            "Reset",
+            async () => {
+              await sidecar.call("graft.reset", { root, target: ref.ref, mode: mode.value as "soft" });
+              return `Reset to ${ref.name}.`;
+            },
+            [listed(found.commits), mode],
+            `Reset the current branch to ${ref.name}: ${found.total} commits leave it.${files}`,
+          );
+          return null;
+        });
+      },
       newBranch(ref) {
         const name = input("New branch name");
         ask("Create branch", async () => {
@@ -144,13 +225,7 @@ export function refsDialog(sidecar: Sidecar, root: string): (slot: HTMLElement, 
           ask(
             "Delete anyway",
             () => remove(true),
-            [
-              el(
-                "ul",
-                { class: "lost" },
-                found.unmerged.map((c) => el("li", { text: `${c.id} ${c.subject}` })),
-              ),
-            ],
+            [listed(found.unmerged)],
             `${ref.name} has commits that are not on the current branch:`,
           );
           // `ask` cleared the line `run` had put up; nothing else is to be said.
