@@ -145,6 +145,14 @@
       "params": "OperationParams",
       "result": "IntegrateResult"
     },
+    "graft.rebase.plan": {
+      "params": "RebasePlanParams",
+      "result": "RebasePlanResult"
+    },
+    "graft.rebase.interactive": {
+      "params": "RebaseInteractiveParams",
+      "result": "IntegrateResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -930,7 +938,8 @@
             "done",
             "upToDate",
             "staged",
-            "conflicts"
+            "conflicts",
+            "stopped"
           ]
         }
       },
@@ -1029,6 +1038,113 @@
       },
       "required": [
         "progress"
+      ],
+      "additionalProperties": false
+    },
+    "RebasePlanParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "RebasePlanResult": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pushed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "head",
+        "commits",
+        "pushed"
+      ],
+      "additionalProperties": false
+    },
+    "RebaseInteractiveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "pick",
+                  "reword",
+                  "edit",
+                  "squash",
+                  "fixup",
+                  "drop"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "root",
+        "from",
+        "head",
+        "steps"
       ],
       "additionalProperties": false
     },

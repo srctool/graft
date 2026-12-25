@@ -320,3 +320,26 @@ test("a commit is reverted from its details, and two marked ones are offered tog
     await host.close();
   }
 });
+
+test("an interactive rebase drops one commit and rewords another", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "a\n" });
+  for (const name of ["one", "two", "three"]) {
+    repo.write(`${name}.txt`, name);
+    repo.git("add", ".");
+    repo.git("commit", "-q", "-m", name);
+  }
+  const { host, view } = await open(page, repo);
+  try {
+    const details = view.getByRole("complementary", { name: "Commit details" });
+    await view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^one,/ }).click();
+    await details.getByRole("button", { name: "Interactive rebase from here" }).click();
+    const editor = details.getByRole("group", { name: "Interactive rebase" });
+    await editor.getByRole("combobox", { name: "What to do with two" }).selectOption("drop");
+    await editor.getByRole("combobox", { name: "What to do with three" }).selectOption("reword");
+    await editor.getByRole("textbox", { name: "Message for three" }).fill("third, reworded");
+    await editor.getByRole("button", { name: "Start rebase" }).click();
+    await expect.poll(() => repo.git("log", "-2", "--format=%s")).toBe("third, reworded\none\n");
+  } finally {
+    await host.close();
+  }
+});

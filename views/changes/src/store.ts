@@ -70,6 +70,7 @@ export function actionName(method: string | undefined): string | null {
     "graft.reflog.restore": "branch restore",
     "graft.merge": "merge",
     "graft.rebase": "rebase",
+    "graft.rebase.interactive": "interactive rebase",
     "graft.cherryPick": "cherry-pick",
     "graft.revert": "revert",
     "graft.reset": "reset",

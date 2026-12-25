@@ -43,6 +43,8 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.rebase.plan",
+    "graft.rebase.interactive",
     "graft.merge",
     "graft.rebase",
     "graft.cherryPick",

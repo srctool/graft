@@ -540,6 +540,31 @@ pub struct OperationParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RebasePlanParams {
+    pub root: String,
+    pub from: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseStep {
+    pub id: String,
+    pub action: String,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseInteractiveParams {
+    pub root: String,
+    pub from: String,
+    pub head: String,
+    pub steps: Vec<RebaseStep>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]

@@ -9,8 +9,9 @@
 //!
 //! All of these are mutating calls: the caller holds the repository's write queue (ADR-3).
 
+use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::git::{CancelToken, GitCommand, GitError, GitRunner};
 use crate::session::{detect_operation, Operation};
@@ -32,6 +33,14 @@ pub enum IntegrateError {
     Busy,
     #[error("no operation is in progress")]
     Idle,
+    /// The plan does not fit the commits: why.
+    #[error("{0}")]
+    Plan(&'static str),
+    /// The branch moved since the list was read.
+    #[error("the branch has moved since the commits were listed")]
+    Moved,
+    #[error("could not write the rebase plan: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 /// How an operation ended.
@@ -44,6 +53,8 @@ pub enum Outcome {
     Staged,
     /// It stopped: the files in conflict wait for the user.
     Conflicts,
+    /// An interactive rebase stopped where it was asked to (`edit`).
+    Stopped,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,6 +94,51 @@ pub struct Leaving {
     pub pushed: bool,
     /// Tracked files with uncommitted changes, which `reset --hard` overwrites.
     pub changed: usize,
+}
+
+/// The most commits an interactive rebase lists.
+pub const PLAN_LIMIT: usize = 200;
+
+/// What to do with one commit of an interactive rebase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Pick,
+    Reword,
+    Edit,
+    Squash,
+    Fixup,
+    Drop,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub id: String,
+    pub action: Action,
+    /// The new message of a `reword`, or of the commit a `squash` makes.
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Planned {
+    pub id: String,
+    pub subject: String,
+    pub message: String,
+}
+
+/// The commits an interactive rebase would replay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plan {
+    /// The commit they are replayed on; `None` when the first commit of the repository is one of them.
+    pub base: Option<String>,
+    pub head: String,
+    /// Oldest first, as git replays them.
+    pub commits: Vec<Planned>,
+    pub pushed: bool,
+}
+
+/// One argument of the shell git runs an editor or an `exec` line in.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
 /// Where a stopped operation is.
@@ -142,6 +198,9 @@ impl Integrate<'_> {
         match runner.run(&command, self.cwd, self.cancel) {
             Ok(_) if self.head() == before && detect_operation(self.git_dir).is_none() => {
                 Ok(Outcome::UpToDate)
+            }
+            Ok(_) if detect_operation(self.git_dir) == Some(Operation::Rebase) => {
+                Ok(Outcome::Stopped)
             }
             Ok(_) => Ok(Outcome::Done),
             Err(error @ GitError::Failed { .. }) => {
@@ -273,6 +332,150 @@ impl Integrate<'_> {
             pushed,
             changed,
         })
+    }
+
+    /// The commits from `from` up to `HEAD`, for a list to reorder. Merge commits are not replayed by a
+    /// plain list, so a range that holds one is refused.
+    pub fn plan(&self, from: &str) -> Result<Plan, IntegrateError> {
+        let from = self
+            .text(&[
+                "rev-parse",
+                "--verify",
+                "-q",
+                &format!("{}^{{commit}}", plain(from)?),
+            ])?
+            .trim()
+            .to_owned();
+        let head = self
+            .head()
+            .ok_or(IntegrateError::Plan("there is no commit yet"))?;
+        if self
+            .text(&["merge-base", "--is-ancestor", &from, &head])
+            .is_err()
+        {
+            return Err(IntegrateError::Plan(
+                "that commit is not on the current branch",
+            ));
+        }
+        let parents = self.text(&["rev-list", "--parents", "-n", "1", &from, "--"])?;
+        let base = parents.split_whitespace().nth(1).map(str::to_owned);
+        let range = base
+            .as_ref()
+            .map_or_else(|| head.clone(), |base| format!("{base}..{head}"));
+        let count = |args: &[&str]| -> Result<usize, GitError> {
+            Ok(self.text(args)?.trim().parse().unwrap_or_default())
+        };
+        if count(&["rev-list", "--count", "--merges", &range, "--"])? > 0 {
+            return Err(IntegrateError::Plan(
+                "there is a merge commit in the way; a list cannot replay it",
+            ));
+        }
+        let total = count(&["rev-list", "--count", &range, "--"])?;
+        if total > PLAN_LIMIT {
+            return Err(IntegrateError::Plan("that is more than 200 commits"));
+        }
+        let out = self.text(&[
+            "log",
+            "--reverse",
+            "--topo-order",
+            "-z",
+            "--format=%H%x00%s%x00%B",
+            &range,
+            "--",
+        ])?;
+        let fields: Vec<&str> = out.split('\0').collect();
+        let commits = fields
+            .chunks_exact(3)
+            .map(|f| Planned {
+                id: f[0].to_owned(),
+                subject: f[1].to_owned(),
+                message: f[2].trim_end().to_owned(),
+            })
+            .collect();
+        let pushed = count(&["rev-list", "--count", "@{upstream}..HEAD", "--"])
+            .is_ok_and(|unpushed| total > unpushed);
+        Ok(Plan {
+            base,
+            head,
+            commits,
+            pushed,
+        })
+    }
+
+    /// Replays the commits of [`Self::plan`] as `steps` say. Every one of them is named once; `head` is the one
+    /// the list was read at.
+    pub fn interactive(
+        &self,
+        from: &str,
+        head: &str,
+        steps: &[Step],
+    ) -> Result<Outcome, IntegrateError> {
+        let plan = self.plan(from)?;
+        if plan.head != head {
+            return Err(IntegrateError::Moved);
+        }
+        let listed: HashSet<&str> = plan.commits.iter().map(|c| c.id.as_str()).collect();
+        let named: HashSet<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        if steps.len() != listed.len() || named != listed {
+            return Err(IntegrateError::Plan("the list must name each commit once"));
+        }
+        let kept = steps.iter().find(|s| s.action != Action::Drop);
+        if kept.is_some_and(|s| matches!(s.action, Action::Squash | Action::Fixup)) {
+            return Err(IntegrateError::Plan(
+                "the first commit kept has nothing to be squashed into",
+            ));
+        }
+
+        // The messages outlive this call: a rebase that stops reads them when it is continued.
+        let folder: PathBuf = self.git_dir.join("graft-rebase");
+        if folder.exists() {
+            fs::remove_dir_all(&folder)?;
+        }
+        fs::create_dir_all(&folder)?;
+        let mut todo = String::new();
+        for (at, step) in steps.iter().enumerate() {
+            let message = step.message.as_deref().filter(|m| !m.trim().is_empty());
+            let verb = match step.action {
+                Action::Pick | Action::Reword => "pick",
+                Action::Edit => "edit",
+                // A squash with a written message is a fixup followed by the new message.
+                Action::Squash if message.is_none() => "squash",
+                Action::Squash | Action::Fixup => "fixup",
+                Action::Drop => "drop",
+            };
+            todo.push_str(&format!("{verb} {}\n", step.id));
+            if matches!(step.action, Action::Reword | Action::Squash) {
+                if let Some(message) = message {
+                    let file = folder.join(format!("message-{at}"));
+                    fs::write(&file, message)?;
+                    todo.push_str(&format!(
+                        "exec git commit --amend --allow-empty -F {}\n",
+                        quoted(&file)
+                    ));
+                }
+            }
+        }
+        let list = folder.join("todo");
+        fs::write(&list, todo)?;
+
+        let base = plan.base.as_deref().unwrap_or("--root");
+        // Git runs the editor through its shell, with the list's path after it: copy ours over it.
+        let runner = self
+            .runner
+            .clone()
+            .with_env("GIT_SEQUENCE_EDITOR", format!("cp {}", quoted(&list)));
+        let with = Integrate {
+            runner: &runner,
+            ..*self
+        };
+        with.start(&[
+            "rebase",
+            "--interactive",
+            "--no-autosquash",
+            "--no-update-refs",
+            "--empty=keep",
+            base,
+        ])
     }
 
     /// The operation that waits, if any.

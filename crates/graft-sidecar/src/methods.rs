@@ -262,6 +262,8 @@ impl Server {
             "graft.reset.preview" => self.reset_preview(parse(params)?, &ctx).await,
             "graft.operation.status" => self.operation_status(parse(params)?, &ctx).await,
             "graft.operation.resume" => self.operation_resume(parse(params)?, &ctx).await,
+            "graft.rebase.plan" => self.rebase_plan(parse(params)?, &ctx).await,
+            "graft.rebase.interactive" => self.rebase_interactive(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
             "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,

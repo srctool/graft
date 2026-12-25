@@ -281,3 +281,27 @@ button:focus-visible {
 .option.marked {
   background: rgba(97, 175, 239, 0.22);
 }
+.rebase {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rebase-list,
+.rebase p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rebase-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  cursor: grab;
+}
+.rebase-list .subject {
+  flex: 1 1 100%;
+}
+.rebase-list textarea {
+  flex: 1 1 100%;
+}
