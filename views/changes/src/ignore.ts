@@ -15,6 +15,8 @@ export interface Tools {
   clean(slot: HTMLElement, done: () => void): void;
   /** Branch and tag actions. */
   refs?(slot: HTMLElement, done: () => void): void;
+  /** The stash dialog. */
+  stash?(slot: HTMLElement, done: () => void): void;
   /** The editor of the three ignore files. */
   edit(slot: HTMLElement, done: () => void): void;
 }

@@ -438,6 +438,31 @@ export class DiffStore {
     return row ? this.applyHunk(row.hunk) : Promise.resolve();
   }
 
+  /** Puts the picked lines, or the hunk under the cursor, into a stash of their own. */
+  stash(): Promise<void> {
+    const { target, selected, rows, cursor } = this.#state;
+    if (target?.side !== "worktree") return Promise.resolve();
+    const row = rows[cursor];
+    const part = selected.size > 0 ? { lines: [...selected] } : row && { hunks: [row.hunk.id] };
+    if (!part) return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        await this.#sidecar.call("graft.stash.pushSelection", {
+          root: target.root,
+          selection: [{ ...pathRef(target), ...part }],
+          context: CONTEXT,
+        });
+        this.#set({ notice: "Stashed." });
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      this.#seen = "";
+      this.#set({ selected: new Set() });
+      await this.#load(this.#state.cursor);
+    });
+  }
+
   applyHunk(hunk: Hunk): Promise<void> {
     if (hunkIds(hunk).length === 0) return Promise.resolve();
     const number = (this.#state.result?.hunks.indexOf(hunk) ?? 0) + 1;

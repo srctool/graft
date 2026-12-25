@@ -27,6 +27,7 @@ use graft_core::log::{
 };
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::stage::{apply_selection, Direction, Selection};
+use graft_core::stash::Stashes;
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
     fetch, pull, push, FetchRequest, Progress, PullMode, PullRequest, PushRequest, PushTarget,
@@ -157,7 +158,7 @@ fn literal_pathspec(path: &GitPath) -> OsString {
     spec
 }
 
-fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
+pub(crate) fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
     list.iter()
         .map(|hex| DiffId::from_hex(hex).ok_or_else(|| RpcError::params("not a hunk or line id")))
         .collect()
@@ -268,6 +269,16 @@ impl Server {
             "graft.conflict.take" => self.conflict_take(parse(params)?, &ctx).await,
             "graft.conflict.resolve" => self.conflict_resolve(parse(params)?, &ctx).await,
             "graft.conflict.mergetool" => self.conflict_mergetool(parse(params)?, &ctx).await,
+            "graft.stash.list" => self.stash_list(parse(params)?, &ctx).await,
+            "graft.stash.files" => self.stash_files(parse(params)?, &ctx).await,
+            "graft.stash.push" => self.stash_push(parse(params)?, &ctx).await,
+            "graft.stash.pushSelection" => self.stash_push_selection(parse(params)?, &ctx).await,
+            "graft.stash.apply" => self.stash_apply(parse(params)?, &ctx).await,
+            "graft.stash.drop" => self.stash_drop(parse(params)?, &ctx).await,
+            "graft.stash.clear" => self.stash_clear(parse(params)?, &ctx).await,
+            "graft.stash.restore" => self.stash_restore(parse(params)?, &ctx).await,
+            "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
+            "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
             "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
@@ -946,6 +957,7 @@ impl Server {
             Some(data) => data,
             None => {
                 let built_key = key.clone();
+                let git_dir = session.paths().git_dir.clone();
                 let data = Arc::new(
                     read(Arc::clone(&session), ctx, move |r| {
                         let mut people = People::default();
@@ -984,6 +996,18 @@ impl Server {
                                 .entry(t.commit)
                                 .or_default()
                                 .push(json!({ "name": t.name, "kind": "tag", "current": false }));
+                        }
+                        let stashes = Stashes {
+                            runner: r.runner(),
+                            cwd: r.cwd(),
+                            git_dir: &git_dir,
+                            cancel: r.cancel_token(),
+                        };
+                        // A stash shows on the commit it was made on.
+                        for (at, stash) in stashes.list()?.into_iter().enumerate() {
+                            labels.entry(stash.base).or_default().push(json!({
+                                "name": format!("stash@{{{at}}}"), "kind": "stash", "current": false
+                            }));
                         }
                         Ok(GraphData {
                             key: built_key,

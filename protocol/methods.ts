@@ -633,6 +633,77 @@ export interface ConflictResult {
   tool: string | null;
 }
 
+export interface StashEntry {
+  id: string;
+  /** The commit it was made on. */
+  base: string;
+  time: number;
+  message: string;
+  branch: string | null;
+}
+
+export interface StashListResult {
+  /** Newest first. */
+  stashes: StashEntry[];
+  /** Dropped or cleared in the last 30 days. */
+  dropped: StashEntry[];
+}
+
+export interface StashParams {
+  root: Root;
+  /** The stash's commit hash. */
+  id: string;
+}
+
+export interface StashFile {
+  path: string;
+  pathB64?: string;
+  /** Git's status letter; `?` for a file that was untracked. */
+  status: string;
+  /** The commit whose diff shows the file. */
+  commit: string;
+}
+
+export interface StashFilesResult {
+  files: StashFile[];
+}
+
+export interface StashPushParams {
+  root: Root;
+  message?: string;
+  includeUntracked?: boolean;
+  keepIndex?: boolean;
+  /** Only these files; absent takes everything. */
+  files?: PathRef[];
+}
+
+export interface StashSelectionParams {
+  root: Root;
+  selection: SelectionItem[];
+  /** The context the hunk and line ids were read with. */
+  context?: number;
+  message?: string;
+}
+
+export interface StashApplyParams extends StashParams {
+  /** Drop it too, unless it conflicts. */
+  pop?: boolean;
+  /** Restore what was staged as staged. */
+  index?: boolean;
+}
+
+export interface StashApplyResult {
+  result: "done" | "conflicts";
+}
+
+export interface StashBranchParams extends StashParams {
+  name: string;
+}
+
+export interface StashRenameParams extends StashParams {
+  message: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -656,7 +727,7 @@ export interface GraphParams {
 
 export interface RefLabel {
   name: string;
-  kind: "local" | "remote" | "tag";
+  kind: "local" | "remote" | "tag" | "stash";
   current: boolean;
 }
 
@@ -1287,6 +1358,16 @@ export interface GraftMethods {
   "graft.conflict.take": { params: ConflictTakeParams; result: EmptyResult };
   "graft.conflict.resolve": { params: ConflictResolveParams; result: EmptyResult };
   "graft.conflict.mergetool": { params: ConflictParams; result: EmptyResult };
+  "graft.stash.list": { params: RootParams; result: StashListResult };
+  "graft.stash.files": { params: StashParams; result: StashFilesResult };
+  "graft.stash.push": { params: StashPushParams; result: EmptyResult };
+  "graft.stash.pushSelection": { params: StashSelectionParams; result: EmptyResult };
+  "graft.stash.apply": { params: StashApplyParams; result: StashApplyResult };
+  "graft.stash.drop": { params: StashParams; result: EmptyResult };
+  "graft.stash.clear": { params: RootParams; result: EmptyResult };
+  "graft.stash.restore": { params: StashParams; result: EmptyResult };
+  "graft.stash.branch": { params: StashBranchParams; result: EmptyResult };
+  "graft.stash.rename": { params: StashRenameParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1374,6 +1455,16 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.stash.list",
+  "graft.stash.files",
+  "graft.stash.push",
+  "graft.stash.pushSelection",
+  "graft.stash.apply",
+  "graft.stash.drop",
+  "graft.stash.clear",
+  "graft.stash.restore",
+  "graft.stash.branch",
+  "graft.stash.rename",
   "graft.conflict.read",
   "graft.conflict.take",
   "graft.conflict.resolve",
