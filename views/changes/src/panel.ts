@@ -23,6 +23,7 @@ import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
 import { mountBranchPull } from "./branch-pull-view.ts";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
+import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
@@ -36,6 +37,7 @@ export class ProjectPanel {
   readonly toolbar: ToolbarStore;
   readonly branchPull: BranchPullStore;
   readonly #host: ViewHost;
+  readonly #tools: Tools;
   /** What the drawn panel must undo when it is put away: listeners, subscriptions, the mounted parts. */
   #stop: Array<() => void> = [];
   /** The staged files as the commit box last heard them: the guards run again only when this changes. */
@@ -48,6 +50,7 @@ export class ProjectPanel {
     this.#companion = companion;
     this.#host = host;
     this.root = root;
+    this.#tools = ignoreTools(sidecar, root);
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());
     this.toolbar = new ToolbarStore(opening(sidecar, root), root, () => this.store.load());
@@ -112,6 +115,7 @@ export class ProjectPanel {
         (row) => this.openDiff(row),
         () => openList("history"),
         () => openList("reflog"),
+        this.#tools,
       ),
     );
     // What was typed for a list is kept when the panel is put away.

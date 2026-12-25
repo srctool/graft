@@ -263,3 +263,7 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S2 compare branches (#215): built (`graft.compare`, `graft.compare.patch`, `views/compare`). Waits for review.
 - Ruling (2026-12-25): a file's changes are shown inside the compare view, unified, rather than in a diff tab, which takes one commit only. Cost if wrong: the diff view learns a range.
 - Ruling (2026-12-25): comparing working copies waits for Agent Worktrees, and PR heads, "create a pull request", cherry-pick and patch export for the milestones that build them. Cost if wrong: each is added to this view.
+- S2 ignore and clean (#220), part 1: built (`graft.ignore.*`, `graft.clean.*`, the Ignore and Clean dialogs in Changes). Waits for review. Not built: the `.gitignore` editor (highlighting, live matches per line, the negation warning) and the bundled templates, so #220 stays open.
+- Ruling (2026-12-25): the repository target of Ignore is the root `.gitignore`, not the nearest one. Cost if wrong: the dialog gains the nearer files as targets.
+- Ruling (2026-12-25): "Why is this ignored?" is offered on the ignored files of the Clean list, the only place Graft lists them yet. Cost if wrong: the file tree asks `graft.ignore.why` too.
+- Ruling (2026-12-25): a clean takes a Local History snapshot first and removes nothing if that fails. Cost if wrong: a repository where snapshots fail can't be cleaned from Graft.

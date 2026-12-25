@@ -202,6 +202,17 @@ impl GitRunner {
         self
     }
 
+    /// The value git sees for `key`: the runner's own, else the one inherited from Graft's environment.
+    pub fn variable(&self, key: &str) -> Option<OsString> {
+        if let Some(value) = self.env.get(OsStr::new(key)) {
+            return Some(value.clone());
+        }
+        if self.env_remove.iter().any(|removed| removed == key) {
+            return None;
+        }
+        std::env::var_os(key)
+    }
+
     /// Runs `cmd` in `cwd` and waits for it. A non-zero exit is [`GitError::Failed`].
     pub fn run(
         &self,

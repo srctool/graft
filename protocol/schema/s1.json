@@ -117,6 +117,30 @@
       "params": "ComparePatchParams",
       "result": "ComparePatchResult"
     },
+    "graft.ignore.preview": {
+      "params": "IgnorePreviewParams",
+      "result": "IgnorePreviewResult"
+    },
+    "graft.ignore.add": {
+      "params": "IgnoreAddParams",
+      "result": "IgnoreAddResult"
+    },
+    "graft.ignore.untrack": {
+      "params": "IgnorePathParams",
+      "result": "EmptyResult"
+    },
+    "graft.ignore.why": {
+      "params": "IgnorePathParams",
+      "result": "IgnoreWhyResult"
+    },
+    "graft.clean.list": {
+      "params": "CleanListParams",
+      "result": "CleanListResult"
+    },
+    "graft.clean.run": {
+      "params": "CleanRunParams",
+      "result": "EmptyResult"
+    },
     "graft.commit.details": {
       "params": "DetailsParams",
       "result": "DetailsResult"
@@ -1479,6 +1503,15 @@
     "CompareResult": {"type": "object", "properties": {"base": {"type": "string"}, "target": {"type": "string"}, "mergeBase": {"type": ["string", "null"]}, "ahead": {"type": "integer"}, "behind": {"type": "integer"}, "aheadCommits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "time": {"type": "integer"}, "author": {"type": "string"}, "subject": {"type": "string"}}, "required": ["hash", "time", "author", "subject"], "additionalProperties": false}}, "behindCommits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "time": {"type": "integer"}, "author": {"type": "string"}, "subject": {"type": "string"}}, "required": ["hash", "time", "author", "subject"], "additionalProperties": false}}, "files": {"type": "array", "items": {"$ref": "#/$defs/CommitFile"}}, "conflicts": {"type": ["array", "null"], "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}}, "required": ["base", "target", "mergeBase", "ahead", "behind", "aheadCommits", "behindCommits", "files", "conflicts"], "additionalProperties": false},
     "ComparePatchParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "base": {"type": "string"}, "target": {"type": "string"}, "direct": {"type": "boolean"}, "file": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}, "oldFile": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "required": ["root", "base", "target", "file"], "additionalProperties": false},
     "ComparePatchResult": {"type": "object", "properties": {"patch": {"type": "string"}}, "required": ["patch"], "additionalProperties": false},
+    "IgnorePreviewParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "pattern": {"type": "string"}}, "required": ["root", "pattern"], "additionalProperties": false},
+    "IgnorePreviewResult": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "total": {"type": "integer"}}, "required": ["files", "total"], "additionalProperties": false},
+    "IgnoreAddParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "pattern": {"type": "string"}, "target": {"type": "string", "enum": ["repository", "exclude", "global"]}}, "required": ["root", "pattern", "target"], "additionalProperties": false},
+    "IgnoreAddResult": {"type": "object", "properties": {"file": {"type": "string"}}, "required": ["file"], "additionalProperties": false},
+    "IgnorePathParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "file": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}, "required": ["root", "file"], "additionalProperties": false},
+    "IgnoreWhyResult": {"type": "object", "properties": {"reason": {"type": ["object", "null"], "properties": {"source": {"type": "string"}, "line": {"type": "integer"}, "pattern": {"type": "string"}}}}, "required": ["reason"], "additionalProperties": false},
+    "CleanListParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ignored": {"type": "string", "enum": ["no", "also", "only"]}}, "required": ["root", "ignored"], "additionalProperties": false},
+    "CleanListResult": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}, "size": {"type": "integer"}, "folder": {"type": "boolean"}, "repository": {"type": "boolean"}, "ignored": {"type": "boolean"}}, "required": ["path", "size", "folder", "repository", "ignored"], "additionalProperties": false}}}, "required": ["entries"], "additionalProperties": false},
+    "CleanRunParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "ignored": {"type": "string", "enum": ["no", "also", "only"]}, "files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": [], "additionalProperties": false}}}, "required": ["root", "ignored", "files"], "additionalProperties": false},
     "GraphFindParams": {
       "type": "object",
       "properties": { "root": { "$ref": "#/$defs/Root" }, "kind": { "type": "string", "enum": ["message", "author", "path", "content", "hash", "authorType"] }, "query": { "type": "string" }, "filter": {"type": "object", "properties": {"refs": {"type": "array", "items": {"type": "string"}}, "firstParent": {"type": "boolean"}, "hidden": {"type": "array", "items": {"type": "string"}}}, "required": []} },

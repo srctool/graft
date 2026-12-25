@@ -526,6 +526,45 @@ pub struct ComparePatchParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct IgnorePreviewParams {
+    pub root: String,
+    pub pattern: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreAddParams {
+    pub root: String,
+    pub pattern: String,
+    /// `repository`, `exclude` or `global`.
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnorePathParams {
+    pub root: String,
+    pub file: PathRef,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanListParams {
+    pub root: String,
+    /// `no`, `also` or `only`.
+    pub ignored: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanRunParams {
+    pub root: String,
+    pub ignored: String,
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,
