@@ -13,6 +13,7 @@ pub mod git;
 pub mod graph;
 pub mod guard;
 pub mod history;
+pub mod ignore;
 pub mod log;
 pub mod queue;
 pub mod reflog;

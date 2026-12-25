@@ -2155,6 +2155,66 @@ async fn two_branches_are_compared_and_one_file_patched() {
     assert!(odd.is_err(), "{odd:?}");
 }
 
+#[tokio::test]
+async fn a_pattern_is_ignored_and_a_clean_keeps_a_copy() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("ignore");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    std::fs::write(repo.path().join("x.log"), "x\n").unwrap();
+    std::fs::write(repo.path().join("draft.txt"), "draft\n").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let preview = client
+        .ok(
+            "graft.ignore.preview",
+            json!({ "root": r, "pattern": "*.log" }),
+        )
+        .await;
+    check(&client.schema, "IgnorePreviewResult", &preview, "preview");
+    assert_eq!(preview["total"], 1);
+    client
+        .ok(
+            "graft.ignore.add",
+            json!({ "root": r, "pattern": "*.log", "target": "exclude" }),
+        )
+        .await;
+    let why = client
+        .ok(
+            "graft.ignore.why",
+            json!({ "root": r, "file": { "path": "x.log" } }),
+        )
+        .await;
+    check(&client.schema, "IgnoreWhyResult", &why, "why");
+    assert_eq!(why["reason"]["pattern"], "*.log");
+
+    let list = client
+        .ok("graft.clean.list", json!({ "root": r, "ignored": "no" }))
+        .await;
+    check(&client.schema, "CleanListResult", &list, "list");
+    assert_eq!(list["entries"][0]["path"], "draft.txt");
+    client
+        .ok(
+            "graft.clean.run",
+            json!({ "root": r, "ignored": "no", "files": [{ "path": "draft.txt" }] }),
+        )
+        .await;
+    assert!(!repo.path().join("draft.txt").exists());
+    assert!(repo.path().join("x.log").exists());
+    let history = client.ok("graft.history.list", json!({ "root": r })).await;
+    assert_eq!(history["entries"][0]["trigger"], "before clean");
+
+    client
+        .ok(
+            "graft.ignore.untrack",
+            json!({ "root": r, "file": { "path": "a.txt" } }),
+        )
+        .await;
+    assert_eq!(repo.git(&["ls-files", "a.txt"]), "");
+    assert!(repo.path().join("a.txt").exists());
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

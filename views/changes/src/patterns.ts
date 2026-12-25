@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Graft contributors
+
+/** The ignore patterns offered for one untracked path (Ignore and Clean). */
+
+/** A name as a pattern that matches only itself: glob characters and trailing spaces are escaped. */
+export function escapePattern(name: string): string {
+  return name.replace(/[\\*?[\]]/g, "\\$&").replace(/ (?= *$)/g, "\\ ");
+}
+
+export interface Choice {
+  label: string;
+  pattern: string;
+}
+
+/** `path` is relative to the repository; a folder's ends in `/`. */
+export function choices(path: string): Choice[] {
+  const folder = path.endsWith("/");
+  const clean = folder ? path.slice(0, -1) : path;
+  const parts = clean.split("/");
+  const name = parts.at(-1) ?? clean;
+  const own = `/${parts.map(escapePattern).join("/")}`;
+  if (folder) return [{ label: "This folder", pattern: `${own}/` }];
+  const offered = [{ label: "This file", pattern: own }];
+  const dot = name.lastIndexOf(".");
+  if (dot > 0 && dot < name.length - 1)
+    offered.push({ label: "All with this extension", pattern: `*.${escapePattern(name.slice(dot + 1))}` });
+  if (parts.length > 1)
+    offered.push({ label: "Its folder", pattern: `/${parts.slice(0, -1).map(escapePattern).join("/")}/` });
+  return offered;
+}
+
+/** `1536` as `1.5 kB`. */
+export function bytes(size: number): string {
+  if (size < 1000) return `${size} B`;
+  const units = ["kB", "MB", "GB", "TB"];
+  let value = size / 1000;
+  let at = 0;
+  while (value >= 999.95 && at < units.length - 1) {
+    value /= 1000;
+    at += 1;
+  }
+  return `${value.toFixed(1)} ${units[at]}`;
+}

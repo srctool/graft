@@ -621,6 +621,64 @@ export interface ComparePatchResult {
   patch: string;
 }
 
+export type IgnoreTarget = "repository" | "exclude" | "global";
+export type Ignored = "no" | "also" | "only";
+
+export interface IgnorePreviewParams {
+  root: Root;
+  pattern: string;
+}
+
+export interface IgnorePreviewResult {
+  /** The untracked files the pattern alone would ignore; the first 200 of `total`. */
+  files: WirePath[];
+  total: number;
+}
+
+export interface IgnoreAddParams {
+  root: Root;
+  pattern: string;
+  target: IgnoreTarget;
+}
+
+export interface IgnoreAddResult {
+  /** The file the pattern is in. */
+  file: string;
+}
+
+export interface IgnorePathParams {
+  root: Root;
+  file: PathRef;
+}
+
+export interface IgnoreWhyResult {
+  reason: { source: string; line: number; pattern: string } | null;
+}
+
+export interface CleanListParams {
+  root: Root;
+  ignored: Ignored;
+}
+
+export interface CleanEntry extends WirePath {
+  size: number;
+  folder: boolean;
+  /** A repository of its own. */
+  repository: boolean;
+  ignored: boolean;
+}
+
+export interface CleanListResult {
+  /** Largest first. */
+  entries: CleanEntry[];
+}
+
+export interface CleanRunParams {
+  root: Root;
+  ignored: Ignored;
+  files: PathRef[];
+}
+
 export interface DetailsParams {
   root: Root;
   hash: string;
@@ -934,6 +992,12 @@ export interface GraftMethods {
   "graft.reflog.restore": { params: ReflogRestoreParams; result: CheckoutResult };
   "graft.compare": { params: CompareParams; result: CompareResult };
   "graft.compare.patch": { params: ComparePatchParams; result: ComparePatchResult };
+  "graft.ignore.preview": { params: IgnorePreviewParams; result: IgnorePreviewResult };
+  "graft.ignore.add": { params: IgnoreAddParams; result: IgnoreAddResult };
+  "graft.ignore.untrack": { params: IgnorePathParams; result: EmptyResult };
+  "graft.ignore.why": { params: IgnorePathParams; result: IgnoreWhyResult };
+  "graft.clean.list": { params: CleanListParams; result: CleanListResult };
+  "graft.clean.run": { params: CleanRunParams; result: EmptyResult };
   "graft.commit.details": { params: DetailsParams; result: DetailsResult };
   "graft.changelists.get": { params: RootParams; result: Changelists };
   "graft.changelists.setMode": { params: SetModeParams; result: Changelists };
@@ -1006,6 +1070,12 @@ export const METHODS = [
   "graft.reflog.restore",
   "graft.compare",
   "graft.compare.patch",
+  "graft.ignore.preview",
+  "graft.ignore.add",
+  "graft.ignore.untrack",
+  "graft.ignore.why",
+  "graft.clean.list",
+  "graft.clean.run",
   "graft.commit.details",
   "graft.changelists.get",
   "graft.changelists.setMode",

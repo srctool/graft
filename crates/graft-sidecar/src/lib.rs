@@ -10,6 +10,7 @@ mod contrib;
 pub mod error;
 pub mod frame;
 mod hosting;
+mod ignore;
 mod mcp;
 mod methods;
 mod reflog;
@@ -42,6 +43,12 @@ pub const METHODS: &[&str] = &[
     "graft.graph",
     "graft.graph.find",
     "graft.commit.details",
+    "graft.ignore.preview",
+    "graft.ignore.add",
+    "graft.ignore.untrack",
+    "graft.ignore.why",
+    "graft.clean.list",
+    "graft.clean.run",
     "graft.compare",
     "graft.compare.patch",
     "graft.reflog.list",

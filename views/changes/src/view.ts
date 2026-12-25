@@ -4,6 +4,7 @@
 /** The changes view's DOM. It draws the store's state and sends keys and clicks back as store calls. */
 
 import { button, el } from "@srctool/graft-shared";
+import type { Tools } from "./ignore.ts";
 import type { Group, ListSection, Row } from "./model.ts";
 import type { ChangesStore, Problem, State } from "./store.ts";
 
@@ -21,6 +22,7 @@ export function mountChanges(
   open: (row: Row) => void = () => {},
   history: () => void = () => {},
   reflog: () => void = () => {},
+  tools?: Tools,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -43,7 +45,23 @@ export function mountChanges(
     else askMode();
   });
   const newList = button("New list", "New changelist", () => askName("New changelist", "", (n) => store.createList(n)));
+  /** The dialogs of Ignore and Clean take the place of a question, and reload the list when they close. */
+  const closeTool = () => {
+    confirm.replaceChildren();
+    list.focus();
+    void store.load();
+  };
+  const askIgnore = (row: Row) => {
+    asking = null;
+    tools?.ignore(confirm, row.file, closeTool);
+  };
+  const clean = button("Clean…", "Delete untracked files", () => {
+    asking = null;
+    tools?.clean(confirm, closeTool);
+  });
+  clean.hidden = !tools;
   toolbar.append(
+    clean,
     refresh,
     stageAll,
     unstageAll,
@@ -175,6 +193,11 @@ export function mountChanges(
           if (row && canDiscard(row)) ask(row);
           return true;
         }
+        case "i": {
+          const row = store.state.rows.find((r) => r.key === store.state.cursor);
+          if (row?.letter === "?") askIgnore(row);
+          return true;
+        }
         case "m": {
           const row = store.state.rows.find((r) => r.key === store.state.cursor);
           if (row?.section === "list") askMove(row);
@@ -272,6 +295,19 @@ export function mountChanges(
         askMove(row);
       });
       node.append(move);
+    }
+    if (tools && row.letter === "?") {
+      // Mouse only, like the buttons around it: I on the row is the keyboard path.
+      const skip = el("button", {
+        class: "act",
+        text: "⊘",
+        attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: `Ignore ${row.name}` },
+      });
+      skip.addEventListener("click", (event) => {
+        event.stopPropagation();
+        askIgnore(row);
+      });
+      node.append(skip);
     }
     if (canDiscard(row)) {
       // Mouse only, like the button above: Delete on the row is the keyboard path.
