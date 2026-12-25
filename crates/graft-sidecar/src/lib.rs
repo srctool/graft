@@ -6,6 +6,7 @@
 
 mod changelists;
 mod compare;
+mod conflict;
 mod contrib;
 pub mod error;
 pub mod frame;
@@ -43,6 +44,10 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.conflict.read",
+    "graft.conflict.take",
+    "graft.conflict.resolve",
+    "graft.conflict.mergetool",
     "graft.rebase.plan",
     "graft.rebase.interactive",
     "graft.merge",

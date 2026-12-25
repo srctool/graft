@@ -10,6 +10,7 @@
  */
 
 import {
+  conflictUri,
   diffUri,
   onHostEvent,
   opening,
@@ -176,7 +177,10 @@ export class ProjectPanel {
     const group = this.store.state.groups.find((g) => g.key === row.groupKey);
     if (!group || group.rootIsBytes) return;
     const inIndex = row.section === "list" ? !row.file.worktree && !row.file.untracked : row.section === "staged";
-    const uri = diffUri(this.root, row.file, inIndex ? "index" : "worktree", group.root, row.letter === "?");
+    const uri =
+      row.letter === "U"
+        ? conflictUri(this.root, row.file, group.root)
+        : diffUri(this.root, row.file, inIndex ? "index" : "worktree", group.root, row.letter === "?");
     // Named, so a file opens as a diff in Graft and not in the editor the panel sits beside.
     void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
   }

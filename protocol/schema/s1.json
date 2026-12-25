@@ -153,6 +153,22 @@
       "params": "RebaseInteractiveParams",
       "result": "IntegrateResult"
     },
+    "graft.conflict.read": {
+      "params": "ConflictParams",
+      "result": "ConflictResult"
+    },
+    "graft.conflict.take": {
+      "params": "ConflictTakeParams",
+      "result": "EmptyResult"
+    },
+    "graft.conflict.resolve": {
+      "params": "ConflictResolveParams",
+      "result": "EmptyResult"
+    },
+    "graft.conflict.mergetool": {
+      "params": "ConflictParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -1145,6 +1161,137 @@
         "from",
         "head",
         "steps"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        }
+      },
+      "required": [
+        "root",
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictTakeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "ours",
+            "theirs"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "file",
+        "side"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictResolveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        },
+        "content": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "file",
+        "content",
+        "before"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictVersion": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "absent",
+                "binary"
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ConflictResult": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "ours": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "theirs": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "result": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "base",
+        "ours",
+        "theirs",
+        "result",
+        "tool"
       ],
       "additionalProperties": false
     },

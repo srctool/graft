@@ -312,6 +312,24 @@ export class ChangesStore {
     return this.#apply("graft.discard", row.groupKey, [row], next);
   }
 
+  /** Resolves a conflicted file with one side as it is; the sidecar takes a snapshot first. */
+  resolve(key: string, side: "ours" | "theirs"): Promise<void> {
+    const row = this.#state.rows.find((r) => r.key === key);
+    if (row?.letter !== "U") return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        const root = this.#rootOf(row.groupKey);
+        if (root !== null && (await this.#ensureOpen(root))) {
+          await this.#sidecar.call("graft.conflict.take", { root, file: fileRef(row.file), side });
+        }
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      await this.#load(null);
+    });
+  }
+
   /** Stages every unstaged file, or unstages every staged one, of each working copy. */
   all(section: "staged" | "unstaged"): Promise<void> {
     const method = section === "staged" ? "graft.unstage" : "graft.stage";

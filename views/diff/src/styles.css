@@ -306,3 +306,60 @@ button:focus-visible,
 .modes.views {
   margin-right: 4px;
 }
+.merge,
+.merge-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.merge[hidden],
+.merge .diffbar[hidden] {
+  display: none;
+}
+.merge h1 {
+  margin: 4px 8px;
+  font-size: inherit;
+}
+.merge .notice {
+  margin: 0 8px;
+}
+.merge .sides {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-height: 0;
+}
+.merge .side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.merge h2 {
+  margin: 0 8px;
+  font-size: inherit;
+}
+.merge pre {
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  padding: 4px 8px;
+}
+.merge textarea {
+  flex: 1;
+  font-family: var(--g-mono, monospace);
+  background: var(--g-bg);
+  color: var(--g-fg);
+  resize: none;
+  white-space: pre;
+}
+.screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.screen[hidden] {
+  display: none;
+}

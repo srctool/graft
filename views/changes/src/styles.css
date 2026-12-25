@@ -120,6 +120,14 @@ button:focus-visible,
 .row.active .act {
   visibility: visible;
 }
+/* Text buttons, kept small: the row itself must stay the easy thing to click. */
+.row .act.resolve {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font-size: 11px;
+  text-decoration: underline;
+}
 .letter {
   width: 14px;
   text-align: center;

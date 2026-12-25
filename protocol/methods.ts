@@ -606,6 +606,33 @@ export interface RebaseInteractiveParams {
   steps: RebaseStep[];
 }
 
+export interface ConflictParams {
+  root: Root;
+  file: PathRef;
+}
+
+export interface ConflictTakeParams extends ConflictParams {
+  side: "ours" | "theirs";
+}
+
+export interface ConflictResolveParams extends ConflictParams {
+  content: string;
+  /** The result as the editor was opened: a file that changed since is not overwritten. */
+  before: string;
+}
+
+export type ConflictVersion = { state: "text"; text: string } | { state: "absent" } | { state: "binary" };
+
+export interface ConflictResult {
+  base: ConflictVersion;
+  ours: ConflictVersion;
+  theirs: ConflictVersion;
+  /** The file on disk, with git's markers. */
+  result: ConflictVersion;
+  /** The user's configured merge tool. */
+  tool: string | null;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1256,6 +1283,10 @@ export interface GraftMethods {
   "graft.operation.resume": { params: OperationParams; result: IntegrateResult };
   "graft.rebase.plan": { params: RebasePlanParams; result: RebasePlanResult };
   "graft.rebase.interactive": { params: RebaseInteractiveParams; result: IntegrateResult };
+  "graft.conflict.read": { params: ConflictParams; result: ConflictResult };
+  "graft.conflict.take": { params: ConflictTakeParams; result: EmptyResult };
+  "graft.conflict.resolve": { params: ConflictResolveParams; result: EmptyResult };
+  "graft.conflict.mergetool": { params: ConflictParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1343,6 +1374,10 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.conflict.read",
+  "graft.conflict.take",
+  "graft.conflict.resolve",
+  "graft.conflict.mergetool",
   "graft.rebase.plan",
   "graft.rebase.interactive",
   "graft.merge",
