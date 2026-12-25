@@ -431,6 +431,85 @@ export interface CheckoutParams {
   /** Create `ref` as a new branch starting here, and switch to it. */
   createFrom?: string;
 }
+export interface BranchCreateParams {
+  root: Root;
+  name: string;
+  start?: string;
+}
+
+export interface BranchRenameParams {
+  root: Root;
+  name: string;
+  to: string;
+  onRemote: boolean;
+}
+
+export interface BranchDeleteParams {
+  root: Root;
+  name: string;
+  force: boolean;
+}
+
+export interface BranchUpstreamParams {
+  root: Root;
+  name: string;
+  upstream?: string;
+}
+
+export interface RemoteBranchParams {
+  root: Root;
+  remote: string;
+  name: string;
+  expected: string;
+}
+
+export interface TagCreateParams {
+  root: Root;
+  name: string;
+  target?: string;
+  message?: string;
+  sign: boolean;
+}
+
+export interface TagParams {
+  root: Root;
+  name: string;
+}
+
+export interface TagPushParams {
+  root: Root;
+  remote: string;
+  name?: string;
+}
+
+export interface TagRemoteParams {
+  root: Root;
+  remote: string;
+  name: string;
+}
+
+export interface TagInfo {
+  name: string;
+  /** The commit it names; an annotated tag is followed to its commit. */
+  commit: string;
+}
+
+export interface TagsResult {
+  tags: TagInfo[];
+  remotes: string[];
+}
+
+export interface LostCommit {
+  id: string;
+  subject: string;
+}
+
+export interface BranchDeleteResult {
+  /** `false`: nothing was deleted, because `unmerged` would be on no other branch. */
+  deleted: boolean;
+  unmerged: LostCommit[];
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1060,6 +1139,17 @@ export interface GraftMethods {
   "graft.pull": { params: PullParams; result: PullResult };
   "graft.push": { params: PushParams; result: PushResult };
   "graft.branches": { params: RootParams; result: BranchesResult };
+  "graft.tags": { params: RootParams; result: TagsResult };
+  "graft.branch.create": { params: BranchCreateParams; result: EmptyResult };
+  "graft.branch.rename": { params: BranchRenameParams; result: EmptyResult };
+  "graft.branch.delete": { params: BranchDeleteParams; result: BranchDeleteResult };
+  "graft.branch.upstream": { params: BranchUpstreamParams; result: EmptyResult };
+  "graft.branch.deleteRemote": { params: RemoteBranchParams; result: EmptyResult };
+  "graft.tag.create": { params: TagCreateParams; result: EmptyResult };
+  "graft.tag.delete": { params: TagParams; result: EmptyResult };
+  "graft.tag.checkout": { params: TagParams; result: CheckoutResult };
+  "graft.tag.push": { params: TagPushParams; result: EmptyResult };
+  "graft.tag.deleteRemote": { params: TagRemoteParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1147,6 +1237,17 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.checkout",
+  "graft.tags",
+  "graft.branch.create",
+  "graft.branch.rename",
+  "graft.branch.delete",
+  "graft.branch.upstream",
+  "graft.branch.deleteRemote",
+  "graft.tag.create",
+  "graft.tag.delete",
+  "graft.tag.checkout",
+  "graft.tag.push",
+  "graft.tag.deleteRemote",
   "graft.worktree.list",
   "graft.graph",
   "graft.graph.find",

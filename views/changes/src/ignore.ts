@@ -13,6 +13,8 @@ import { bytes, choices, deadNegation, lineKind, mergeTemplate } from "./pattern
 export interface Tools {
   ignore(slot: HTMLElement, file: WirePath, done: () => void): void;
   clean(slot: HTMLElement, done: () => void): void;
+  /** Branch and tag actions. */
+  refs?(slot: HTMLElement, done: () => void): void;
   /** The editor of the three ignore files. */
   edit(slot: HTMLElement, done: () => void): void;
 }

@@ -68,6 +68,12 @@ export function actionName(method: string | undefined): string | null {
     "graft.reflog.branch": "new branch",
     "graft.reflog.checkout": "checkout",
     "graft.reflog.restore": "branch restore",
+    "graft.branch.create": "new branch",
+    "graft.branch.rename": "branch rename",
+    "graft.branch.delete": "branch deletion",
+    "graft.tag.create": "new tag",
+    "graft.tag.delete": "tag deletion",
+    "graft.tag.checkout": "tag checkout",
   };
   return names[method] ?? "last action";
 }

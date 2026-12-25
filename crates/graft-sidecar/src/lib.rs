@@ -15,6 +15,7 @@ mod mcp;
 mod methods;
 mod oplog;
 mod reflog;
+mod refs;
 pub mod server;
 mod snapshots;
 pub mod wire;
@@ -41,6 +42,17 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.checkout",
+    "graft.tags",
+    "graft.branch.create",
+    "graft.branch.rename",
+    "graft.branch.delete",
+    "graft.branch.upstream",
+    "graft.branch.deleteRemote",
+    "graft.tag.create",
+    "graft.tag.delete",
+    "graft.tag.checkout",
+    "graft.tag.push",
+    "graft.tag.deleteRemote",
     "graft.worktree.list",
     "graft.graph",
     "graft.graph.find",

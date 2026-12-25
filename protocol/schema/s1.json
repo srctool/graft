@@ -69,6 +69,50 @@
       "params": "RootParams",
       "result": "BranchesResult"
     },
+    "graft.tags": {
+      "params": "RootParams",
+      "result": "TagsResult"
+    },
+    "graft.branch.create": {
+      "params": "BranchCreateParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.rename": {
+      "params": "BranchRenameParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.delete": {
+      "params": "BranchDeleteParams",
+      "result": "BranchDeleteResult"
+    },
+    "graft.branch.upstream": {
+      "params": "BranchUpstreamParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.deleteRemote": {
+      "params": "RemoteBranchParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.create": {
+      "params": "TagCreateParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.delete": {
+      "params": "TagParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.checkout": {
+      "params": "TagParams",
+      "result": "CheckoutResult"
+    },
+    "graft.tag.push": {
+      "params": "TagPushParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.deleteRemote": {
+      "params": "TagRemoteParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -469,6 +513,260 @@
       "required": [
         "root"
       ]
+    },
+    "BranchCreateParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "BranchRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "onRemote": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "to",
+        "onRemote"
+      ],
+      "additionalProperties": false
+    },
+    "BranchDeleteParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "force"
+      ],
+      "additionalProperties": false
+    },
+    "BranchUpstreamParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteBranchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote",
+        "name",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "TagCreateParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "sign": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "sign"
+      ],
+      "additionalProperties": false
+    },
+    "TagParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TagPushParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote"
+      ],
+      "additionalProperties": false
+    },
+    "TagRemoteParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TagsResult": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "remotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "tags",
+        "remotes"
+      ],
+      "additionalProperties": false
+    },
+    "BranchDeleteResult": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        },
+        "unmerged": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "deleted",
+        "unmerged"
+      ],
+      "additionalProperties": false
     },
     "EmptyResult": {
       "type": "object",

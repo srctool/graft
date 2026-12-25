@@ -17,7 +17,7 @@ test("the side panel follows a project switch: list, branch and commit draft, an
     await page.exposeFunction("sidecarCall", host.sidecarCall);
     await page.goto(host.url);
     const view = page.frameLocator("iframe[title=changes]");
-    const branch = view.getByRole("button", { name: "Branch" });
+    const branch = view.getByRole("button", { name: "Branch", exact: true });
 
     // Project p: its file, its branch, and a message the user starts writing.
     await expect(view.getByText("only-in-one.txt")).toBeVisible();

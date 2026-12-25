@@ -65,6 +65,11 @@ export function mountChanges(
     tools?.edit(confirm, closeTool);
   });
   edit.hidden = !tools;
+  const manage = button("Branches and tags…", "Branches and tags", () => {
+    asking = null;
+    tools?.refs?.(confirm, closeTool);
+  });
+  manage.hidden = !tools?.refs;
   const undo = button("Undo", "Undo", () => void store.history("undo"));
   const redo = button("Redo", "Redo", () => void store.history("redo"));
   // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
@@ -80,6 +85,7 @@ export function mountChanges(
     undo,
     redo,
     edit,
+    manage,
     clean,
     refresh,
     stageAll,
