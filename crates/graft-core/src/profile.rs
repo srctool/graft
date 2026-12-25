@@ -115,6 +115,17 @@ fn shell_word(value: &str) -> String {
     format!("{home}'{}'", rest.replace('\'', "'\\''"))
 }
 
+/// A folder rule as git matches it: forward slashes, without the trailing `**` and without the `\\?\` Windows
+/// puts before a resolved path.
+fn folder_pattern(pattern: &str) -> String {
+    let pattern = pattern.strip_prefix(r"\\?\").unwrap_or(pattern);
+    let pattern = pattern.replace('\\', "/");
+    pattern
+        .trim_end_matches('*')
+        .trim_end_matches('/')
+        .to_owned()
+}
+
 impl Profile {
     pub fn validate(&self) -> Result<(), ProfileError> {
         let id_ok = !self.id.is_empty()
@@ -196,7 +207,7 @@ impl Profile {
             let pattern = rule.pattern.trim();
             match rule.kind {
                 RuleKind::Path => {
-                    let folder = pattern.trim_end_matches('*').trim_end_matches('/');
+                    let folder = folder_pattern(pattern);
                     all.push(format!("{gitdir}:{folder}/"));
                 }
                 RuleKind::Remote => {
@@ -481,5 +492,15 @@ impl Repository<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_folder_rule_is_written_the_way_git_matches_it() {
+        assert_eq!(super::folder_pattern("~/work/**"), "~/work");
+        assert_eq!(super::folder_pattern(r"C:\work\**"), "C:/work");
+        assert_eq!(super::folder_pattern(r"\\?\C:\a/acme/**"), "C:/a/acme");
     }
 }
