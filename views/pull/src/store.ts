@@ -195,7 +195,7 @@ export class PullStore {
       refreshing: false,
     });
     try {
-      const account: HostingAccount = await this.#sidecar.call("graft.hosting.account", {});
+      const account: HostingAccount = await this.#sidecar.call("graft.hosting.account", { root: this.#root });
       if (generation !== this.#generation) return;
       if (!account.signedIn) {
         this.#set({ phase: "signedOut", ghAvailable: account.ghAvailable });
@@ -350,7 +350,7 @@ export class PullStore {
     if (this.#state.signingIn) return;
     this.#set({ signingIn: true, signInProblem: null });
     try {
-      await this.#sidecar.call("graft.hosting.signIn", params);
+      await this.#sidecar.call("graft.hosting.signIn", { ...params, root: this.#root });
     } catch (error) {
       this.#set({ signingIn: false, signInProblem: problemOf(error) });
       return;

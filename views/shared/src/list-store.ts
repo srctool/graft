@@ -91,7 +91,7 @@ export class ListStore<T> {
     this.#set({ phase: "loading", problem: null, items: [], next: null, total: null, loadingMore: false });
     let account: HostingAccount;
     try {
-      account = await this.#sidecar.call("graft.hosting.account", {});
+      account = await this.#sidecar.call("graft.hosting.account", { root: this.#root });
     } catch (error) {
       if (generation === this.#generation) this.#set({ phase: "failed", problem: problemOf(error) });
       return;
@@ -216,7 +216,7 @@ export class ListStore<T> {
     if (this.#state.signingIn) return;
     this.#set({ signingIn: true, signInProblem: null });
     try {
-      await this.#sidecar.call("graft.hosting.signIn", params);
+      await this.#sidecar.call("graft.hosting.signIn", { ...params, root: this.#root });
     } catch (error) {
       this.#set({ signingIn: false, signInProblem: problemOf(error) });
       return;

@@ -1399,7 +1399,13 @@ export interface HostingAccount {
  * `BADTOKEN` (not a token's shape, or GitHub refuses it), `NETWORK`, `DENIED` (Croft did not allow
  * api.github.com), `NOKEYCHAIN`, `NOGH`, `GITHUB` (another status, in `data.status`).
  */
+/** The repository asked about, which picks the profile's account. */
+export interface AccountParams {
+  root?: string;
+}
+
 export interface SignInParams {
+  root?: string;
   token?: string;
   source?: "gh";
 }
@@ -1748,9 +1754,9 @@ export interface GraftMethods {
   "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
   "graft.history.restore": { params: RestoreParams; result: EmptyResult };
   "graft.discard": { params: DiscardParams; result: EmptyResult };
-  "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.account": { params: AccountParams; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
-  "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.signOut": { params: AccountParams; result: HostingAccount };
   "graft.hosting.repo": { params: RootParams; result: HostingRepoResult };
   "graft.pulls.list": { params: ListParams; result: PullsPage };
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };

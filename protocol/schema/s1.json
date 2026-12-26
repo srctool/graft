@@ -518,7 +518,7 @@
       "result": "EmptyResult"
     },
     "graft.hosting.account": {
-      "params": "EmptyResult",
+      "params": "AccountParams",
       "result": "HostingAccount"
     },
     "graft.hosting.signIn": {
@@ -526,7 +526,7 @@
       "result": "HostingAccount"
     },
     "graft.hosting.signOut": {
-      "params": "EmptyResult",
+      "params": "AccountParams",
       "result": "HostingAccount"
     },
     "graft.hosting.repo": {
@@ -4013,9 +4013,15 @@
       ],
       "additionalProperties": false
     },
+    "AccountParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" } },
+      "additionalProperties": false
+    },
     "SignInParams": {
       "type": "object",
       "properties": {
+        "root": { "type": "string" },
         "token": {
           "type": "string"
         },
