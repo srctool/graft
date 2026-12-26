@@ -150,7 +150,7 @@ export function mountGraph(
           spacer.append(node);
           options.set(i, node);
         }
-        const label = rowLabel(row);
+        const label = rowLabel(row, state.pulls);
         if (node.getAttribute("aria-label") !== label) {
           node.setAttribute("aria-label", label);
           node.textContent = label;

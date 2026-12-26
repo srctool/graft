@@ -100,6 +100,8 @@ export interface State {
   rewrites: Rewrite[];
   /** Why the last Restore from the banner didn't happen. */
   rewriteProblem: Problem | null;
+  /** Open pull requests by head branch. */
+  pulls: ReadonlyMap<string, number>;
 }
 
 export type Move = "next" | "previous" | "first" | "last" | "pageDown" | "pageUp";
@@ -135,6 +137,7 @@ export class GraphStore {
     search: null,
     rewrites: [],
     rewriteProblem: null,
+    pulls: new Map(),
   };
 
   constructor(sidecar: Sidecar, root: Root, options: StoreOptions = {}) {
@@ -146,6 +149,25 @@ export class GraphStore {
 
   get state(): State {
     return this.#state;
+  }
+
+  /** The open pull requests' head branches, for the badges. Signed out, offline or no remote: none. */
+  async readPulls(): Promise<void> {
+    const pulls = new Map<string, number>();
+    try {
+      const account = await this.#sidecar.call("graft.hosting.account", { root: this.#root as string });
+      if (account.signedIn) {
+        const { target } = await this.#sidecar.call("graft.hosting.repo", { root: this.#root as string });
+        if (target) {
+          const list = await this.#sidecar.call("graft.pulls.list", { repo: target });
+          // A fork's branch of the same name is not this one.
+          for (const pull of list.items) if (!pull.headRepo) pulls.set(pull.headRef, pull.number);
+        }
+      }
+    } catch {
+      // Badges are an extra: the graph says nothing about why there are none.
+    }
+    if (pulls.size > 0 || this.#state.pulls.size > 0) this.#set({ pulls });
   }
 
   subscribe(listener: (state: State) => void): () => void {
