@@ -1,6 +1,6 @@
 [package]
 name = "graft-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "Graft's Git engine: runs the user's git and parses its machine-readable output"
 edition.workspace = true
 license.workspace = true

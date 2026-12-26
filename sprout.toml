@@ -1,6 +1,6 @@
 id = "srctool.graft"
 name = "Graft"
-version = "0.1.0"
+version = "0.2.0"
 api = "^0.7"                      # plugin API v0 until 1.0
 license = "GPL-3.0-or-later"
 
@@ -14,7 +14,10 @@ memory = { views = "40MB", sidecar = "30MB" }
 # `network` and `secrets` are for the GitHub account (S1b-8): the sidecar asks Croft to call api.github.com (Croft makes
 # the request, the token travels only in its Authorization header) and keeps the token in Croft's keychain under one
 # name. `gh` is run only to read its sign-in (`gh auth token`), when the user picks it.
-permissions = { fs = { read = ["project"], direct = ["project"] }, process = ["git", "gh"], network = ["api.github.com"], secrets = ["github-token"] }
+# `~/.config/graft` keeps the profiles, one set for the whole machine; in `~/.gitconfig` Graft writes only the block
+# between its two marker lines, after showing the change (Profiles).
+# `~/.ssh` and the OpenSSH programs are for SSH setup: making a key, adding it to the agent, trusting a host.
+permissions = { fs = { read = ["project", "~/.gitconfig", "~/.config/graft", "~/.ssh"], write = ["~/.gitconfig", "~/.config/graft", "~/.ssh"], direct = ["project"] }, process = ["git", "gh", "ssh", "ssh-keygen", "ssh-add", "ssh-keyscan"], network = ["api.github.com"], secrets = ["github-token"] }
 
 [interfaces]
 provides = ["scm"]
@@ -106,6 +109,19 @@ part = "graft"
 view = "issue"
 title = "Issue"
 
+# My Work (S5): what needs the user across repositories, and the unread notifications.
+[[contributes.views]]
+id = "work"
+part = "graft"
+area = "main"
+entry = "views/work/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "work"
+part = "graft"
+view = "work"
+title = "My Work"
+
 # Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
 [[contributes.views]]
 id = "history"
@@ -169,6 +185,11 @@ title = "Graft: Pull requests"
 id = "srctool.graft.issues"
 part = "graft"
 title = "Graft: Issues"
+
+[[contributes.commands]]
+id = "srctool.graft.work"
+part = "graft"
+title = "Graft: My Work"
 
 [[contributes.commands]]
 id = "srctool.graft.signIn"
@@ -248,6 +269,7 @@ input = "protocol/mcp/commit.json"
 #   history: croft://local/<id>/?history=open                            local history
 #   reflog: croft://local/<id>/?reflog=open                              the reflog
 #   compare: croft://local/<id>/?compare=open                            compare branches
+#   work:    croft://local/<id>/?work=open                               My Work
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -320,3 +342,10 @@ patterns = ["*"]
 rank = -10
 access = "read"
 
+[[contributes.openers]]
+part = "graft"
+id = "work"
+view = "work"
+patterns = ["*"]
+rank = -10
+access = "read"

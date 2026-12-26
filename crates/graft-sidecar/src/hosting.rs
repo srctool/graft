@@ -11,7 +11,12 @@
 //! Two ways to sign in, both ending in the same keychain entry: a personal access token the user types once, or
 //! the token of the GitHub CLI (`gh auth token`) when `gh` is installed and signed in. Either is checked with
 //! `GET /user` before it is stored.
+//!
+//! Each profile has its own account: the one in use is that of the profile git applies to the repository a view
+//! asks about. The one keychain entry holds the Default's token as it is, or, once another profile signs in, a
+//! JSON object of profile id to token.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -19,7 +24,8 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use graft_core::git::GitCommand;
+use graft_core::git::{CancelToken, GitCommand};
+use graft_core::profile::Repository;
 use graft_hosting::error::HostError;
 use graft_hosting::github;
 use graft_hosting::github_client::{Filter, GitHubClient, GitHubState, ListOptions, Listing};
@@ -36,6 +42,8 @@ use crate::server::{Context, HostFailure, Server, TOPIC_PREFIX};
 
 /// The keychain name the manifest declares in `permissions.secrets`.
 pub(crate) const SECRET: &str = "github-token";
+/// The profile without a profile file: the user's own git identity.
+const DEFAULT: &str = "default";
 const API: &str = "https://api.github.com";
 /// A request to GitHub may take a while; Croft's own limit is 30 s.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(40);
@@ -70,6 +78,8 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Hosting {
     state: Mutex<State>,
+    /// The profile whose account `state` is, and the others' as they were left.
+    profiles: Mutex<(Option<String>, HashMap<String, State>)>,
     /// What the GitHub client keeps between requests (cached answers, the rate limit).
     pub(crate) github: GitHubState,
     /// The GitHub CLI to run; `gh` unless a test says another.
@@ -102,11 +112,27 @@ pub(crate) struct SignInParams {
     /// `gh`: take the token of the GitHub CLI instead.
     #[serde(default)]
     pub source: Option<String>,
+    #[serde(default)]
+    pub root: Option<String>,
 }
 
-/// An empty parameter object (`{}`) or none.
+/// The repository a view asks about, which picks the profile; none keeps the one in use.
 #[derive(Debug, Default, Deserialize)]
-pub(crate) struct NoParams {}
+pub(crate) struct AccountParams {
+    #[serde(default)]
+    pub root: Option<String>,
+}
+
+/// The tokens in the keychain entry, by profile.
+fn tokens(stored: &str) -> BTreeMap<String, String> {
+    if stored.starts_with('{') {
+        serde_json::from_str(stored).unwrap_or_default()
+    } else if stored.is_empty() {
+        BTreeMap::new()
+    } else {
+        BTreeMap::from([(DEFAULT.to_owned(), stored.to_owned())])
+    }
+}
 
 fn unusable(code: &str, message: &str) -> RpcError {
     RpcError::new(HOSTING_UNUSABLE, code, message)
@@ -256,19 +282,97 @@ impl Server {
             })
     }
 
+    /// The profile whose account is in use.
+    fn profile(&self) -> String {
+        let profiles = self.hosting.profiles.lock().unwrap();
+        profiles.0.clone().unwrap_or_else(|| DEFAULT.to_owned())
+    }
+
+    /// Makes the account of the profile git applies in `root` the one in use.
+    pub(crate) async fn use_account_of(&self, root: Option<&str>) -> Result<(), RpcError> {
+        let Some(root) = root else {
+            return Ok(());
+        };
+        let folder = self.resolve_root(root).await?;
+        let Some(store) = self.profiles.get().cloned() else {
+            return Ok(());
+        };
+        let runner = self.sessions.runner().clone();
+        let id = tokio::task::spawn_blocking(move || {
+            store.with(|profiles| {
+                let cancel = CancelToken::new();
+                let repository = Repository {
+                    runner: &runner,
+                    cwd: &folder,
+                    cancel: &cancel,
+                };
+                repository.identity(profiles).profile
+            })
+        })
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| DEFAULT.to_owned());
+        let mut profiles = self.hosting.profiles.lock().unwrap();
+        let current = profiles.0.clone().unwrap_or_else(|| DEFAULT.to_owned());
+        if current != id {
+            let mut state = self.hosting.state.lock().unwrap();
+            let next = profiles.1.remove(&id).unwrap_or_default();
+            let left = std::mem::replace(&mut *state, next);
+            profiles.1.insert(current, left);
+            profiles.0 = Some(id);
+            self.hosting.github.clear();
+        }
+        Ok(())
+    }
+
+    async fn stored_tokens(&self) -> Result<BTreeMap<String, String>, RpcError> {
+        let stored = self
+            .keychain("secrets.get", json!({ "name": SECRET }))
+            .await?;
+        Ok(tokens(
+            stored.get("value").and_then(Value::as_str).unwrap_or(""),
+        ))
+    }
+
+    /// Stores or removes one profile's token, leaving the others'.
+    async fn keep_token(&self, profile: &str, token: Option<&Secret>) -> Result<(), RpcError> {
+        let mut all = self.stored_tokens().await?;
+        match token {
+            Some(token) => all.insert(profile.to_owned(), token.expose().to_owned()),
+            None => all.remove(profile),
+        };
+        if all.is_empty() {
+            self.keychain("secrets.delete", json!({ "name": SECRET }))
+                .await?;
+            return Ok(());
+        }
+        let value = match all.get(DEFAULT) {
+            // Alone, the Default's stays as earlier versions wrote it.
+            Some(only) if all.len() == 1 => only.clone(),
+            _ => serde_json::to_string(&all).map_err(|_| RpcError::internal("hosting tokens"))?,
+        };
+        self.keychain("secrets.set", json!({ "name": SECRET, "value": value }))
+            .await?;
+        Ok(())
+    }
+
+    /// A deleted profile's token goes with it.
+    pub(crate) async fn forget_account(&self, profile: &str) -> Result<(), RpcError> {
+        self.hosting.profiles.lock().unwrap().1.remove(profile);
+        if self.stored_tokens().await?.contains_key(profile) {
+            self.keep_token(profile, None).await?;
+        }
+        Ok(())
+    }
+
     /// Reads the keychain once per run, and checks what it holds.
     async fn load_account(&self) -> Result<(), RpcError> {
         if self.hosting.state.lock().unwrap().loaded {
             return Ok(());
         }
-        let stored = self
-            .keychain("secrets.get", json!({ "name": SECRET }))
-            .await?;
-        let token = stored
-            .get("value")
-            .and_then(Value::as_str)
-            .filter(|t| !t.is_empty())
-            .map(|t| Secret(t.to_owned()));
+        let profile = self.profile();
+        let token = self.stored_tokens().await?.remove(&profile).map(Secret);
         let (account, rejected) = match &token {
             None => (None, false),
             Some(token) => match self.verify(token).await {
@@ -302,7 +406,11 @@ impl Server {
         .unwrap_or(false)
     }
 
-    pub(crate) async fn hosting_account(self: &Arc<Self>, _p: NoParams) -> Result<Value, RpcError> {
+    pub(crate) async fn hosting_account(
+        self: &Arc<Self>,
+        p: AccountParams,
+    ) -> Result<Value, RpcError> {
+        self.use_account_of(p.root.as_deref()).await?;
         self.load_account().await?;
         Ok(account_json(&self.hosting.state.lock().unwrap()))
     }
@@ -312,6 +420,7 @@ impl Server {
         p: SignInParams,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
+        self.use_account_of(p.root.as_deref()).await?;
         let token = match (p.source.as_deref(), p.token) {
             (Some("gh"), _) => {
                 let program = self.gh_program();
@@ -350,11 +459,7 @@ impl Server {
             (None, None) => return Err(RpcError::params("a token or a source is needed")),
         };
         let person = self.verify(&token).await?;
-        self.keychain(
-            "secrets.set",
-            json!({ "name": SECRET, "value": token.expose() }),
-        )
-        .await?;
+        self.keep_token(&self.profile(), Some(&token)).await?;
         let gh = self.probe_gh().await;
         let result = {
             let mut state = self.hosting.state.lock().unwrap();
@@ -374,10 +479,11 @@ impl Server {
 
     pub(crate) async fn hosting_sign_out(
         self: &Arc<Self>,
+        p: AccountParams,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
-        self.keychain("secrets.delete", json!({ "name": SECRET }))
-            .await?;
+        self.use_account_of(p.root.as_deref()).await?;
+        self.keep_token(&self.profile(), None).await?;
         let gh = self.probe_gh().await;
         let result = {
             let mut state = self.hosting.state.lock().unwrap();
@@ -476,7 +582,7 @@ pub(crate) struct RepoParam {
 }
 
 impl RepoParam {
-    fn resolve(&self) -> Result<HostedRepo, RpcError> {
+    pub(crate) fn resolve(&self) -> Result<HostedRepo, RpcError> {
         let plain = |t: &str| {
             !t.is_empty()
                 && t.len() <= 100
@@ -578,7 +684,7 @@ fn rate_json(rate: Option<RateLimit>) -> Value {
 
 impl Server {
     /// The token for a read, after the keychain was looked at: `SignedOut` when there is none.
-    async fn reading_token(&self) -> Result<String, RpcError> {
+    pub(crate) async fn reading_token(&self) -> Result<String, RpcError> {
         self.load_account().await?;
         self.hosting_token()
             .ok_or_else(|| host_error(&HostError::SignedOut))
@@ -586,7 +692,7 @@ impl Server {
 
     /// A failed read as the error a view gets. A token GitHub refuses ends the sign-in: the account reads as
     /// signed out with `tokenRejected`, and the views are told.
-    fn read_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
+    pub(crate) fn read_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
         if matches!(error, HostError::SignedOut) {
             let changed = {
                 let mut state = self.hosting.state.lock().unwrap();
@@ -607,7 +713,7 @@ impl Server {
         host_error(error)
     }
 
-    fn login(&self) -> Option<String> {
+    pub(crate) fn login(&self) -> Option<String> {
         self.hosting
             .state
             .lock()
@@ -631,6 +737,7 @@ impl Server {
         ctx: &Context,
     ) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
+        self.use_account_of(Some(&p.root)).await?;
         let urls = read(session, ctx, |w| {
             // No remotes at all makes `git config` exit 1: that is an empty list.
             let out = w.run(&GitCommand::read([

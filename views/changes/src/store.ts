@@ -5,7 +5,17 @@
 
 import { type Changelists, ERRORS, type PathRef } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-import { childRoot, fileRef, flatten, type Group, groupsOf, type Row, successor, withLists } from "./model.ts";
+import {
+  childRoot,
+  fileRef,
+  flatten,
+  type Group,
+  groupsOf,
+  parentRoot,
+  type Row,
+  successor,
+  withLists,
+} from "./model.ts";
 
 export type Phase = "loading" | "ready" | "notRepo" | "failed";
 
@@ -68,6 +78,21 @@ export function actionName(method: string | undefined): string | null {
     "graft.reflog.branch": "new branch",
     "graft.reflog.checkout": "checkout",
     "graft.reflog.restore": "branch restore",
+    "graft.merge": "merge",
+    "graft.rebase": "rebase",
+    "graft.stash.branch": "branch from stash",
+    "graft.shelf.toBranch": "branch from shelf",
+    "graft.rebase.interactive": "interactive rebase",
+    "graft.cherryPick": "cherry-pick",
+    "graft.revert": "revert",
+    "graft.reset": "reset",
+    "graft.operation.resume": "operation",
+    "graft.branch.create": "new branch",
+    "graft.branch.rename": "branch rename",
+    "graft.branch.delete": "branch deletion",
+    "graft.tag.create": "new tag",
+    "graft.tag.delete": "tag deletion",
+    "graft.tag.checkout": "tag checkout",
   };
   return names[method] ?? "last action";
 }
@@ -211,6 +236,42 @@ export class ChangesStore {
     });
   }
 
+  /**
+   * Commits what is staged in a submodule, as the repository it is; with `stagePointer`, then stages its new
+   * commit in the working copy it sits in. Returns what went wrong, or null.
+   */
+  async commitCopy(key: string, message: string, stagePointer: boolean): Promise<Problem | null> {
+    let failed: Problem | null = null;
+    await this.#enqueue(async () => {
+      const group = this.#state.groups.find((g) => g.key === key);
+      try {
+        const root = this.#rootOf(key);
+        if (!group || !group.root || root === null || !(await this.#ensureOpen(root))) {
+          throw new RpcFailure(ERRORS.notFound, "That submodule is no longer in the list.");
+        }
+        const { commit } = await this.#sidecar.call("graft.commit", { root, message });
+        let notice = `Committed ${commit.slice(0, 7)} in ${group.root}.`;
+        if (stagePointer) {
+          const parent = parentRoot(
+            group.root,
+            this.#state.groups.map((g) => g.root),
+          );
+          const into = childRoot(this.#root, parent);
+          if (await this.#ensureOpen(into)) {
+            const path = parent ? group.root.slice(parent.length + 1) : group.root;
+            await this.#sidecar.call("graft.stage", { root: into, selection: [{ path }] });
+            notice += " Its pointer is staged.";
+          }
+        }
+        this.#set({ notice });
+      } catch (error) {
+        failed = problemOf(error);
+      }
+      await this.#load(null);
+    });
+    return failed;
+  }
+
   /** The rows of the files in the review only, or all of them when there is none. */
   #narrow(groups: Group[]): Group[] {
     const wanted = this.#review;
@@ -297,6 +358,24 @@ export class ChangesStore {
     if (row.section === "list") return this.#discardRows([row], successor(this.#state.rows, row.key));
     const next = successor(this.#state.rows, row.key);
     return this.#apply("graft.discard", row.groupKey, [row], next);
+  }
+
+  /** Resolves a conflicted file with one side as it is; the sidecar takes a snapshot first. */
+  resolve(key: string, side: "ours" | "theirs"): Promise<void> {
+    const row = this.#state.rows.find((r) => r.key === key);
+    if (row?.letter !== "U") return Promise.resolve();
+    return this.#enqueue(async () => {
+      this.#set({ actionError: null });
+      try {
+        const root = this.#rootOf(row.groupKey);
+        if (root !== null && (await this.#ensureOpen(root))) {
+          await this.#sidecar.call("graft.conflict.take", { root, file: fileRef(row.file), side });
+        }
+      } catch (error) {
+        this.#set({ actionError: problemOf(error) });
+      }
+      await this.#load(null);
+    });
   }
 
   /** Stages every unstaged file, or unstages every staged one, of each working copy. */

@@ -98,3 +98,25 @@ test("a local branch and its remote twin share one label; the checked-out branch
   );
   assert.equal(chips[0]?.current, true);
 });
+
+test("a branch with an open pull request carries its number", () => {
+  const refs = [
+    { name: "feat", kind: "local" as const, current: false },
+    { name: "origin/feat", kind: "remote" as const, current: false },
+    { name: "origin/fix", kind: "remote" as const, current: false },
+  ];
+  const chips = chipsOf(
+    refs,
+    new Map([
+      ["feat", 3],
+      ["fix", 4],
+    ]),
+  );
+  assert.deepEqual(
+    chips.map((c) => [c.text, c.pull]),
+    [
+      ["feat ⇄ origin/feat #3", 3],
+      ["origin/fix #4", 4],
+    ],
+  );
+});

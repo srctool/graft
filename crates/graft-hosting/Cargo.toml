@@ -1,6 +1,6 @@
 [package]
 name = "graft-hosting"
-version = "0.1.0"
+version = "0.2.0"
 description = "Graft's hosting providers: the neutral vocabulary (change request, review, check, issue) and the GitHub mapping"
 edition.workspace = true
 license.workspace = true

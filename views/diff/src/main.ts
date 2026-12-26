@@ -3,6 +3,7 @@
 
 import type { Mode } from "@srctool/graft-shared";
 import { hostSidecar, onHostEvent, parseDiffUri, rootOf, STATUS_CHANGED, ViewHost } from "@srctool/graft-shared";
+import { mountMerge } from "./merge.ts";
 import { DiffStore, type FileView } from "./store.ts";
 
 import { mountDiff } from "./view.ts";
@@ -14,8 +15,17 @@ const host = new ViewHost();
 const app = document.getElementById("app");
 if (!app) throw new Error("index.html has no #app");
 
-const store = new DiffStore(hostSidecar(host));
-mountDiff(app, store, {
+const sidecar = hostSidecar(host);
+const store = new DiffStore(sidecar);
+// One view, two screens: the diff, and the merge editor for a file in conflict.
+const diffHost = document.createElement("div");
+const mergeHost = document.createElement("div");
+diffHost.className = "screen";
+mergeHost.className = "merge";
+mergeHost.hidden = true;
+app.append(diffHost, mergeHost);
+const merge = mountMerge(mergeHost, sidecar);
+mountDiff(diffHost, store, {
   // A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
   openExternal: async (url) => {
     await host.request("openers.open", { uri: url, target: "system" }).catch(() => {});
@@ -27,7 +37,10 @@ host.handle("openers.handle", async (params) => {
   const { uris } = params as { uris?: string[] };
   const target = (uris ?? []).map(parseDiffUri).find((t) => t !== null);
   if (!target) return { handled: false };
-  await store.show(target);
+  mergeHost.hidden = !target.conflict;
+  diffHost.hidden = !!target.conflict;
+  if (target.conflict) void merge(target);
+  else await store.show(target);
   return { handled: true };
 });
 

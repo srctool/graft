@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FileChange, StatusResult } from "@srctool/graft-protocol";
-import { childRoot, flatten, groupsOf, successor } from "./model.ts";
+import { childRoot, describeHead, flatten, groupsOf, parentRoot, successor } from "./model.ts";
 
 function file(path: string, over: Partial<FileChange> = {}): FileChange {
   return { path, index: null, worktree: null, untracked: false, conflict: null, submodule: null, ...over };
@@ -105,4 +105,11 @@ test("the cursor moves on to the next row of the same list, else the one before"
   assert.equal(successor(rows, key("a")), key("b"));
   assert.equal(successor(rows, key("b")), key("a"));
   assert.equal(successor(rows, key("c")), null);
+});
+
+test("a working copy's header and parent", () => {
+  assert.equal(describeHead({ branch: "main", head: "abcdef0123", ahead: 1, behind: 0 }), "main, 1 ahead");
+  assert.equal(describeHead({ branch: null, head: "abcdef0123" }), "detached at abcdef0");
+  assert.equal(parentRoot("a/b/c", ["", "a", "a/b", "a/b/c"]), "a/b");
+  assert.equal(parentRoot("a", ["", "a"]), "");
 });

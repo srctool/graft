@@ -92,6 +92,11 @@ export interface StatusGroup {
   /** The working copy's folder under the root; empty for the repository itself, else a submodule. */
   root: string;
   rootB64?: string;
+  /** The branch checked out, null when detached; with the commit and the counts against its upstream. */
+  branch?: string | null;
+  head?: string | null;
+  ahead?: number | null;
+  behind?: number | null;
   files: FileChange[];
 }
 
@@ -431,6 +436,702 @@ export interface CheckoutParams {
   /** Create `ref` as a new branch starting here, and switch to it. */
   createFrom?: string;
 }
+export interface BranchCreateParams {
+  root: Root;
+  name: string;
+  start?: string;
+}
+
+export interface BranchRenameParams {
+  root: Root;
+  name: string;
+  to: string;
+  onRemote: boolean;
+}
+
+export interface BranchDeleteParams {
+  root: Root;
+  name: string;
+  force: boolean;
+}
+
+export interface BranchUpstreamParams {
+  root: Root;
+  name: string;
+  upstream?: string;
+}
+
+export interface RemoteBranchParams {
+  root: Root;
+  remote: string;
+  name: string;
+  expected: string;
+}
+
+export interface TagCreateParams {
+  root: Root;
+  name: string;
+  target?: string;
+  message?: string;
+  sign: boolean;
+}
+
+export interface TagParams {
+  root: Root;
+  name: string;
+}
+
+export interface TagPushParams {
+  root: Root;
+  remote: string;
+  name?: string;
+}
+
+export interface TagRemoteParams {
+  root: Root;
+  remote: string;
+  name: string;
+}
+
+export interface TagInfo {
+  name: string;
+  /** The commit it names; an annotated tag is followed to its commit. */
+  commit: string;
+}
+
+export interface TagsResult {
+  tags: TagInfo[];
+  remotes: string[];
+}
+
+export interface LostCommit {
+  id: string;
+  subject: string;
+}
+
+export interface BranchDeleteResult {
+  /** `false`: nothing was deleted, because `unmerged` would be on no other branch. */
+  deleted: boolean;
+  unmerged: LostCommit[];
+}
+
+export interface MergeParams {
+  root: Root;
+  ref: string;
+  noFf: boolean;
+  squash: boolean;
+}
+
+export interface RebaseParams {
+  root: Root;
+  onto: string;
+}
+
+export interface CommitsParams {
+  root: Root;
+  commits: string[];
+}
+
+export interface ResetParams {
+  root: Root;
+  target: string;
+  mode: "soft" | "mixed" | "hard";
+}
+
+export interface ResetPreviewParams {
+  root: Root;
+  target: string;
+}
+
+export interface OperationParams {
+  root: Root;
+  action: "continue" | "skip" | "abort";
+}
+
+export interface IntegrateResult {
+  /** `staged`: a squash merge's changes wait to be committed. `conflicts`: it stopped for the user. */
+  result: "done" | "upToDate" | "staged" | "conflicts" | "stopped";
+}
+
+export interface ResetPreviewResult {
+  /** The commits that leave the branch, newest first; `total` counts them all. */
+  commits: LostCommit[];
+  total: number;
+  /** Some are on the upstream already: a push would need force. */
+  pushed: boolean;
+  /** Tracked files with uncommitted changes, which a hard reset overwrites. */
+  changed: number;
+}
+
+export interface OperationProgress {
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect";
+  step: number | null;
+  steps: number | null;
+  conflicts: number;
+}
+
+export interface OperationStatusResult {
+  progress: OperationProgress | null;
+}
+
+export interface RebasePlanParams {
+  root: Root;
+  /** The oldest commit to replay. */
+  from: string;
+}
+
+export interface RebaseCommit {
+  id: string;
+  subject: string;
+  message: string;
+}
+
+export interface RebasePlanResult {
+  /** `HEAD` when the list was read. */
+  head: string;
+  /** Oldest first, as they are replayed. */
+  commits: RebaseCommit[];
+  /** Some are on the upstream already. */
+  pushed: boolean;
+}
+
+export type RebaseAction = "pick" | "reword" | "edit" | "squash" | "fixup" | "drop";
+
+export interface RebaseStep {
+  id: string;
+  action: RebaseAction;
+  /** The new message of a `reword`, or of the commit a `squash` makes. */
+  message?: string;
+}
+
+export interface RebaseInteractiveParams {
+  root: Root;
+  from: string;
+  head: string;
+  steps: RebaseStep[];
+}
+
+export interface ConflictParams {
+  root: Root;
+  file: PathRef;
+}
+
+export interface ConflictTakeParams extends ConflictParams {
+  side: "ours" | "theirs";
+}
+
+export interface ConflictResolveParams extends ConflictParams {
+  content: string;
+  /** The result as the editor was opened: a file that changed since is not overwritten. */
+  before: string;
+}
+
+export type ConflictVersion = { state: "text"; text: string } | { state: "absent" } | { state: "binary" };
+
+export interface ConflictResult {
+  base: ConflictVersion;
+  ours: ConflictVersion;
+  theirs: ConflictVersion;
+  /** The file on disk, with git's markers. */
+  result: ConflictVersion;
+  /** The user's configured merge tool. */
+  tool: string | null;
+}
+
+export interface StashEntry {
+  id: string;
+  /** The commit it was made on. */
+  base: string;
+  time: number;
+  message: string;
+  branch: string | null;
+}
+
+export interface StashListResult {
+  /** Newest first. */
+  stashes: StashEntry[];
+  /** Dropped or cleared in the last 30 days. */
+  dropped: StashEntry[];
+}
+
+export interface StashParams {
+  root: Root;
+  /** The stash's commit hash. */
+  id: string;
+}
+
+export interface StashFile {
+  path: string;
+  pathB64?: string;
+  /** Git's status letter; `?` for a file that was untracked. */
+  status: string;
+  /** The commit whose diff shows the file. */
+  commit: string;
+}
+
+export interface StashFilesResult {
+  files: StashFile[];
+}
+
+export interface StashPushParams {
+  root: Root;
+  message?: string;
+  includeUntracked?: boolean;
+  keepIndex?: boolean;
+  /** Only these files; absent takes everything. */
+  files?: PathRef[];
+}
+
+export interface StashSelectionParams {
+  root: Root;
+  selection: SelectionItem[];
+  /** The context the hunk and line ids were read with. */
+  context?: number;
+  message?: string;
+}
+
+export interface StashApplyParams extends StashParams {
+  /** Drop it too, unless it conflicts. */
+  pop?: boolean;
+  /** Restore what was staged as staged. */
+  index?: boolean;
+}
+
+export interface StashApplyResult {
+  result: "done" | "conflicts";
+}
+
+export interface StashBranchParams extends StashParams {
+  name: string;
+}
+
+export interface StashRenameParams extends StashParams {
+  message: string;
+}
+
+export interface Shelf {
+  id: string;
+  /** The shelf commit; its diff against `base` is the shelf. */
+  commit: string;
+  base: string;
+  time: number;
+  name: string;
+  description: string;
+  branch: string | null;
+  changelist: string | null;
+  files: number;
+  /** Made by a newer Graft: it can only be read. */
+  newer: boolean;
+}
+
+export interface ShelfListResult {
+  /** Newest first. */
+  shelves: Shelf[];
+  /** Deleted in the last 30 days. */
+  deleted: Shelf[];
+}
+
+export interface ShelfParams {
+  root: Root;
+  id: string;
+}
+
+export interface ShelfFile {
+  path: string;
+  pathB64?: string;
+  status: string;
+}
+
+export interface ShelfFilesResult {
+  files: ShelfFile[];
+}
+
+export interface ShelveParams {
+  root: Root;
+  selection: SelectionItem[];
+  /** The context the hunk and line ids were read with. */
+  context?: number;
+  name: string;
+  description?: string;
+  changelist?: string;
+  /** Copy without removing from the working tree. */
+  keep?: boolean;
+  /** Take untracked files over 50 MB too. */
+  allowLarge?: boolean;
+}
+
+export interface ShelfIdResult {
+  id: string;
+}
+
+export interface ShelfRestoreParams extends ShelfParams {
+  /** Absent: everything. */
+  selection?: SelectionItem[];
+  context?: number;
+  /** Unshelve: what was restored leaves the shelf. */
+  remove?: boolean;
+}
+
+export interface ShelfRestoreResult {
+  result: "done" | "conflicts";
+}
+
+export interface ShelfNameParams extends ShelfParams {
+  name: string;
+}
+
+export interface ShelfRenameParams extends ShelfNameParams {
+  description?: string;
+}
+
+export interface ShelfMergeParams extends ShelfNameParams {
+  other: string;
+}
+
+export interface ShelfExportResult {
+  /** The patch file written at the top of the working tree. */
+  file: string;
+}
+
+export interface ShelfImportParams {
+  root: Root;
+  name: string;
+  patch: string;
+}
+
+export type SigningFormat = "none" | "gpg" | "ssh";
+
+export interface ProfileRule {
+  kind: "path" | "remote";
+  pattern: string;
+}
+
+export interface ProfileInput {
+  id?: string;
+  name: string;
+  userName: string;
+  userEmail: string;
+  signing?: SigningFormat;
+  signingKey?: string;
+  sshKey?: string;
+  rules?: ProfileRule[];
+}
+
+export interface Profile {
+  version: number;
+  id: string;
+  name: string;
+  userName: string;
+  userEmail: string;
+  signing: SigningFormat;
+  signingKey: string;
+  sshKey: string;
+  rules: ProfileRule[];
+}
+
+export interface ProfileSaveParams {
+  root: string;
+  profile: ProfileInput;
+}
+
+export interface ProfileParams {
+  root: string;
+  id: string;
+}
+
+export interface ProfileApplyParams {
+  root: string;
+  before: string;
+}
+
+export interface ProfilePinParams {
+  root: string;
+  id?: string;
+}
+
+export interface ProfileIdentity {
+  profile: string | null;
+  pinned: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  overridden: boolean;
+}
+
+export interface ProfileChange {
+  before: string;
+  after: string;
+}
+
+export interface ProfileState {
+  profiles: Profile[];
+  identity: ProfileIdentity;
+  pending: ProfileChange | null;
+}
+
+export interface SshKey {
+  path: string;
+  public: string;
+  kind: string;
+  fingerprint: string;
+  comment: string;
+  inAgent: boolean;
+}
+
+export interface SshKeys {
+  keys: SshKey[];
+}
+
+export interface SshGenerateParams {
+  name: string;
+  comment: string;
+  passphrase: string;
+}
+
+export interface SshAddParams {
+  path: string;
+  passphrase: string;
+}
+
+export interface SshTestParams {
+  host: string;
+  key?: string;
+}
+
+export interface SshHostParams {
+  host: string;
+}
+
+export interface SshTrustParams {
+  host: string;
+  line: string;
+}
+
+export interface SshTestResult {
+  result: "authenticated" | "unknownHost" | "denied" | "failed";
+  login: string | null;
+  detail: string | null;
+}
+
+export interface SshHostKey {
+  line: string;
+  fingerprint: string;
+  verified: boolean | null;
+}
+
+export type EmptyParams = Record<string, never>;
+
+export interface WorktreeDetail extends Worktree {
+  /** Changed and untracked files; null for a bare entry or a folder that is not there. */
+  changes: number | null;
+  ahead: number | null;
+  behind: number | null;
+}
+
+export interface WorktreeDetails {
+  worktrees: WorktreeDetail[];
+}
+
+export interface WorktreeAddParams {
+  root: string;
+  mode: "new" | "existing" | "detached";
+  name: string;
+  start?: string;
+  path?: string;
+}
+
+export interface WorktreeMoveParams {
+  root: string;
+  path: string;
+  to: string;
+}
+
+export interface WorktreeLockParams {
+  root: string;
+  path: string;
+  reason?: string;
+}
+
+export interface WorktreeRemoveParams {
+  root: string;
+  path: string;
+  force?: boolean;
+}
+
+export interface WorktreeRepairParams {
+  root: string;
+  path?: string;
+}
+
+export interface Submodule {
+  path: string;
+  url: string;
+  branch: string | null;
+  /** 0 for the repository's own; more for one inside another. */
+  depth: number;
+  initialized: boolean;
+  recorded: string | null;
+  head: string | null;
+  ahead: number | null;
+  behind: number | null;
+  dirty: boolean;
+  conflict: boolean;
+  urlDiffers: boolean;
+}
+
+export interface SubmoduleList {
+  submodules: Submodule[];
+}
+
+export interface SubmoduleUpdateParams {
+  root: string;
+  path?: string;
+  remote?: boolean;
+}
+
+export interface SubmoduleAddParams {
+  root: string;
+  url: string;
+  path: string;
+  branch?: string;
+}
+
+export interface SubmodulePathParams {
+  root: string;
+  path: string;
+}
+
+export interface SubmoduleSetParams {
+  root: string;
+  path: string;
+  url?: string;
+  branch?: string;
+}
+
+export interface PullReviewParams {
+  repo: HostedRepo;
+  number: number;
+  event: "approve" | "requestChanges" | "comment";
+  body?: string;
+}
+
+export interface PullMergeParams {
+  repo: HostedRepo;
+  number: number;
+  method: "merge" | "squash" | "rebase";
+  /** The head that was looked at: a newer one is not merged. */
+  sha: string;
+  /** The head branch to delete once merged. */
+  deleteBranch?: string;
+}
+
+export interface PullMergeResult {
+  branchDeleted: boolean;
+}
+
+export interface PullCreateParams {
+  root: string;
+  repo: HostedRepo;
+  title: string;
+  base: string;
+  body?: string;
+  draft?: boolean;
+}
+
+export interface PullCreateResult {
+  number: number;
+}
+
+export interface PullCheckoutParams {
+  root: string;
+  repo: HostedRepo;
+  number: number;
+}
+
+export interface PullCheckoutResult {
+  branch: string;
+}
+
+export interface IssueCreateParams {
+  repo: HostedRepo;
+  title: string;
+  body?: string;
+}
+
+export interface IssueCreateResult {
+  number: number;
+}
+
+export interface IssueCommentParams {
+  repo: HostedRepo;
+  number: number;
+  body: string;
+}
+
+export interface IssueUpdateParams {
+  repo: HostedRepo;
+  number: number;
+  title?: string;
+  body?: string;
+  state?: "open" | "closed";
+}
+
+export interface IssueStartWorkParams {
+  root: string;
+  repo: HostedRepo;
+  number: number;
+  title: string;
+}
+
+export interface IssueStartWorkResult {
+  branch: string;
+  /** Whether the user was added to the issue's assignees. */
+  assigned: boolean;
+}
+
+export interface WorkParams {
+  /** The project whose profile's account is used. */
+  root?: string;
+}
+
+export interface WorkItem {
+  kind: "pull" | "issue";
+  /** `owner/name`. */
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  updatedAt: string;
+  draft: boolean;
+  checks: string | null;
+  review: string | null;
+}
+
+export interface WorkListResult {
+  review: WorkItem[];
+  mine: WorkItem[];
+  assigned: WorkItem[];
+  mentioned: WorkItem[];
+}
+
+export interface WorkNotification {
+  id: string;
+  reason: string;
+  title: string;
+  repo: string;
+  url: string;
+  updatedAt: string;
+}
+
+export interface WorkNotificationsResult {
+  items: WorkNotification[];
+}
+
+export interface WorkMarkReadParams {
+  root?: string;
+  id: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -454,7 +1155,7 @@ export interface GraphParams {
 
 export interface RefLabel {
   name: string;
-  kind: "local" | "remote" | "tag";
+  kind: "local" | "remote" | "tag" | "stash" | "shelf";
   current: boolean;
 }
 
@@ -823,7 +1524,13 @@ export interface HostingAccount {
  * `BADTOKEN` (not a token's shape, or GitHub refuses it), `NETWORK`, `DENIED` (Croft did not allow
  * api.github.com), `NOKEYCHAIN`, `NOGH`, `GITHUB` (another status, in `data.status`).
  */
+/** The repository asked about, which picks the profile's account. */
+export interface AccountParams {
+  root?: string;
+}
+
 export interface SignInParams {
+  root?: string;
   token?: string;
   source?: "gh";
 }
@@ -1060,6 +1767,89 @@ export interface GraftMethods {
   "graft.pull": { params: PullParams; result: PullResult };
   "graft.push": { params: PushParams; result: PushResult };
   "graft.branches": { params: RootParams; result: BranchesResult };
+  "graft.tags": { params: RootParams; result: TagsResult };
+  "graft.branch.create": { params: BranchCreateParams; result: EmptyResult };
+  "graft.branch.rename": { params: BranchRenameParams; result: EmptyResult };
+  "graft.branch.delete": { params: BranchDeleteParams; result: BranchDeleteResult };
+  "graft.branch.upstream": { params: BranchUpstreamParams; result: EmptyResult };
+  "graft.branch.deleteRemote": { params: RemoteBranchParams; result: EmptyResult };
+  "graft.tag.create": { params: TagCreateParams; result: EmptyResult };
+  "graft.tag.delete": { params: TagParams; result: EmptyResult };
+  "graft.tag.checkout": { params: TagParams; result: CheckoutResult };
+  "graft.tag.push": { params: TagPushParams; result: EmptyResult };
+  "graft.tag.deleteRemote": { params: TagRemoteParams; result: EmptyResult };
+  "graft.merge": { params: MergeParams; result: IntegrateResult };
+  "graft.rebase": { params: RebaseParams; result: IntegrateResult };
+  "graft.cherryPick": { params: CommitsParams; result: IntegrateResult };
+  "graft.revert": { params: CommitsParams; result: IntegrateResult };
+  "graft.reset": { params: ResetParams; result: EmptyResult };
+  "graft.reset.preview": { params: ResetPreviewParams; result: ResetPreviewResult };
+  "graft.operation.status": { params: RootParams; result: OperationStatusResult };
+  "graft.operation.resume": { params: OperationParams; result: IntegrateResult };
+  "graft.rebase.plan": { params: RebasePlanParams; result: RebasePlanResult };
+  "graft.rebase.interactive": { params: RebaseInteractiveParams; result: IntegrateResult };
+  "graft.conflict.read": { params: ConflictParams; result: ConflictResult };
+  "graft.conflict.take": { params: ConflictTakeParams; result: EmptyResult };
+  "graft.conflict.resolve": { params: ConflictResolveParams; result: EmptyResult };
+  "graft.conflict.mergetool": { params: ConflictParams; result: EmptyResult };
+  "graft.stash.list": { params: RootParams; result: StashListResult };
+  "graft.stash.files": { params: StashParams; result: StashFilesResult };
+  "graft.stash.push": { params: StashPushParams; result: EmptyResult };
+  "graft.stash.pushSelection": { params: StashSelectionParams; result: EmptyResult };
+  "graft.stash.apply": { params: StashApplyParams; result: StashApplyResult };
+  "graft.stash.drop": { params: StashParams; result: EmptyResult };
+  "graft.stash.clear": { params: RootParams; result: EmptyResult };
+  "graft.stash.restore": { params: StashParams; result: EmptyResult };
+  "graft.stash.branch": { params: StashBranchParams; result: EmptyResult };
+  "graft.stash.rename": { params: StashRenameParams; result: EmptyResult };
+  "graft.shelf.list": { params: RootParams; result: ShelfListResult };
+  "graft.shelf.files": { params: ShelfParams; result: ShelfFilesResult };
+  "graft.shelf.shelve": { params: ShelveParams; result: ShelfIdResult };
+  "graft.shelf.restore": { params: ShelfRestoreParams; result: ShelfRestoreResult };
+  "graft.shelf.toBranch": { params: ShelfNameParams; result: ShelfRestoreResult };
+  "graft.shelf.rename": { params: ShelfRenameParams; result: EmptyResult };
+  "graft.shelf.merge": { params: ShelfMergeParams; result: ShelfIdResult };
+  "graft.shelf.delete": { params: ShelfParams; result: EmptyResult };
+  "graft.shelf.undelete": { params: ShelfParams; result: EmptyResult };
+  "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
+  "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
+  "graft.profile.list": { params: RootParams; result: ProfileState };
+  "graft.profile.save": { params: ProfileSaveParams; result: ProfileState };
+  "graft.profile.delete": { params: ProfileParams; result: ProfileState };
+  "graft.profile.apply": { params: ProfileApplyParams; result: ProfileState };
+  "graft.profile.pin": { params: ProfilePinParams; result: ProfileState };
+  "graft.profile.dropLocal": { params: RootParams; result: ProfileState };
+  "graft.ssh.keys": { params: EmptyParams; result: SshKeys };
+  "graft.ssh.generate": { params: SshGenerateParams; result: SshKeys };
+  "graft.ssh.add": { params: SshAddParams; result: SshKeys };
+  "graft.ssh.test": { params: SshTestParams; result: SshTestResult };
+  "graft.ssh.scan": { params: SshHostParams; result: SshHostKey };
+  "graft.ssh.trust": { params: SshTrustParams; result: EmptyResult };
+  "graft.worktree.details": { params: RootParams; result: WorktreeDetails };
+  "graft.worktree.add": { params: WorktreeAddParams; result: WorktreeDetails };
+  "graft.worktree.move": { params: WorktreeMoveParams; result: WorktreeDetails };
+  "graft.worktree.lock": { params: WorktreeLockParams; result: WorktreeDetails };
+  "graft.worktree.remove": { params: WorktreeRemoveParams; result: WorktreeDetails };
+  "graft.worktree.prune": { params: RootParams; result: WorktreeDetails };
+  "graft.worktree.repair": { params: WorktreeRepairParams; result: WorktreeDetails };
+  "graft.submodule.list": { params: RootParams; result: SubmoduleList };
+  "graft.submodule.update": { params: SubmoduleUpdateParams; result: SubmoduleList };
+  "graft.submodule.sync": { params: RootParams; result: SubmoduleList };
+  "graft.submodule.add": { params: SubmoduleAddParams; result: SubmoduleList };
+  "graft.submodule.remove": { params: SubmodulePathParams; result: SubmoduleList };
+  "graft.submodule.set": { params: SubmoduleSetParams; result: SubmoduleList };
+  "graft.submodule.stage": { params: SubmodulePathParams; result: SubmoduleList };
+  "graft.pulls.review": { params: PullReviewParams; result: EmptyResult };
+  "graft.pulls.merge": { params: PullMergeParams; result: PullMergeResult };
+  "graft.pulls.create": { params: PullCreateParams; result: PullCreateResult };
+  "graft.pulls.checkout": { params: PullCheckoutParams; result: PullCheckoutResult };
+  "graft.issues.create": { params: IssueCreateParams; result: IssueCreateResult };
+  "graft.issues.comment": { params: IssueCommentParams; result: EmptyResult };
+  "graft.issues.update": { params: IssueUpdateParams; result: EmptyResult };
+  "graft.issues.startWork": { params: IssueStartWorkParams; result: IssueStartWorkResult };
+  "graft.work.list": { params: WorkParams; result: WorkListResult };
+  "graft.work.notifications": { params: WorkParams; result: WorkNotificationsResult };
+  "graft.work.markRead": { params: WorkMarkReadParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1100,9 +1890,9 @@ export interface GraftMethods {
   "graft.history.snapshot": { params: SnapshotNowParams; result: SnapshotNowResult };
   "graft.history.restore": { params: RestoreParams; result: EmptyResult };
   "graft.discard": { params: DiscardParams; result: EmptyResult };
-  "graft.hosting.account": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.account": { params: AccountParams; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
-  "graft.hosting.signOut": { params: EmptyResult; result: HostingAccount };
+  "graft.hosting.signOut": { params: AccountParams; result: HostingAccount };
   "graft.hosting.repo": { params: RootParams; result: HostingRepoResult };
   "graft.pulls.list": { params: ListParams; result: PullsPage };
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
@@ -1146,7 +1936,90 @@ export const METHODS = [
   "graft.pull",
   "graft.push",
   "graft.branches",
+  "graft.profile.list",
+  "graft.profile.save",
+  "graft.profile.delete",
+  "graft.profile.apply",
+  "graft.profile.pin",
+  "graft.profile.dropLocal",
+  "graft.ssh.keys",
+  "graft.ssh.generate",
+  "graft.ssh.add",
+  "graft.ssh.test",
+  "graft.ssh.scan",
+  "graft.ssh.trust",
+  "graft.worktree.details",
+  "graft.worktree.add",
+  "graft.worktree.move",
+  "graft.worktree.lock",
+  "graft.worktree.remove",
+  "graft.worktree.prune",
+  "graft.worktree.repair",
+  "graft.submodule.list",
+  "graft.submodule.update",
+  "graft.submodule.sync",
+  "graft.submodule.add",
+  "graft.submodule.remove",
+  "graft.submodule.set",
+  "graft.submodule.stage",
+  "graft.pulls.review",
+  "graft.pulls.merge",
+  "graft.pulls.create",
+  "graft.pulls.checkout",
+  "graft.issues.create",
+  "graft.issues.comment",
+  "graft.issues.update",
+  "graft.issues.startWork",
+  "graft.work.list",
+  "graft.work.notifications",
+  "graft.work.markRead",
   "graft.checkout",
+  "graft.shelf.list",
+  "graft.shelf.files",
+  "graft.shelf.shelve",
+  "graft.shelf.restore",
+  "graft.shelf.toBranch",
+  "graft.shelf.rename",
+  "graft.shelf.merge",
+  "graft.shelf.delete",
+  "graft.shelf.undelete",
+  "graft.shelf.export",
+  "graft.shelf.import",
+  "graft.stash.list",
+  "graft.stash.files",
+  "graft.stash.push",
+  "graft.stash.pushSelection",
+  "graft.stash.apply",
+  "graft.stash.drop",
+  "graft.stash.clear",
+  "graft.stash.restore",
+  "graft.stash.branch",
+  "graft.stash.rename",
+  "graft.conflict.read",
+  "graft.conflict.take",
+  "graft.conflict.resolve",
+  "graft.conflict.mergetool",
+  "graft.rebase.plan",
+  "graft.rebase.interactive",
+  "graft.merge",
+  "graft.rebase",
+  "graft.cherryPick",
+  "graft.revert",
+  "graft.reset",
+  "graft.reset.preview",
+  "graft.operation.status",
+  "graft.operation.resume",
+  "graft.tags",
+  "graft.branch.create",
+  "graft.branch.rename",
+  "graft.branch.delete",
+  "graft.branch.upstream",
+  "graft.branch.deleteRemote",
+  "graft.tag.create",
+  "graft.tag.delete",
+  "graft.tag.checkout",
+  "graft.tag.push",
+  "graft.tag.deleteRemote",
   "graft.worktree.list",
   "graft.graph",
   "graft.graph.find",

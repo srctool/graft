@@ -12,6 +12,7 @@ import type { ListName } from "@srctool/graft-shared";
 const LISTS: Record<string, ListName> = {
   "srctool.graft.pulls": "pulls",
   "srctool.graft.issues": "issues",
+  "srctool.graft.work": "work",
   "srctool.graft.signIn": "pulls",
   "srctool.graft.localHistory": "history",
   "srctool.graft.reflog": "reflog",
