@@ -197,19 +197,14 @@ test("the Commits, Checks and Files changed tabs read their lists when first loo
   await host.close();
 });
 
-test("no control writes to GitHub", async ({ page }) => {
+test("reading a pull request writes nothing to GitHub", async ({ page }) => {
   const { host, view } = await open(page, (h) => h.github.routes.push(...routes()));
   await expect(view.getByRole("heading", { level: 1 })).toContainText("#12");
   for (const tab of ["Commits", "Checks", "Files changed", "Conversation"]) {
     await view.getByRole("tab", { name: tab }).click();
-    const names = await view
-      .locator("button, input, textarea, select")
-      .evaluateAll((all) => all.filter((el) => (el as HTMLElement).offsetParent).map((el) => el.textContent ?? ""));
-    for (const name of names) {
-      expect(name).not.toMatch(/\b(merge|comment|approve|review|close|reopen|submit|edit)/i);
-    }
   }
-  expect(host.github.requests.every((r) => !r.includes("mutation"))).toBe(true);
+  const written = host.github.requests.filter((r) => r.includes("mutation") || /\/(reviews|merge)\b/.test(r));
+  expect(written).toEqual([]);
   await host.close();
 });
 
@@ -354,4 +349,44 @@ test("a linked issue opens in the issue view", async ({ page }) => {
     .poll(() => page.evaluate(() => (window as unknown as { opened: unknown[] }).opened))
     .toEqual([{ uri: expect.stringMatching(/\?issue=5$/), preferSprout: "srctool.graft" }]);
   await host.close();
+});
+
+/** A repository whose GitHub remote is really a folder beside it, with the pull request's head on it. */
+function hosted() {
+  const remote = makeRepo({ "a.txt": "a\n" });
+  const repo = makeRepo({ "a.txt": "a\n" });
+  repo.git("remote", "add", "origin", "git@github.com:srctool/graft.git");
+  repo.git("config", `url.${remote.dir}.insteadOf`, "git@github.com:srctool/graft.git");
+  remote.git("update-ref", "refs/pull/12/head", "HEAD");
+  return { repo, remote };
+}
+
+test("a pull request is checked out, approved and merged, each only when asked", async ({ page }) => {
+  const { repo } = hosted();
+  const host = await startHost(repo);
+  host.github.tokens.set(TOKEN, "octocat");
+  host.github.vault.set("github-token", TOKEN);
+  host.github.routes.push(...routes(), json("/pulls/12/reviews", { id: 1 }), json("/pulls/12/merge", { merged: true }));
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(`${host.pullUrl}?uri=${encodeURIComponent("croft://local/p/?pull=12")}`);
+  try {
+    const view = page.frameLocator("iframe[title=pull]");
+    const actions = view.getByRole("region", { name: "Actions" });
+    await actions.getByRole("button", { name: "Check out this pull request" }).click();
+    await expect(actions.getByRole("status")).toHaveText("Switched to pr/12.");
+    expect(repo.git("branch", "--show-current").trim()).toBe("pr/12");
+
+    await actions.getByRole("button", { name: /^Approve/ }).click();
+    await expect(actions.getByRole("status")).toHaveText("Approved.");
+    expect(host.github.requests.some((r) => r.includes("/reviews") && r.includes('"APPROVE"'))).toBe(true);
+
+    await actions.getByRole("button", { name: "Merge this pull request" }).click();
+    expect(host.github.requests.some((r) => r.includes("/pulls/12/merge"))).toBe(false);
+    await actions.getByRole("button", { name: "Confirm merge" }).click();
+    await expect(actions.getByRole("status")).toHaveText("Merged.");
+    const merge = host.github.requests.find((r) => r.includes("/pulls/12/merge"));
+    expect(merge).toContain('"sha":"0123456789abcdef0123456789abcdef01234567"');
+  } finally {
+    await host.close();
+  }
 });

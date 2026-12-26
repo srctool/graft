@@ -17,6 +17,7 @@ mod mcp;
 mod methods;
 mod oplog;
 mod profile;
+mod pulls;
 mod reflog;
 mod refs;
 pub mod server;
@@ -75,6 +76,10 @@ pub const METHODS: &[&str] = &[
     "graft.submodule.remove",
     "graft.submodule.set",
     "graft.submodule.stage",
+    "graft.pulls.review",
+    "graft.pulls.merge",
+    "graft.pulls.create",
+    "graft.pulls.checkout",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",

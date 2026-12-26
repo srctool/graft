@@ -289,7 +289,7 @@ impl Server {
     }
 
     /// Makes the account of the profile git applies in `root` the one in use.
-    async fn use_account_of(&self, root: Option<&str>) -> Result<(), RpcError> {
+    pub(crate) async fn use_account_of(&self, root: Option<&str>) -> Result<(), RpcError> {
         let Some(root) = root else {
             return Ok(());
         };
@@ -582,7 +582,7 @@ pub(crate) struct RepoParam {
 }
 
 impl RepoParam {
-    fn resolve(&self) -> Result<HostedRepo, RpcError> {
+    pub(crate) fn resolve(&self) -> Result<HostedRepo, RpcError> {
         let plain = |t: &str| {
             !t.is_empty()
                 && t.len() <= 100
@@ -684,7 +684,7 @@ fn rate_json(rate: Option<RateLimit>) -> Value {
 
 impl Server {
     /// The token for a read, after the keychain was looked at: `SignedOut` when there is none.
-    async fn reading_token(&self) -> Result<String, RpcError> {
+    pub(crate) async fn reading_token(&self) -> Result<String, RpcError> {
         self.load_account().await?;
         self.hosting_token()
             .ok_or_else(|| host_error(&HostError::SignedOut))
@@ -692,7 +692,7 @@ impl Server {
 
     /// A failed read as the error a view gets. A token GitHub refuses ends the sign-in: the account reads as
     /// signed out with `tokenRejected`, and the views are told.
-    fn read_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
+    pub(crate) fn read_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
         if matches!(error, HostError::SignedOut) {
             let changed = {
                 let mut state = self.hosting.state.lock().unwrap();
