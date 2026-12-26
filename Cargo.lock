@@ -63,6 +63,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-cli"
+version = "0.1.0"
+dependencies = [
+ "graft-core",
+ "serde_json",
+]
+
+[[package]]
 name = "graft-core"
 version = "0.1.0"
 dependencies = [

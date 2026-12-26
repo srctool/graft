@@ -5,7 +5,8 @@
 #
 # Unsigned for now: Croft's `sprout` CLI has `dev` and `validate` but no `pack` or `sign`, so
 # scripts/pack-sprout.py packs in Croft's layout and the release notes say the files are unsigned.
-# Graft's own release plan (signed files, `graft-cli` archives, SBOM) starts when `sprout sign` exists and the CLI does (S3).
+# The `graft` command line is attached beside the packages, one file per target. Signed files and an SBOM start
+# when `sprout sign` exists.
 name: release
 
 on:
@@ -15,6 +16,7 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "scripts/pack-sprout.py"
+      - "crates/graft-cli/**"
       - "sprout.toml"
   workflow_dispatch:
 
@@ -50,7 +52,7 @@ jobs:
           python-version: "3.12"
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
-      - run: cargo build --release -p graft-sidecar --target ${{ matrix.triple }}
+      - run: cargo build --release -p graft-sidecar -p graft-cli --target ${{ matrix.triple }}
       - name: Pack
         shell: bash
         env:
@@ -61,6 +63,8 @@ jobs:
             --triple "${{ matrix.triple }}" \
             --sidecar "target/${{ matrix.triple }}/release/graft-sidecar$ext" \
             --out dist-sprout ${TAG:+--tag "$TAG"}
+          mkdir dist-cli
+          cp "target/${{ matrix.triple }}/release/graft$ext" "dist-cli/graft-${{ matrix.triple }}$ext"
       - name: Check the package and validate the unpacked sprout
         shell: bash
         run: |
@@ -71,6 +75,11 @@ jobs:
         with:
           name: sprout-${{ matrix.triple }}
           path: dist-sprout/*.sprout
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.triple }}
+          path: dist-cli/*
           if-no-files-found: error
 
   release:
@@ -86,11 +95,16 @@ jobs:
           path: files
           pattern: sprout-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          pattern: cli-*
+          merge-multiple: true
       - name: Checksums and notes
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          (cd files && sha256sum *.sprout > SHA256SUMS)
+          (cd files && sha256sum *.sprout graft-* > SHA256SUMS)
           version="${TAG#v}"
           # The changelog section of this version; a release without one is not ready.
           awk -v v="$version" '$0 ~ "^## \\[?"v"\\]?( |$)" {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
@@ -99,6 +113,8 @@ jobs:
             echo
             echo "**These files are unsigned.** Croft installs an unsigned sprout after a warning and asks you to confirm it. Check the download against \`SHA256SUMS\`. Signed releases follow when Croft ships \`sprout sign\`."
           } >> notes.md
+          # What to check by hand on this build goes into its notes.
+          { echo; sed 's/^# .*/## Check by hand/' plans/release-checks.md; } >> notes.md
           cat notes.md
       - name: Draft release
         env:

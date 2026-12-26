@@ -19,21 +19,6 @@ use crate::wire::*;
 #[derive(Clone)]
 pub(crate) struct Store(Arc<Mutex<Profiles>>);
 
-pub(crate) fn home() -> Option<PathBuf> {
-    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
-    set("HOME")
-        .or_else(|| set("USERPROFILE"))
-        .map(PathBuf::from)
-}
-
-/// `~/.config/graft` and the user's `~/.gitconfig`, as this process sees them.
-pub(crate) fn default_places() -> Option<(PathBuf, PathBuf)> {
-    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
-    let home = home()?;
-    let global = set("GIT_CONFIG_GLOBAL").map_or_else(|| home.join(".gitconfig"), PathBuf::from);
-    Some((home.join(".config").join("graft"), global))
-}
-
 impl From<ProfileError> for RpcError {
     fn from(failure: ProfileError) -> Self {
         let text = failure.to_string();
