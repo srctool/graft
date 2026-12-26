@@ -35,6 +35,7 @@ import { shelfDialog } from "./shelf.ts";
 import { sshDialog } from "./ssh.ts";
 import { stashDialog } from "./stash.ts";
 import { ChangesStore } from "./store.ts";
+import { submodulesDialog } from "./submodules.ts";
 import { ToolbarStore } from "./toolbar.ts";
 import { mountToolbar } from "./toolbar-view.ts";
 import { mountChanges } from "./view.ts";
@@ -77,6 +78,7 @@ export class ProjectPanel {
       shelf,
       profile: profileDialog(sidecar, root),
       ssh: sshDialog(sidecar),
+      submodules: submodulesDialog(sidecar, root, () => void this.store.load()),
       worktrees: worktreesDialog(sidecar, root, () => void this.store.load()),
     };
     this.store = new ChangesStore(sidecar, root);

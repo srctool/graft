@@ -98,6 +98,11 @@ export function mountChanges(
     tools?.worktrees?.(confirm, closeTool);
   });
   worktrees.hidden = !tools?.worktrees;
+  const submodules = button("Submodules…", "Submodules", () => {
+    asking = null;
+    tools?.submodules?.(confirm, closeTool);
+  });
+  submodules.hidden = !tools?.submodules;
   // Mod+Alt+S, Mod+Alt+H and Mod+Alt+P, wherever the focus is in the view.
   host.ownerDocument.addEventListener("keydown", (event) => {
     if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
@@ -127,6 +132,7 @@ export function mountChanges(
     stash,
     shelve,
     worktrees,
+    submodules,
     profile,
     ssh,
     clean,
