@@ -420,6 +420,10 @@ pub enum PushTarget {
     Tag(String),
     /// Delete a branch on the remote.
     DeleteBranch(String),
+    /// Every tag (`--tags`).
+    AllTags,
+    /// Delete a tag on the remote.
+    DeleteTag(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -433,6 +437,8 @@ pub struct PushRequest {
     pub force_with_lease: bool,
     /// Also push the annotated tags that point into what is pushed (`--follow-tags`).
     pub follow_tags: bool,
+    /// For a deletion: the commit the remote branch must still be at (`--force-with-lease=<ref>:<commit>`).
+    pub expected: Option<String>,
 }
 
 impl PushRequest {
@@ -443,6 +449,7 @@ impl PushRequest {
             set_upstream: false,
             force_with_lease: false,
             follow_tags: false,
+            expected: None,
         }
     }
 }
@@ -460,7 +467,18 @@ pub fn push_command(request: &PushRequest) -> Result<GitCommand, SyncError> {
         args.push("--follow-tags".to_owned());
     }
     match &request.target {
-        PushTarget::DeleteBranch(_) => args.push("--delete".to_owned()),
+        PushTarget::DeleteBranch(name) => {
+            if let Some(commit) = &request.expected {
+                args.push(format!(
+                    "--force-with-lease=refs/heads/{}:{}",
+                    plain(name)?,
+                    plain(commit)?
+                ));
+            }
+            args.push("--delete".to_owned());
+        }
+        PushTarget::DeleteTag(_) => args.push("--delete".to_owned()),
+        PushTarget::AllTags => args.push("--tags".to_owned()),
         PushTarget::Branch(_) | PushTarget::Tag(_) => {}
     }
     args.push(plain(&request.remote)?.to_owned());
@@ -469,7 +487,10 @@ pub fn push_command(request: &PushRequest) -> Result<GitCommand, SyncError> {
         PushTarget::Branch(Some(name)) | PushTarget::DeleteBranch(name) => {
             args.push(plain(name)?.to_owned());
         }
-        PushTarget::Tag(name) => args.push(format!("refs/tags/{}", plain(name)?)),
+        PushTarget::Tag(name) | PushTarget::DeleteTag(name) => {
+            args.push(format!("refs/tags/{}", plain(name)?));
+        }
+        PushTarget::AllTags => {}
     }
     Ok(GitCommand::write(args))
 }

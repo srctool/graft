@@ -4,14 +4,32 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod changelists;
+mod compare;
+mod conflict;
 mod contrib;
 pub mod error;
 pub mod frame;
 mod hosting;
+mod ignore;
+mod integrate;
+mod issues;
 mod mcp;
 mod methods;
+mod oplog;
+mod profile;
+mod pulls;
+mod reflog;
+mod refs;
 pub mod server;
+mod shelf;
+mod snapshots;
+mod ssh;
+mod stash;
+mod submodules;
 pub mod wire;
+mod work;
+mod worktrees;
 
 pub use server::{serve, Server};
 
@@ -25,6 +43,7 @@ pub const METHODS: &[&str] = &[
     "graft.status",
     "graft.diff",
     "graft.file",
+    "graft.file.image",
     "graft.stage",
     "graft.unstage",
     "graft.commit",
@@ -33,9 +52,129 @@ pub const METHODS: &[&str] = &[
     "graft.pull",
     "graft.push",
     "graft.branches",
+    "graft.profile.list",
+    "graft.profile.save",
+    "graft.profile.delete",
+    "graft.profile.apply",
+    "graft.profile.pin",
+    "graft.profile.dropLocal",
+    "graft.ssh.keys",
+    "graft.ssh.generate",
+    "graft.ssh.add",
+    "graft.ssh.test",
+    "graft.ssh.scan",
+    "graft.ssh.trust",
+    "graft.worktree.details",
+    "graft.worktree.add",
+    "graft.worktree.move",
+    "graft.worktree.lock",
+    "graft.worktree.remove",
+    "graft.worktree.prune",
+    "graft.worktree.repair",
+    "graft.submodule.list",
+    "graft.submodule.update",
+    "graft.submodule.sync",
+    "graft.submodule.add",
+    "graft.submodule.remove",
+    "graft.submodule.set",
+    "graft.submodule.stage",
+    "graft.pulls.review",
+    "graft.pulls.merge",
+    "graft.pulls.create",
+    "graft.pulls.checkout",
+    "graft.issues.create",
+    "graft.issues.comment",
+    "graft.issues.update",
+    "graft.issues.startWork",
+    "graft.work.list",
+    "graft.work.notifications",
+    "graft.work.markRead",
     "graft.checkout",
+    "graft.shelf.list",
+    "graft.shelf.files",
+    "graft.shelf.shelve",
+    "graft.shelf.restore",
+    "graft.shelf.toBranch",
+    "graft.shelf.rename",
+    "graft.shelf.merge",
+    "graft.shelf.delete",
+    "graft.shelf.undelete",
+    "graft.shelf.export",
+    "graft.shelf.import",
+    "graft.stash.list",
+    "graft.stash.files",
+    "graft.stash.push",
+    "graft.stash.pushSelection",
+    "graft.stash.apply",
+    "graft.stash.drop",
+    "graft.stash.clear",
+    "graft.stash.restore",
+    "graft.stash.branch",
+    "graft.stash.rename",
+    "graft.conflict.read",
+    "graft.conflict.take",
+    "graft.conflict.resolve",
+    "graft.conflict.mergetool",
+    "graft.rebase.plan",
+    "graft.rebase.interactive",
+    "graft.merge",
+    "graft.rebase",
+    "graft.cherryPick",
+    "graft.revert",
+    "graft.reset",
+    "graft.reset.preview",
+    "graft.operation.status",
+    "graft.operation.resume",
+    "graft.tags",
+    "graft.branch.create",
+    "graft.branch.rename",
+    "graft.branch.delete",
+    "graft.branch.upstream",
+    "graft.branch.deleteRemote",
+    "graft.tag.create",
+    "graft.tag.delete",
+    "graft.tag.checkout",
+    "graft.tag.push",
+    "graft.tag.deleteRemote",
+    "graft.worktree.list",
     "graft.graph",
+    "graft.graph.find",
     "graft.commit.details",
+    "graft.oplog.list",
+    "graft.undo",
+    "graft.redo",
+    "graft.ignore.preview",
+    "graft.ignore.add",
+    "graft.ignore.untrack",
+    "graft.ignore.why",
+    "graft.ignore.read",
+    "graft.ignore.save",
+    "graft.ignore.templates",
+    "graft.ignore.template",
+    "graft.clean.list",
+    "graft.clean.run",
+    "graft.compare",
+    "graft.compare.patch",
+    "graft.reflog.list",
+    "graft.reflog.lost",
+    "graft.reflog.rewrites",
+    "graft.reflog.dismiss",
+    "graft.reflog.branch",
+    "graft.reflog.checkout",
+    "graft.reflog.restore",
+    "graft.changelists.get",
+    "graft.changelists.setMode",
+    "graft.changelists.create",
+    "graft.changelists.edit",
+    "graft.changelists.delete",
+    "graft.changelists.activate",
+    "graft.changelists.move",
+    "graft.changelists.commit",
+    "graft.history.list",
+    "graft.history.files",
+    "graft.history.snapshot",
+    "graft.history.restore",
+    "graft.discard",
     "graft.hosting.account",
     "graft.hosting.signIn",
     "graft.hosting.signOut",

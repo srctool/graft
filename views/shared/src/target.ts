@@ -25,6 +25,10 @@ export interface Target {
   side: Side;
   /** Git doesn't track the file yet, so the working tree side has no diff. */
   untracked?: boolean;
+  /** The file is in conflict: it opens in the merge editor. */
+  conflict?: boolean;
+  /** The shelf the commit side is, so hunks and lines of it can be restored. */
+  shelf?: string;
 }
 
 /** Joins a folder under the project root into a root URI, one encoded segment at a time. */
@@ -60,6 +64,21 @@ export function diffUri(
   return `${base}${path}?${query}`;
 }
 
+/** A conflicted file, opened in the merge editor: a worktree diff URI with `conflict=1`. */
+export function conflictUri(root: string, file: { path: string; pathB64?: string | undefined }, folder = ""): string {
+  return `${diffUri(root, file, "worktree", folder)}&conflict=1`;
+}
+
+/** A file of a shelf: the diff of its commit, with `shelf=<id>`. */
+export function shelfUri(
+  root: string,
+  file: { path: string; pathB64?: string | undefined },
+  commit: string,
+  shelf: string,
+): string {
+  return `${diffUri(root, file, { commit })}&shelf=${encodeURIComponent(shelf)}`;
+}
+
 /** The target a URI names, or `null` when it is not a diff of a file in a project. */
 export function parseDiffUri(uri: string): Target | null {
   let url: URL;
@@ -87,6 +106,8 @@ export function parseDiffUri(uri: string): Target | null {
     ...(pathB64 ? { pathB64 } : {}),
     side,
     ...(url.searchParams.get("untracked") === "1" ? { untracked: true } : {}),
+    ...(url.searchParams.get("conflict") === "1" ? { conflict: true } : {}),
+    ...(url.searchParams.get("shelf") ? { shelf: url.searchParams.get("shelf") as string } : {}),
   };
 }
 
@@ -152,10 +173,10 @@ function parseNumbered(uri: string, name: "pull" | "issue"): PullTarget | null {
 export const parsePullUri = (uri: string): PullTarget | null => parseNumbered(uri, "pull");
 export const parseIssueUri = (uri: string): IssueTarget | null => parseNumbered(uri, "issue");
 
-/** The two lists that have a command and an opener of their own. */
-export type ListName = "pulls" | "issues";
+/** The lists that have a command and an opener of their own. */
+export type ListName = "pulls" | "issues" | "history" | "reflog" | "compare" | "work";
 
-/** The list a URI asks for, `croft://local/<id>/?pulls=open` or `?issues=open`; `null` when it is something else. */
+/** The list a URI asks for, `croft://local/<id>/?pulls=open`, `?issues=open`, `?history=open`, `?reflog=open` or `?compare=open`; `null` when it is something else. */
 export function parseListUri(uri: string): ListName | null {
   let url: URL;
   try {
@@ -164,5 +185,9 @@ export function parseListUri(uri: string): ListName | null {
     return null;
   }
   if (url.protocol !== "croft:" || url.pathname.split("/").filter((part) => part !== "").length !== 1) return null;
-  return (["pulls", "issues"] as const).find((list) => url.searchParams.get(list) === "open") ?? null;
+  return (
+    (["pulls", "issues", "history", "reflog", "compare", "work"] as const).find(
+      (list) => url.searchParams.get(list) === "open",
+    ) ?? null
+  );
 }

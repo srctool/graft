@@ -9,7 +9,7 @@
  * a blocked commit through.
  */
 
-import { ERRORS, type Finding, type GraftMethods } from "@srctool/graft-protocol";
+import { type Changelists, ERRORS, type Finding, type GraftMethods, type PathRef } from "@srctool/graft-protocol";
 import { pathRef, RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { type Problem, problemOf } from "./store.ts";
 
@@ -30,6 +30,8 @@ export interface CommitState {
   busy: boolean;
   error: Problem | null;
   notice: string | null;
+  /** While the repository shows changelists: the one the box commits, and the ones to choose from. */
+  list: { id: number; files: number; choices: { id: number; name: string }[] } | null;
 }
 
 export function messageOf(summary: string, description: string): string {
@@ -49,9 +51,11 @@ export function summaryHint(summary: string): string | null {
 /** Why Commit can't be pressed, or null when it can. */
 export function blockedReason(s: CommitState): string | null {
   if (s.busy) return "A commit is running.";
-  if (s.staged === 0 && !s.amend) return "Stage changes to commit them.";
+  if (s.list) {
+    if (s.list.files === 0 && !s.amend) return "This changelist has no changes.";
+  } else if (s.staged === 0 && !s.amend) return "Stage changes to commit them.";
   if (s.summary.trim() === "" && !s.amend) return "Write a summary for the commit.";
-  const blocking = s.findings.filter((f) => f.severity === "block").length;
+  const blocking = s.findings.filter((f) => f.severity === "block" && !s.allowed.has(f.fingerprint)).length;
   if (blocking > 0) return `${blocking} ${blocking === 1 ? "finding blocks" : "findings block"} this commit.`;
   return null;
 }
@@ -76,7 +80,17 @@ export class CommitStore {
     busy: false,
     error: null,
     notice: null,
+    list: null,
   };
+  #lists: Changelists | null = null;
+  /** The list the user picked; without one the box follows the active list. */
+  #picked: number | null = null;
+  /** The message written for the staging area, kept while changelists are shown. */
+  #staging = { summary: "", description: "" };
+  /** The draft as the sidecar has it, so an unchanged one is not written again. */
+  #draft = "";
+  /** Which of a list's files its commit takes; null for all of them. */
+  #included: (id: number) => PathRef[] | null = () => null;
 
   /** `changed` reloads the changes list after the box changed the index or made a commit. */
   constructor(sidecar: Sidecar, root: string, changed: () => Promise<void>) {
@@ -109,6 +123,66 @@ export class CommitStore {
   #set(patch: Partial<CommitState>): void {
     this.#state = { ...this.#state, ...patch };
     for (const listener of this.#listeners) listener(this.#state);
+  }
+
+  /** Called with every reload of the changes list. */
+  lists(lists: Changelists | null, included: (id: number) => PathRef[] | null = () => null): void {
+    this.#lists = lists;
+    this.#included = included;
+    this.#target();
+  }
+
+  async pickList(id: number): Promise<void> {
+    await this.saveDraft();
+    this.#picked = id;
+    this.#target();
+  }
+
+  #target(): void {
+    const lists = this.#lists;
+    const was = this.#state.list;
+    if (!lists?.enabled) {
+      if (!was) return;
+      this.#picked = null;
+      this.#set({ list: null, ...this.#staging, findings: [], allowed: new Set() });
+      void this.check();
+      return;
+    }
+    const find = (id: number | null) => lists.lists.find((l) => l.id === id);
+    const list = find(this.#picked) ?? find(lists.active);
+    if (!list) return;
+    const next = {
+      id: list.id,
+      files: this.#included(list.id)?.length ?? list.files.length,
+      choices: lists.lists.map((l) => ({ id: l.id, name: l.name })),
+    };
+    if (was?.id === list.id) {
+      if (JSON.stringify(was) !== JSON.stringify(next)) this.#set({ list: next });
+      return;
+    }
+    if (!was) this.#staging = { summary: this.#state.summary, description: this.#state.description };
+    // The message of the list left behind is saved before its fields are replaced.
+    else void this.saveDraft();
+    this.#checking += 1;
+    this.#draft = list.draft;
+    const [summary = "", ...rest] = list.draft.split("\n");
+    const description = rest.join("\n").replace(/^\n+/, "");
+    this.#set({ list: next, summary, description, amend: false, findings: [], allowed: new Set() });
+  }
+
+  /** Writes the box's message to the list it belongs to. */
+  async saveDraft(): Promise<void> {
+    const { list, summary, description, amend } = this.#state;
+    // An amend shows the last commit's message, which is not the list's draft.
+    if (!list || amend) return;
+    const draft = messageOf(summary, description);
+    if (draft === this.#draft) return;
+    this.#draft = draft;
+    try {
+      await this.#call("graft.changelists.edit", { root: this.#root, id: list.id, draft });
+    } catch (error) {
+      this.#set({ error: problemOf(error) });
+    }
   }
 
   setSummary(summary: string): void {
@@ -148,6 +222,8 @@ export class CommitStore {
 
   async check(): Promise<void> {
     const mine = ++this.#checking;
+    // A list is not in the index: the sidecar checks it when it commits, and its findings stay until then.
+    if (this.#state.list) return;
     if (this.#state.staged === 0) {
       this.#set({ findings: [] });
       return;
@@ -189,23 +265,31 @@ export class CommitStore {
     await this.#changed();
   }
 
-  async commit(): Promise<void> {
+  /** Commits, and says whether it did. */
+  async commit(): Promise<boolean> {
     const s = this.#state;
+    let done = false;
     const why = blockedReason(s);
     if (why) {
       // The sidecar refuses too; this keeps the round trip and tells the user why.
       this.#set({ error: { message: why, code: "GRAFT-V-COMMIT-BLOCKED", detail: null } });
-      return;
+      return false;
     }
     this.#set({ busy: true, error: null, notice: null });
     try {
-      const { commit } = await this.#call("graft.commit", {
+      const request = {
         root: this.#root,
         message: messageOf(s.summary, s.description),
         amend: s.amend,
         signoff: s.signoff,
         allow: [...s.allowed],
-      });
+      };
+      const files = s.list ? this.#included(s.list.id) : null;
+      const { commit } = s.list
+        ? await this.#call("graft.changelists.commit", { ...request, id: s.list.id, ...(files ? { files } : {}) })
+        : await this.#call("graft.commit", request);
+      this.#draft = "";
+      done = true;
       this.#set({
         summary: "",
         description: "",
@@ -225,5 +309,6 @@ export class CommitStore {
       this.#set({ busy: false });
     }
     await this.#changed();
+    return done;
   }
 }

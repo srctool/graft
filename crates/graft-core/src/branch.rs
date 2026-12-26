@@ -69,6 +69,8 @@ pub enum BranchError {
     /// The branch is checked out in another working tree; open that one instead.
     #[error("the branch is checked out in another worktree")]
     InOtherWorktree { path: Option<String> },
+    #[error("a signed tag needs a message")]
+    TagMessage,
 }
 
 // ---------------------------------------------------------------- listing
@@ -402,7 +404,7 @@ fn worktree_path() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?:checked out|used by worktree) at '([^']*)'").unwrap())
 }
 
-fn classify(error: GitError, name: &str) -> BranchError {
+pub(crate) fn classify(error: GitError, name: &str) -> BranchError {
     if let GitError::Failed { stderr, .. } = &error {
         let text = String::from_utf8_lossy(stderr);
         if text.contains("already exists") {

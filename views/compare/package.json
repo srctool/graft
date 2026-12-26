@@ -1,0 +1,17 @@
+{
+  "name": "@srctool/graft-compare",
+  "version": "0.0.0",
+  "description": "The compare view: two revisions, their commits, files and conflicts",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

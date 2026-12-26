@@ -65,6 +65,24 @@ pub fn read_file_text(
     path: &GitPath,
     cancel: &CancelToken,
 ) -> Result<FileText, FileError> {
+    let bytes = read_file_bytes(runner, cwd, source, path, cancel)?;
+    let size = bytes.len() as u64;
+    let text = String::from_utf8(bytes).map_err(|_| FileError::NotText)?;
+    let text = match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    };
+    Ok(FileText { text, size })
+}
+
+/// Reads `path` on `source` as it is stored, with the same checks and limit as [`read_file_text`].
+pub fn read_file_bytes(
+    runner: &GitRunner,
+    cwd: &Path,
+    source: &FileSource,
+    path: &GitPath,
+    cancel: &CancelToken,
+) -> Result<Vec<u8>, FileError> {
     if path
         .as_bytes()
         .split(|b| *b == b'/')
@@ -85,13 +103,7 @@ pub fn read_file_text(
             read_object(runner, cwd, list_commit(commit, path), path, cancel)?
         }
     };
-    let size = bytes.len() as u64;
-    let text = String::from_utf8(bytes).map_err(|_| FileError::NotText)?;
-    let text = match text.strip_prefix('\u{feff}') {
-        Some(rest) => rest.to_owned(),
-        None => text,
-    };
-    Ok(FileText { text, size })
+    Ok(bytes)
 }
 
 fn read_worktree(cwd: &Path, path: &GitPath) -> Result<Vec<u8>, FileError> {

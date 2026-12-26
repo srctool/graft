@@ -57,7 +57,7 @@ test("the history lists commits newest first with their refs, drawn on the canva
   try {
     const list = view.getByRole("listbox", { name: "Commits" });
     await expect(list).toBeVisible();
-    const options = view.getByRole("option");
+    const options = view.getByRole("listbox", { name: "Commits" }).getByRole("option");
     await expect(options).toHaveCount(5);
     // Newest first: the merge, with the branch it is on and the tag.
     await expect(options.nth(0)).toHaveAccessibleName(
@@ -65,8 +65,12 @@ test("the history lists commits newest first with their refs, drawn on the canva
     );
     await expect(options.nth(0)).toHaveAttribute("aria-posinset", "1");
     await expect(options.nth(0)).toHaveAttribute("aria-setsize", "5");
-    await expect(view.getByRole("option", { name: /^initial,/ })).toBeVisible();
-    await expect(view.getByRole("option", { name: /^Feature work,.*feature,/ })).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^initial,/ }),
+    ).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Feature work,.*feature,/ }),
+    ).toBeVisible();
     expect(await painted(view)).toBeGreaterThan(500);
   } finally {
     await host.close();
@@ -79,13 +83,18 @@ test("clicking a commit shows its details; the arrow keys, Home and End move the
   try {
     const details = view.getByRole("complementary", { name: "Commit details" });
     await expect(details.getByText("Select a commit to see its details.")).toBeVisible();
-    await view.getByRole("option", { name: /^Add b,/ }).click();
+    await view
+      .getByRole("listbox", { name: "Commits" })
+      .getByRole("option", { name: /^Add b,/ })
+      .click();
     await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
     await expect(details.getByText("A longer explanation")).toBeVisible();
     await expect(details.getByText("Graft Test <test@example.invalid>")).toBeVisible();
     await expect(details.getByRole("list", { name: "Changed files" }).getByRole("listitem")).toHaveCount(1);
     await expect(details.getByRole("listitem", { name: "b.txt, Added, +1 −0" })).toBeVisible();
-    await expect(view.getByRole("option", { name: /^Add b,/ })).toHaveAttribute("aria-selected", "true");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Add b,/ }),
+    ).toHaveAttribute("aria-selected", "true");
 
     // Keyboard: the list has the focus after the click.
     await page.keyboard.press("ArrowUp");
@@ -111,7 +120,10 @@ test("a merge commit lists both parents and, against its first parent, the files
   const repo = historyRepo();
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("option", { name: /^Merge feature,/ }).click();
+    await view
+      .getByRole("listbox", { name: "Commits" })
+      .getByRole("option", { name: /^Merge feature,/ })
+      .click();
     const details = view.getByRole("complementary", { name: "Commit details" });
     await expect(details.getByRole("heading", { name: "Merge feature" })).toBeVisible();
     const parents = repo
@@ -133,18 +145,27 @@ test("a commit made outside Graft shows up with no refresh, and the selection st
   const repo = historyRepo();
   const { host, view } = await open(page, repo);
   try {
-    await view.getByRole("option", { name: /^Add b,/ }).click();
+    await view
+      .getByRole("listbox", { name: "Commits" })
+      .getByRole("option", { name: /^Add b,/ })
+      .click();
     const details = view.getByRole("complementary", { name: "Commit details" });
     await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
     repo.write("e.txt", "e\n");
     repo.git("add", "e.txt");
     repo.git("commit", "-q", "-m", "From a terminal");
     host.fsChanged([".git/refs/heads/main", "e.txt"]);
-    await expect(view.getByRole("option", { name: /^From a terminal,/ })).toBeVisible();
-    await expect(view.getByRole("option")).toHaveCount(6);
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^From a terminal,/ }),
+    ).toBeVisible();
+    await expect(view.getByRole("listbox", { name: "Commits" }).getByRole("option")).toHaveCount(6);
     // Same commit still selected, one row lower.
-    await expect(view.getByRole("option", { name: /^Add b,/ })).toHaveAttribute("aria-selected", "true");
-    await expect(view.getByRole("option", { name: /^From a terminal,/ })).toHaveAttribute("aria-selected", "false");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Add b,/ }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^From a terminal,/ }),
+    ).toHaveAttribute("aria-selected", "false");
   } finally {
     await host.close();
   }
@@ -158,17 +179,23 @@ test("a long history is read in windows: End loads the last one and the list say
   const { host, view } = await open(page, repo);
   try {
     const list = view.getByRole("listbox", { name: "Commits" });
-    await expect(view.getByRole("option", { name: /^bulk 600,/ })).toHaveAttribute("aria-setsize", "601");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^bulk 600,/ }),
+    ).toHaveAttribute("aria-setsize", "601");
     // Only the rows in view are in the page, not 601.
-    expect(await view.getByRole("option").count()).toBeLessThan(40);
+    expect(await view.getByRole("listbox", { name: "Commits" }).getByRole("option").count()).toBeLessThan(40);
     await list.focus();
     await page.keyboard.press("End");
-    await expect(view.getByRole("option", { name: /^initial,/ })).toHaveAttribute("aria-selected", "true");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^initial,/ }),
+    ).toHaveAttribute("aria-selected", "true");
     await expect(
       view.getByRole("complementary", { name: "Commit details" }).getByRole("heading", { name: "initial" }),
     ).toBeVisible();
     await page.keyboard.press("Home");
-    await expect(view.getByRole("option", { name: /^bulk 600,/ })).toHaveAttribute("aria-selected", "true");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^bulk 600,/ }),
+    ).toHaveAttribute("aria-selected", "true");
     expect(host.calls.filter((c) => c === "graft.graph").length).toBeGreaterThanOrEqual(3);
   } finally {
     await host.close();
@@ -180,7 +207,7 @@ test("a repository with no commits says so", async ({ page }) => {
   const { host, view } = await open(page, repo);
   try {
     await expect(view.getByText("No commits yet.")).toBeVisible();
-    await expect(view.getByRole("option")).toHaveCount(0);
+    await expect(view.getByRole("listbox", { name: "Commits" }).getByRole("option")).toHaveCount(0);
   } finally {
     await host.close();
   }
@@ -197,7 +224,7 @@ test("a failed read shows the code and Retry reads again", async ({ page }) => {
     await expect(view.getByRole("alert")).toContainText("The history couldn't be read.");
     await expect(view.getByRole("alert")).toContainText("GIT-X-RUN-FAIL");
     await view.getByRole("button", { name: "Retry" }).click();
-    await expect(view.getByRole("option")).toHaveCount(5);
+    await expect(view.getByRole("listbox", { name: "Commits" }).getByRole("option")).toHaveCount(5);
   } finally {
     await host.close();
   }
@@ -211,22 +238,37 @@ test("the history follows a project switch, and each project keeps its own selec
   two.git("commit", "-q", "-m", "Second project work");
   const { host, view } = await open(page, one, { q: two });
   try {
-    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
-    await view.getByRole("option", { name: /^Add b,/ }).click();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Merge feature,/ }),
+    ).toBeVisible();
+    await view
+      .getByRole("listbox", { name: "Commits" })
+      .getByRole("option", { name: /^Add b,/ })
+      .click();
     const details = view.getByRole("complementary", { name: "Commit details" });
     await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
 
     // The user selects a tab of project q: its history, with nothing selected.
     host.projectActivated("q");
-    await expect(view.getByRole("option", { name: /^Second project work,/ })).toBeVisible();
-    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toHaveCount(0);
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Second project work,/ }),
+    ).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Merge feature,/ }),
+    ).toHaveCount(0);
     await expect(details.getByText("Select a commit to see its details.")).toBeVisible();
 
     // And back to p: its history, and the commit selected as it was left.
     host.projectActivated("p");
-    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
-    await expect(view.getByRole("option", { name: /^Second project work,/ })).toHaveCount(0);
-    await expect(view.getByRole("option", { name: /^Add b,/ })).toHaveAttribute("aria-selected", "true");
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Merge feature,/ }),
+    ).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Second project work,/ }),
+    ).toHaveCount(0);
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Add b,/ }),
+    ).toHaveAttribute("aria-selected", "true");
     await expect(details.getByRole("heading", { name: "Add b" })).toBeVisible();
   } finally {
     await host.close();
@@ -240,15 +282,63 @@ test("a commit made in the project on screen shows; one made in the other projec
   const two = makeRepo({ "x.txt": "x\n" });
   const { host, view } = await open(page, one, { q: two });
   try {
-    await expect(view.getByRole("option", { name: /^Merge feature,/ })).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Merge feature,/ }),
+    ).toBeVisible();
     host.projectActivated("q");
-    await expect(view.getByRole("option", { name: /^initial,/ })).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^initial,/ }),
+    ).toBeVisible();
     // A commit in q, while q is on screen, and the refs moved: its history follows.
     two.write("z.txt", "z\n");
     two.git("add", "z.txt");
     two.git("commit", "-q", "-m", "Added while shown");
     host.fsChanged(["z.txt"], "q");
-    await expect(view.getByRole("option", { name: /^Added while shown,/ })).toBeVisible();
+    await expect(
+      view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^Added while shown,/ }),
+    ).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});
+
+test("a commit is reverted from its details, and two marked ones are offered together", async ({ page }) => {
+  const repo = historyRepo();
+  const { host, view } = await open(page, repo);
+  try {
+    const details = view.getByRole("complementary", { name: "Commit details" });
+    const commits = view.getByRole("listbox", { name: "Commits" });
+    await commits.getByRole("option", { name: /^Main work,/ }).click();
+    await details.getByRole("button", { name: "Revert", exact: true }).click();
+    await expect.poll(() => repo.git("log", "-1", "--format=%s").trim()).toBe('Revert "Main work"');
+
+    await commits.getByRole("option", { name: /^Add b,/ }).click();
+    await commits.getByRole("option", { name: /^initial,/ }).click({ modifiers: ["Meta"] });
+    await expect(details.getByRole("button", { name: "Cherry-pick 2 commits" })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Reset the current branch here" })).toHaveCount(0);
+  } finally {
+    await host.close();
+  }
+});
+
+test("an interactive rebase drops one commit and rewords another", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "a\n" });
+  for (const name of ["one", "two", "three"]) {
+    repo.write(`${name}.txt`, name);
+    repo.git("add", ".");
+    repo.git("commit", "-q", "-m", name);
+  }
+  const { host, view } = await open(page, repo);
+  try {
+    const details = view.getByRole("complementary", { name: "Commit details" });
+    await view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^one,/ }).click();
+    await details.getByRole("button", { name: "Interactive rebase from here" }).click();
+    const editor = details.getByRole("group", { name: "Interactive rebase" });
+    await editor.getByRole("combobox", { name: "What to do with two" }).selectOption("drop");
+    await editor.getByRole("combobox", { name: "What to do with three" }).selectOption("reword");
+    await editor.getByRole("textbox", { name: "Message for three" }).fill("third, reworded");
+    await editor.getByRole("button", { name: "Start rebase" }).click();
+    await expect.poll(() => repo.git("log", "-2", "--format=%s")).toBe("third, reworded\none\n");
   } finally {
     await host.close();
   }

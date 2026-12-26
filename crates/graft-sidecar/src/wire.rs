@@ -13,12 +13,15 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use graft_core::branch::{Branch, BranchKind};
+use graft_core::changelists::Changelists;
 use graft_core::diff::{ChangedFile, FileDiff, FileStatus, Hunk, LineKind};
 use graft_core::guard::Check;
+use graft_core::history::{Entry, Since};
 use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
 use graft_core::session::{Operation, Snapshot};
-use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
+use graft_core::status::{ChangeKind, ConflictKind, Head, StatusTree};
 use graft_core::text::GitPath;
+use graft_core::worktree::Worktree;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -212,6 +215,120 @@ pub struct SelectionItem {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HistoryListParams {
+    pub root: String,
+    #[serde(default = "default_history_limit")]
+    pub limit: usize,
+}
+
+fn default_history_limit() -> usize {
+    100
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotNowParams {
+    pub root: String,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetModeParams {
+    pub root: String,
+    pub enabled: bool,
+    /// Turning changelists off: stage the active list's files.
+    #[serde(default)]
+    pub stage_active: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateListParams {
+    pub root: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditListParams {
+    pub root: String,
+    pub id: u32,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub draft: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListIdParams {
+    pub root: String,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveFilesParams {
+    pub root: String,
+    pub files: Vec<PathRef>,
+    pub to: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitListParams {
+    pub root: String,
+    pub id: u32,
+    /// Only these of the list's files; all of them when absent.
+    #[serde(default)]
+    pub files: Option<Vec<PathRef>>,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub amend: bool,
+    #[serde(default)]
+    pub signoff: bool,
+    #[serde(default)]
+    pub no_verify: bool,
+    #[serde(default)]
+    pub allow: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryFilesParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreParams {
+    pub root: String,
+    pub id: String,
+    /// Empty: the whole tree.
+    #[serde(default)]
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscardParams {
+    pub root: String,
+    pub files: Vec<PathRef>,
+    /// Back to the last commit, staged changes too.
+    #[serde(default)]
+    pub to_head: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StageParams {
     pub root: String,
     pub selection: Vec<SelectionItem>,
@@ -297,6 +414,481 @@ pub struct PushParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BranchCreateParams {
+    pub root: String,
+    pub name: String,
+    #[serde(default)]
+    pub start: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchRenameParams {
+    pub root: String,
+    pub name: String,
+    pub to: String,
+    pub on_remote: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchDeleteParams {
+    pub root: String,
+    pub name: String,
+    pub force: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchUpstreamParams {
+    pub root: String,
+    pub name: String,
+    #[serde(default)]
+    pub upstream: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBranchParams {
+    pub root: String,
+    pub remote: String,
+    pub name: String,
+    pub expected: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagCreateParams {
+    pub root: String,
+    pub name: String,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub message: Option<String>,
+    pub sign: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagParams {
+    pub root: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagPushParams {
+    pub root: String,
+    pub remote: String,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRemoteParams {
+    pub root: String,
+    pub remote: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeParams {
+    pub root: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub no_ff: bool,
+    pub squash: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseParams {
+    pub root: String,
+    pub onto: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitsParams {
+    pub root: String,
+    pub commits: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetParams {
+    pub root: String,
+    pub target: String,
+    pub mode: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPreviewParams {
+    pub root: String,
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationParams {
+    pub root: String,
+    pub action: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebasePlanParams {
+    pub root: String,
+    pub from: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseStep {
+    pub id: String,
+    pub action: String,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseInteractiveParams {
+    pub root: String,
+    pub from: String,
+    pub head: String,
+    pub steps: Vec<RebaseStep>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictParams {
+    pub root: String,
+    pub file: PathRef,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictTakeParams {
+    pub root: String,
+    pub file: PathRef,
+    pub side: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictResolveParams {
+    pub root: String,
+    pub file: PathRef,
+    pub content: String,
+    /// The result as the editor was opened.
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashPushParams {
+    pub root: String,
+    #[serde(default)]
+    pub message: Option<String>,
+    #[serde(default)]
+    pub include_untracked: bool,
+    #[serde(default)]
+    pub keep_index: bool,
+    #[serde(default)]
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashSelectionParams {
+    pub root: String,
+    pub selection: Vec<SelectionItem>,
+    #[serde(default = "default_context")]
+    pub context: u32,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashApplyParams {
+    pub root: String,
+    pub id: String,
+    #[serde(default)]
+    pub pop: bool,
+    #[serde(default)]
+    pub index: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashBranchParams {
+    pub root: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashRenameParams {
+    pub root: String,
+    pub id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelveParams {
+    pub root: String,
+    pub selection: Vec<SelectionItem>,
+    #[serde(default = "default_context")]
+    pub context: u32,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub changelist: Option<String>,
+    #[serde(default)]
+    pub keep: bool,
+    #[serde(default)]
+    pub allow_large: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfRestoreParams {
+    pub root: String,
+    pub id: String,
+    #[serde(default)]
+    pub selection: Vec<SelectionItem>,
+    #[serde(default = "default_context")]
+    pub context: u32,
+    #[serde(default)]
+    pub remove: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfNameParams {
+    pub root: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfRenameParams {
+    pub root: String,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfMergeParams {
+    pub root: String,
+    pub id: String,
+    pub other: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfImportParams {
+    pub root: String,
+    pub name: String,
+    pub patch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileInput {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    pub user_name: String,
+    pub user_email: String,
+    #[serde(default)]
+    pub signing: graft_core::profile::SigningFormat,
+    #[serde(default)]
+    pub signing_key: String,
+    #[serde(default)]
+    pub ssh_key: String,
+    #[serde(default)]
+    pub rules: Vec<graft_core::profile::Rule>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSaveParams {
+    pub root: String,
+    pub profile: ProfileInput,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileParams {
+    pub root: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileApplyParams {
+    pub root: String,
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilePinParams {
+    pub root: String,
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshGenerateParams {
+    pub name: String,
+    pub comment: String,
+    pub passphrase: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshAddParams {
+    pub path: String,
+    pub passphrase: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshTestParams {
+    pub host: String,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshHostParams {
+    pub host: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshTrustParams {
+    pub host: String,
+    pub line: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeAddParams {
+    pub root: String,
+    pub mode: String,
+    pub name: String,
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeMoveParams {
+    pub root: String,
+    pub path: String,
+    pub to: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeLockParams {
+    pub root: String,
+    pub path: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeRemoveParams {
+    pub root: String,
+    pub path: String,
+    #[serde(default)]
+    pub force: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeRepairParams {
+    pub root: String,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleUpdateParams {
+    pub root: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub remote: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleAddParams {
+    pub root: String,
+    pub url: String,
+    pub path: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmodulePathParams {
+    pub root: String,
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleSetParams {
+    pub root: String,
+    pub path: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]
@@ -305,7 +897,7 @@ pub struct CheckoutParams {
     pub create_from: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphFilter {
     /// Only what these refs reach (solo); when empty, every ref except `hidden`.
@@ -313,6 +905,9 @@ pub struct GraphFilter {
     pub refs: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
+    /// Follow only the first parent of each merge.
+    #[serde(default)]
+    pub first_parent: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -328,6 +923,154 @@ pub struct GraphParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GraphFindParams {
+    pub root: String,
+    /// `message`, `author`, `path`, `content`, `hash` or `authorType`.
+    pub kind: String,
+    pub query: String,
+    #[serde(default)]
+    pub filter: Option<GraphFilter>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogListParams {
+    pub root: String,
+    /// `HEAD` or `refs/heads/…`; every one of them when absent.
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub from: usize,
+    pub count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogBranchParams {
+    pub root: String,
+    pub name: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogCheckoutParams {
+    pub root: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogRestoreParams {
+    pub root: String,
+    pub branch: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogDismissParams {
+    pub root: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareParams {
+    pub root: String,
+    pub base: String,
+    pub target: String,
+    /// The trees as they are now, rather than what the target changed since the merge base.
+    #[serde(default)]
+    pub direct: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComparePatchParams {
+    pub root: String,
+    pub base: String,
+    pub target: String,
+    #[serde(default)]
+    pub direct: bool,
+    pub file: PathRef,
+    /// Where the file was before a rename.
+    #[serde(default)]
+    pub old_file: Option<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnorePreviewParams {
+    pub root: String,
+    pub pattern: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreAddParams {
+    pub root: String,
+    pub pattern: String,
+    /// `repository`, `exclude` or `global`.
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreReadParams {
+    pub root: String,
+    /// `repository`, `exclude` or `global`.
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreTemplateParams {
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoreSaveParams {
+    pub root: String,
+    pub target: String,
+    pub content: String,
+    /// The text the editor was opened with.
+    pub before: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnorePathParams {
+    pub root: String,
+    pub file: PathRef,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanListParams {
+    pub root: String,
+    /// `no`, `also` or `only`.
+    pub ignored: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanRunParams {
+    pub root: String,
+    pub ignored: String,
+    pub files: Vec<PathRef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpLogListParams {
+    pub root: String,
+    pub limit: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DetailsParams {
     pub root: String,
     pub hash: String,
@@ -335,7 +1078,7 @@ pub struct DetailsParams {
 
 // ---------------------------------------------------------------- results
 
-fn operation_name(operation: Operation) -> &'static str {
+pub(crate) fn operation_name(operation: Operation) -> &'static str {
     match operation {
         Operation::Merge => "merge",
         Operation::Rebase => "rebase",
@@ -411,7 +1154,19 @@ pub fn status_json(tree: &StatusTree, status_version: u64) -> Value {
                     file
                 })
                 .collect();
-            let mut group = json!({ "files": files });
+            let (branch, head) = match &copy.status.head {
+                Some(Head::Branch { name, commit }) => (Some(name.clone()), commit.clone()),
+                Some(Head::Detached { commit }) => (None, Some(commit.clone())),
+                None => (None, None),
+            };
+            let upstream = copy.status.upstream.as_ref().filter(|u| !u.gone);
+            let mut group = json!({
+                "files": files,
+                "branch": branch,
+                "head": head,
+                "ahead": upstream.map(|u| u.ahead),
+                "behind": upstream.map(|u| u.behind),
+            });
             put_path(&mut group, "root", &copy.root);
             group
         })
@@ -526,6 +1281,74 @@ pub fn branches_json(branches: &[Branch], recent: &[String]) -> Value {
     json!({ "recent": recent, "local": pick(BranchKind::Local), "remote": pick(BranchKind::Remote) })
 }
 
+pub fn worktrees_json(list: &[Worktree], current: Option<usize>) -> Value {
+    let items: Vec<Value> = list
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            json!({
+                "path": w.path,
+                "head": w.head,
+                "branch": w.branch,
+                "current": current == Some(i),
+                "main": i == 0,
+                "bare": w.bare,
+                "detached": w.detached,
+                "locked": w.locked,
+                "prunable": w.prunable,
+            })
+        })
+        .collect();
+    json!({ "worktrees": items })
+}
+
+pub fn history_json(entry: &Entry) -> Value {
+    json!({
+        "id": entry.id,
+        "time": entry.time,
+        "trigger": entry.trigger,
+        "label": entry.label,
+        "head": entry.head,
+    })
+}
+
+pub fn changelists_json(enabled: bool, lists: &Changelists) -> Value {
+    let lists_json: Vec<Value> = lists
+        .lists
+        .iter()
+        .map(|list| {
+            let files: Vec<Value> = list
+                .files()
+                .iter()
+                .map(|path| {
+                    let mut file = json!({});
+                    put_path(&mut file, "path", path);
+                    file
+                })
+                .collect();
+            json!({
+                "id": list.id,
+                "name": list.name,
+                "description": list.description,
+                "draft": list.draft,
+                "files": files,
+            })
+        })
+        .collect();
+    json!({ "enabled": enabled, "active": lists.active, "lists": lists_json })
+}
+
+pub fn history_file_json(since: Since, path: &GitPath) -> Value {
+    let change = match since {
+        Since::Modified => "modified",
+        Since::Deleted => "deleted",
+        Since::Added => "added",
+    };
+    let mut object = json!({ "change": change });
+    put_path(&mut object, "path", path);
+    object
+}
+
 pub fn author_type_name(kind: AuthorType) -> &'static str {
     match kind {
         AuthorType::Person => "person",
@@ -556,7 +1379,7 @@ fn signature_status_name(status: SignatureStatus) -> &'static str {
     }
 }
 
-fn changed_file_json(file: &ChangedFile) -> Value {
+pub(crate) fn changed_file_json(file: &ChangedFile) -> Value {
     let mut value = json!({
         "status": file_status_name(file.status),
         "additions": file.additions,

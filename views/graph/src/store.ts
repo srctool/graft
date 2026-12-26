@@ -9,7 +9,7 @@
  * after a reload or after the selection moved on.
  */
 
-import type { DetailsResult, GraphRow, Root, Run } from "@srctool/graft-protocol";
+import type { DetailsResult, GraphParams, GraphRow, Rewrite, Root, Run, SearchKind } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { CHUNK, chunkOf, chunksFor, MAX_CHUNKS, type Range } from "./geometry.ts";
 
@@ -41,6 +41,45 @@ export type Details =
   | { phase: "ready"; hash: string; commit: DetailsResult }
   | { phase: "failed"; hash: string; problem: Problem };
 
+/** What the history is narrowed to (Commit Graph, Filter). */
+export interface Filters {
+  currentOnly: boolean;
+  hideRemotes: boolean;
+  firstParent: boolean;
+  /** Full ref names: with any, only what they reach is shown. */
+  solo: readonly string[];
+  /** Full ref names left out. */
+  hidden: readonly string[];
+}
+
+export const NO_FILTERS: Filters = {
+  currentOnly: false,
+  hideRemotes: false,
+  firstParent: false,
+  solo: [],
+  hidden: [],
+};
+
+/** The filters as `graft.graph` takes them, or nothing when none is on. */
+export function filterOf(f: Filters): GraphParams["filter"] {
+  const refs = f.solo.length > 0 ? [...f.solo] : f.currentOnly ? ["HEAD"] : [];
+  const hidden = [...f.hidden, ...(f.hideRemotes ? ["refs/remotes/*"] : [])];
+  if (refs.length === 0 && hidden.length === 0 && !f.firstParent) return undefined;
+  return { refs, hidden, firstParent: f.firstParent };
+}
+
+export interface Search {
+  kind: SearchKind;
+  query: string;
+  /** Rows that match, as positions in the history shown. */
+  indices: number[];
+  total: number;
+  /** Which match is selected. */
+  at: number;
+  busy: boolean;
+  problem: Problem | null;
+}
+
 export interface State {
   phase: "loading" | "ready" | "failed";
   total: number;
@@ -48,10 +87,21 @@ export interface State {
   widest: number;
   /** The selected row, which the keyboard also acts on. */
   selected: number | null;
+  /** Commits picked out with Ctrl or Cmd, by hash. */
+  marked: ReadonlySet<string>;
   details: Details;
   failure: Problem | null;
   /** Bumps whenever rows arrive, so a view knows to draw again. */
   version: number;
+  filters: Filters;
+  /** Null until something is searched for. */
+  search: Search | null;
+  /** Branches rewritten from outside Graft, to be put back or dismissed. */
+  rewrites: Rewrite[];
+  /** Why the last Restore from the banner didn't happen. */
+  rewriteProblem: Problem | null;
+  /** Open pull requests by head branch. */
+  pulls: ReadonlyMap<string, number>;
 }
 
 export type Move = "next" | "previous" | "first" | "last" | "pageDown" | "pageUp";
@@ -73,14 +123,21 @@ export class GraphStore {
   readonly #listeners = new Set<(state: State) => void>();
   #generation = 0;
   #refsVersion = -1;
+  #searches = 0;
   #state: State = {
     phase: "loading",
     total: 0,
     widest: 1,
     selected: null,
+    marked: new Set(),
     details: { phase: "none" },
     failure: null,
     version: 0,
+    filters: NO_FILTERS,
+    search: null,
+    rewrites: [],
+    rewriteProblem: null,
+    pulls: new Map(),
   };
 
   constructor(sidecar: Sidecar, root: Root, options: StoreOptions = {}) {
@@ -92,6 +149,25 @@ export class GraphStore {
 
   get state(): State {
     return this.#state;
+  }
+
+  /** The open pull requests' head branches, for the badges. Signed out, offline or no remote: none. */
+  async readPulls(): Promise<void> {
+    const pulls = new Map<string, number>();
+    try {
+      const account = await this.#sidecar.call("graft.hosting.account", { root: this.#root as string });
+      if (account.signedIn) {
+        const { target } = await this.#sidecar.call("graft.hosting.repo", { root: this.#root as string });
+        if (target) {
+          const list = await this.#sidecar.call("graft.pulls.list", { repo: target });
+          // A fork's branch of the same name is not this one.
+          for (const pull of list.items) if (!pull.headRepo) pulls.set(pull.headRef, pull.number);
+        }
+      }
+    } catch {
+      // Badges are an extra: the graph says nothing about why there are none.
+    }
+    if (pulls.size > 0 || this.#state.pulls.size > 0) this.#set({ pulls });
   }
 
   subscribe(listener: (state: State) => void): () => void {
@@ -144,6 +220,8 @@ export class GraphStore {
         total,
         widest: Math.max(1, ...first.chunk.rows.map((r) => r.width)),
         selected,
+        // The rows may have moved: what was marked is picked again.
+        marked: new Set(),
         details: selected === null ? { phase: "none" } : this.#state.details,
         failure: null,
         version: this.#state.version + 1,
@@ -159,9 +237,94 @@ export class GraphStore {
     chunk: number,
     generation: number,
   ): Promise<{ chunk: { rows: GraphRow[]; runs: Run[] }; total: number } | null> {
-    const result = await this.#sidecar.call("graft.graph", { root: this.#root, from: chunk * CHUNK, count: CHUNK });
+    const filter = filterOf(this.#state.filters);
+    const result = await this.#sidecar.call("graft.graph", {
+      root: this.#root,
+      from: chunk * CHUNK,
+      count: CHUNK,
+      ...(filter ? { filter } : {}),
+    });
     if (generation !== this.#generation) return null;
     return { chunk: { rows: result.rows, runs: result.runs }, total: result.total };
+  }
+
+  /** What was moved from outside; a failed read leaves the banner as it was. */
+  async readRewrites(): Promise<void> {
+    try {
+      const { rewrites } = await this.#sidecar.call("graft.reflog.rewrites", { root: this.#root });
+      if (JSON.stringify(rewrites) !== JSON.stringify(this.#state.rewrites)) this.#set({ rewrites });
+    } catch {
+      // The graph's own reads report what is wrong with the repository.
+    }
+  }
+
+  /** Puts a rewritten branch back, or makes a deleted one again. */
+  async restoreRewrite({ branch, was, now }: Rewrite): Promise<void> {
+    this.#set({ rewriteProblem: null });
+    try {
+      if (now === null)
+        await this.#sidecar.call("graft.reflog.branch", { root: this.#root, name: branch, commit: was });
+      else await this.#sidecar.call("graft.reflog.restore", { root: this.#root, branch, commit: was });
+    } catch (error) {
+      this.#set({ rewriteProblem: problemOf(error) });
+    }
+    await this.readRewrites();
+    await this.load();
+  }
+
+  async dismissRewrite(branch: string): Promise<void> {
+    await this.#sidecar.call("graft.reflog.dismiss", { root: this.#root, branch });
+    await this.readRewrites();
+  }
+
+  /** Narrows the history, then searches the new one again. */
+  async setFilters(patch: Partial<Filters>): Promise<void> {
+    this.#set({ filters: { ...this.#state.filters, ...patch } });
+    await this.load();
+    const search = this.#state.search;
+    if (search) await this.find(search.kind, search.query);
+  }
+
+  /** Puts a ref into `solo` or `hidden`, or takes it out. */
+  toggleRef(list: "solo" | "hidden", ref: string): Promise<void> {
+    const now = this.#state.filters[list];
+    return this.setFilters({ [list]: now.includes(ref) ? now.filter((r) => r !== ref) : [...now, ref] });
+  }
+
+  /** Looks for `query` and selects the first match; an empty query ends the search. */
+  async find(kind: SearchKind, query: string): Promise<void> {
+    const mine = ++this.#searches;
+    if (query.trim() === "") {
+      this.#set({ search: null });
+      return;
+    }
+    const search: Search = { kind, query, indices: [], total: 0, at: 0, busy: true, problem: null };
+    this.#set({ search });
+    try {
+      const filter = filterOf(this.#state.filters);
+      const found = await this.#sidecar.call("graft.graph.find", {
+        root: this.#root,
+        kind,
+        query,
+        ...(filter ? { filter } : {}),
+      });
+      if (mine !== this.#searches) return;
+      this.#set({ search: { ...search, ...found, busy: false } });
+      const first = found.indices[0];
+      if (first !== undefined) await this.select(first);
+    } catch (error) {
+      if (mine === this.#searches) this.#set({ search: { ...search, busy: false, problem: problemOf(error) } });
+    }
+  }
+
+  /** The next (older) or previous match, going round at the ends. */
+  async step(by: 1 | -1): Promise<void> {
+    const search = this.#state.search;
+    const count = search?.indices.length ?? 0;
+    if (!search || count === 0) return;
+    const at = (search.at + by + count) % count;
+    this.#set({ search: { ...search, at } });
+    await this.select(search.indices[at] ?? 0);
   }
 
   /** Reads the history again only when the sidecar's refs version moved since the last load (the view came back, or took focus). */
@@ -219,6 +382,36 @@ export class GraphStore {
   selectedRow(): GraphRow | undefined {
     const at = this.#state.selected;
     return at === null ? undefined : this.row(at);
+  }
+
+  /** Marks a commit, or takes its mark away. The first mark joins the selected commit. */
+  mark(index: number): void {
+    const hash = this.row(index)?.hash;
+    if (!hash) return;
+    const marked = new Set(this.#state.marked);
+    const selected = this.selectedRow()?.hash;
+    if (marked.size === 0 && selected) marked.add(selected);
+    if (!marked.delete(hash)) marked.add(hash);
+    this.#set({ marked });
+  }
+
+  clearMarks(): void {
+    if (this.#state.marked.size > 0) this.#set({ marked: new Set() });
+  }
+
+  /** The commits an action works on, newest first: the marked ones, else the selected one. */
+  picked(): string[] {
+    const { marked } = this.#state;
+    if (marked.size === 0) {
+      const row = this.selectedRow();
+      return row ? [row.hash] : [];
+    }
+    const at: [number, string][] = [];
+    for (const [c, { rows }] of this.#chunks)
+      rows.forEach((r, i) => {
+        if (marked.has(r.hash)) at.push([c * CHUNK + i, r.hash]);
+      });
+    return at.sort((a, b) => a[0] - b[0]).map(([, hash]) => hash);
   }
 
   /** Selects a row (its window is loaded first) and, after the delay, reads its details. */

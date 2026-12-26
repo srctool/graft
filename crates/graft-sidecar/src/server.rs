@@ -40,7 +40,7 @@ const HOST_SCHEME: &str = "croft://";
 /// How long the host has to answer a request of ours.
 const HOST_TIMEOUT: Duration = Duration::from_secs(10);
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -70,6 +70,8 @@ pub(crate) struct HostFailure {
 /// What handlers know about the request they serve.
 #[derive(Clone)]
 pub struct Context {
+    /// The request's method: the action's name in the operation log.
+    pub method: String,
     pub cancel: CancelToken,
     pub out: mpsc::UnboundedSender<Vec<u8>>,
 }
@@ -116,6 +118,8 @@ pub struct Server {
     roots: Mutex<HashMap<String, PathBuf>>,
     /// The same, the other way round, for the events.
     names: Arc<Mutex<HashMap<PathBuf, String>>>,
+    /// Roots closed with `graft.close`, which a later call doesn't reopen.
+    pub(crate) closed: Mutex<HashSet<String>>,
     /// The host's watch on each placed root, by the root, to stop it on close.
     watches: Mutex<HashMap<String, String>>,
     /// Requests to the host that wait for an answer, by id.
@@ -132,6 +136,12 @@ pub struct Server {
     ui_next: AtomicU64,
     /// The hosting account: what is known of it this run (never the token's text in a message or a log).
     pub(crate) hosting: crate::hosting::Hosting,
+    /// Where the profiles are; unset until [`Server::keep_profiles`], so a test never reaches the real home.
+    pub(crate) profiles: std::sync::OnceLock<crate::profile::Store>,
+    /// OpenSSH in the user's home, unset like `profiles`.
+    pub(crate) ssh: std::sync::OnceLock<Arc<graft_core::ssh::Ssh>>,
+    /// How often each open repository gets a local history snapshot; `None` (the default) takes none.
+    pub(crate) history_interval: Mutex<Option<Duration>>,
     out: mpsc::UnboundedSender<Vec<u8>>,
     outbox: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
 }
@@ -194,10 +204,12 @@ impl Server {
             };
             Self {
                 sessions: Sessions::new(runner, sink, config),
+                history_interval: Mutex::new(None),
                 graphs: Mutex::new(HashMap::new()),
                 inflight: Mutex::new(HashMap::new()),
                 roots: Mutex::new(HashMap::new()),
                 names,
+                closed: Mutex::default(),
                 watches: Mutex::new(HashMap::new()),
                 host_pending: Mutex::new(HashMap::new()),
                 host_next: AtomicU64::new(1),
@@ -206,10 +218,32 @@ impl Server {
                 bar: Mutex::new((false, 0)),
                 ui_next: AtomicU64::new(1),
                 hosting: crate::hosting::Hosting::default(),
+                profiles: std::sync::OnceLock::new(),
+                ssh: std::sync::OnceLock::new(),
                 out,
                 outbox: Mutex::new(Some(rx)),
             }
         })
+    }
+
+    /// Keeps the profiles in `dir`, with `global` as the user's git config. Set once.
+    pub fn keep_profiles(&self, dir: PathBuf, global: PathBuf) {
+        let _ = self.profiles.set(crate::profile::Store::new(dir, global));
+    }
+
+    /// The OpenSSH to set SSH up with. Set once.
+    pub fn use_ssh(&self, ssh: graft_core::ssh::Ssh) {
+        let _ = self.ssh.set(Arc::new(ssh));
+    }
+
+    /// The user's own places: profiles in `~/.config/graft`, `~/.gitconfig`, and `~/.ssh`.
+    pub fn keep_at_home(&self) {
+        if let Some(places) = graft_core::profile::Profiles::at_home() {
+            self.keep_profiles(places.dir, places.global);
+        }
+        if let Some(ssh) = graft_core::profile::home().and_then(crate::ssh::at_home) {
+            self.use_ssh(ssh);
+        }
     }
 
     /// The projects open now, as a client named them (a `croft://` root stays one), in order.
@@ -616,6 +650,7 @@ impl Server {
     ) {
         let key = id.to_string();
         let ctx = Context {
+            method: method.clone(),
             cancel: cancel.clone(),
             out: self.out.clone(),
         };
@@ -680,6 +715,10 @@ where
         }
     });
 
+    let history = server.history_interval().map(|interval| {
+        let server = Arc::clone(&server);
+        tokio::spawn(async move { server.keep_history(interval).await })
+    });
     let mut tasks = tokio::task::JoinSet::new();
     let result = loop {
         let frame = match read_frame(&mut input).await {
@@ -747,6 +786,9 @@ where
     };
 
     // The input ended: stop what runs, let the responses leave, and stop the writer.
+    if let Some(history) = history {
+        history.abort();
+    }
     server.shutdown().await;
     while tasks.join_next().await.is_some() {}
     let _ = server.out.send(Vec::new());

@@ -10,20 +10,27 @@
  */
 
 import { onHostEvent, opening, rootOf, type Sidecar, SNAPSHOT_CHANGED, type ViewHost } from "@srctool/graft-shared";
+import { commitActions } from "./actions.ts";
 import { GraphStore } from "./store.ts";
+import { branchesOf } from "./toolbar.ts";
 import { mountGraph } from "./view.ts";
 
 export class GraphPanel {
   readonly root: string;
   readonly store: GraphStore;
   readonly #host: ViewHost;
+  readonly #branches: ReturnType<typeof branchesOf>;
+  readonly #actions: ReturnType<typeof commitActions>;
   #stop: Array<() => void> = [];
   #pageRows = 20;
 
   constructor(host: ViewHost, sidecar: Sidecar, root: string) {
     this.#host = host;
     this.root = root;
-    this.store = new GraphStore(opening(sidecar, root), root, { detailsDelay: 60, page: () => this.#pageRows });
+    const open = opening(sidecar, root);
+    this.#actions = commitActions(open, root);
+    this.#branches = branchesOf(open, root);
+    this.store = new GraphStore(open, root, { detailsDelay: 60, page: () => this.#pageRows });
   }
 
   get attached(): boolean {
@@ -33,14 +40,20 @@ export class GraphPanel {
   /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
   attach(app: HTMLElement): void {
     this.detach();
-    const mounted = mountGraph(app, this.store);
+    const openList = (list: "reflog" | "compare") => () => {
+      const uri = `${this.root}?${list}=open`;
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    };
+    const mounted = mountGraph(app, this.store, this.#branches, openList("reflog"), openList("compare"), this.#actions);
     this.#pageRows = mounted.page();
     this.#stop.push(mounted.dispose);
     // A commit, checkout or fetch moves HEAD or a ref: read the history again. The selection stays on its commit.
     // Events of another project's root are not ours.
     this.#stop.push(
       onHostEvent(this.#host, SNAPSHOT_CHANGED, (payload) => {
-        if (rootOf(payload) === this.root) void this.store.load();
+        if (rootOf(payload) !== this.root) return;
+        void this.store.load();
+        void this.store.readRewrites();
       }),
     );
     // A host that doesn't deliver events still gets a fresh history when the window gets focus: only when a ref moved,
@@ -51,6 +64,9 @@ export class GraphPanel {
     // First time: reads the history. Coming back: it heard nothing while it was away, so it looks again.
     if (this.store.state.phase === "loading") void this.store.load();
     else void this.store.refreshIfStale();
+    void this.store.readRewrites();
+    void this.store.readPulls();
+    this.#stop.push(onHostEvent(this.#host, "srctool.graft.hostingChanged", () => void this.store.readPulls()));
   }
 
   detach(): void {

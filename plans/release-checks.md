@@ -1,0 +1,20 @@
+# Release checks
+
+What Wiki checks by hand on the release build. Each release's notes repeat its list.
+
+## v0.2.0 (S1c to S5)
+
+- Croft shows the new permissions on update: `~/.gitconfig`, `~/.config/graft`, `~/.ssh`, and running `ssh`, `ssh-keygen`, `ssh-add`, `ssh-keyscan`.
+- Profiles: make one with a folder rule, write the change to `~/.gitconfig`, commit in that folder from a terminal and check the author.
+- SSH keys: make a key with a passphrase, add it to the agent (macOS keychain), test `github.com`. This also checks that Croft hands the sidecar `SSH_AUTH_SOCK`.
+- SSH keys on Windows: the same, with the Windows OpenSSH agent running.
+- The `graft` download: put it on `PATH` (macOS: it is unsigned, so allow it in Privacy & Security), run `graft whoami` and `graft doctor` in a repository.
+- The companion beside Tend: open Stashes and Shelves, open a file (it shows in Graft's diff) and bring one back.
+- Worktrees: make one for a new branch, see its changes in Changes, then remove it with a change in it and find the change in Stash.
+- Submodules in a real repository that has them: open the panel, init and update one, and stage a moved pointer.
+- Commit inside a submodule from Changes with "stage the pointer" ticked; the parent is staged, not committed.
+- GitHub per profile: sign in on a Default repository, then on one pinned to another profile, and switch between the two; each keeps its own account. An older token stays signed in after the update.
+- Signed in, on a repository with an open pull request: the graph shows its number on the branch.
+- On a real test repository, with a token that can write: open a pull request from Graft, check it out, approve someone else's, and merge one with **Delete the branch after**.
+- Issues on a test repository: open one, comment, close and reopen it, then **Start work** and check the branch and assignee.
+- **Graft: My Work** with your real account: the four lists, **Mark read** (the inbox needs a classic token with `notifications`), and a desktop notification arriving while the view is open.

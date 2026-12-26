@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.reflog {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.columns {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.timeline {
+  width: 45%;
+  max-width: 28em;
+  overflow: auto;
+  border-right: 1px solid var(--g-line);
+}
+.timeline .row {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  border-bottom: 1px solid var(--g-line);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.timeline .row[aria-current="true"],
+.timeline .row:hover {
+  background: var(--g-active);
+}
+.detail {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+}
+.files {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.empty {
+  color: var(--g-dim);
+  padding: 8px 12px;
+}
+.timeline h2,
+.detail h2 {
+  margin: 8px 12px 4px;
+  font-size: 13px;
+}
+.detail h2 {
+  margin-inline: 0;
+}
+.lost {
+  border-bottom: 2px solid var(--g-line);
+}
+.timeline [hidden] {
+  display: none;
+}
+.actions,
+.actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -204,6 +204,15 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  views/compare:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
+
   views/diff:
     dependencies:
       '@srctool/graft-protocol':
@@ -214,6 +223,15 @@ importers:
         version: link:../shared
 
   views/graph:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  views/history:
     dependencies:
       '@srctool/graft-protocol':
         specifier: workspace:*
@@ -258,6 +276,15 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  views/reflog:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
+
   views/shared:
     dependencies:
       '@srctool/graft-protocol':
@@ -270,6 +297,15 @@ importers:
       '@types/markdown-it':
         specifier: ^14.2.0
         version: 14.2.0
+
+  views/work:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
 
 packages:
 

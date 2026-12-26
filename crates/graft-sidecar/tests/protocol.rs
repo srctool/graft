@@ -175,6 +175,10 @@ impl Client {
         gh: Option<std::path::PathBuf>,
     ) -> Self {
         let server = Server::new(sandbox.runner().clone(), config);
+        Self::serving(server, gh)
+    }
+
+    fn serving(server: std::sync::Arc<Server>, gh: Option<std::path::PathBuf>) -> Self {
         // A test never runs the real GitHub CLI of whoever runs it.
         server.set_gh_program(gh.unwrap_or_else(|| "/nonexistent/gh".into()));
         let (client_io, server_io) = tokio::io::duplex(1 << 20);
@@ -861,7 +865,8 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
     for i in 0..8 {
         std::fs::write(repo.path().join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
     }
-    // Eight stages and then eight unstages, all in flight at once: git would fail on `index.lock` without the queue.
+    // Eight stages in flight at once, then four unstages: git would fail on `index.lock` without the queue.
+    // Requests in flight together run in no promised order, so an unstage is sent once its stage has answered.
     let mut ids = Vec::new();
     for i in 0..8 {
         ids.push(
@@ -872,6 +877,9 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
                 )
                 .await,
         );
+    }
+    for id in ids.drain(..) {
+        client.wait(id).await.unwrap();
     }
     for i in 0..4 {
         ids.push(
@@ -1294,13 +1302,6 @@ async fn a_croft_root_is_placed_by_the_host_and_then_works_like_a_path() {
     std::fs::write(repo.path().join("new.txt"), "n\n").unwrap();
     client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
 
-    // Before graft.open nothing is known about the root, and nothing is asked of the host.
-    let error = client
-        .err("graft.status", json!({ "root": CROFT_ROOT }))
-        .await;
-    assert_eq!(code(&error), "GRAFT-S-SESSION-NOTOPEN");
-    assert!(client.host_calls.is_empty());
-
     let opened = client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
     assert_eq!(opened["isRepo"], true);
     assert_eq!(opened["sessionId"], CROFT_ROOT);
@@ -1650,6 +1651,694 @@ async fn the_scm_interface_answers_status_diff_and_branch_and_nothing_else() {
         )
         .await;
     assert_eq!(unknown["code"], -32601);
+}
+
+#[tokio::test]
+async fn the_scm_interface_lists_worktrees_without_a_view_having_opened_the_root() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("trees");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    // One linked tree inside the main one, as `.worktree/` is, and one detached beside it.
+    repo.git(&["worktree", "add", "-q", "-b", "feat/x", ".worktree/x"]);
+    repo.git(&["worktree", "add", "-q", "--detach", ".worktree/y"]);
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    let inner = "croft://project/x";
+    client.places.insert(
+        inner.to_owned(),
+        repo.path()
+            .join(".worktree/x")
+            .to_string_lossy()
+            .into_owned(),
+    );
+
+    let call = |root: &str| json!({ "interface": "scm", "method": "worktrees", "params": { "root": root } });
+    let answer = client.ok("providers.call", call(CROFT_ROOT)).await;
+    check(&client.schema, "WorktreesResult", &answer, "scm worktrees");
+    let trees = answer["worktrees"].as_array().unwrap();
+    assert_eq!(trees.len(), 3);
+    assert_eq!(trees[0]["branch"], "main");
+    assert_eq!(trees[0]["main"], true);
+    assert_eq!(trees[0]["current"], true);
+    let linked = trees.iter().find(|t| t["branch"] == "feat/x").unwrap();
+    assert_eq!(linked["current"], false);
+    let detached = trees.iter().find(|t| t["detached"] == true).unwrap();
+    assert_eq!(detached["branch"], Value::Null);
+    assert_eq!(detached["head"], trees[0]["head"]);
+
+    let from_inside = client.ok("providers.call", call(inner)).await;
+    let current: Vec<&Value> = from_inside["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["current"] == true)
+        .collect();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0]["branch"], "feat/x");
+
+    // A bare path is not opened on a caller's say-so, even a repository's.
+    let other = sandbox.repo("other");
+    other.commit("init", |t| t.file("a.txt", "a\n"));
+    let refused = client.err("providers.call", call(&root(&other))).await;
+    assert_eq!(refused["data"]["code"], "GRAFT-S-SESSION-NOTOPEN");
+}
+
+#[tokio::test]
+async fn local_history_snapshots_restores_and_backs_up_a_discard() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("history");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    let draft = repo.path().join("draft.txt");
+    std::fs::write(&draft, "draft\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let taken = client
+        .ok(
+            "graft.history.snapshot",
+            json!({ "root": CROFT_ROOT, "label": "before the agent" }),
+        )
+        .await;
+    check(&client.schema, "SnapshotNowResult", &taken, "snapshot");
+    let id = taken["entry"]["id"].as_str().unwrap().to_owned();
+
+    std::fs::remove_file(&draft).unwrap();
+    client
+        .ok(
+            "graft.history.restore",
+            json!({ "root": CROFT_ROOT, "id": id, "files": [{ "path": "draft.txt" }] }),
+        )
+        .await;
+    assert_eq!(std::fs::read_to_string(&draft).unwrap(), "draft\n");
+
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client
+        .ok(
+            "graft.discard",
+            json!({ "root": CROFT_ROOT, "files": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "one\n"
+    );
+
+    let list = client
+        .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+        .await;
+    check(&client.schema, "HistoryListResult", &list, "history");
+    assert_eq!(list["entries"][0]["trigger"], "before discard");
+    assert_eq!(list["entries"].as_array().unwrap().len(), 3);
+    // A snapshot is a commit, so the diff view's call shows what was in it.
+    let diff = client
+        .ok(
+            "graft.diff",
+            json!({ "root": CROFT_ROOT, "path": "a.txt", "side": { "commit": list["entries"][0]["id"] } }),
+        )
+        .await;
+    check(&client.schema, "DiffResult", &diff, "diff of a snapshot");
+
+    let nothing = client
+        .err("graft.discard", json!({ "root": CROFT_ROOT, "files": [] }))
+        .await;
+    assert_eq!(nothing["code"], -32602);
+}
+
+#[tokio::test]
+async fn a_profile_is_saved_written_to_the_git_config_and_pinned() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    let data = sandbox.work_dir().join("graft-config");
+    server.keep_profiles(data.clone(), sandbox.global_config().to_owned());
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("profiled");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let profile = json!({
+        "name": "Work",
+        "userName": "Ada",
+        "userEmail": "ada@acme.example",
+        "rules": [{ "kind": "remote", "pattern": "github.com/acme/*" }],
+    });
+    let saved = client
+        .ok(
+            "graft.profile.save",
+            json!({ "root": CROFT_ROOT, "profile": profile }),
+        )
+        .await;
+    assert_eq!(saved["profiles"][0]["id"], "work");
+    let before = saved["pending"]["before"].as_str().unwrap().to_owned();
+    assert!(data.join("profiles/work/profile.gitconfig").exists());
+
+    let stale = client
+        .err(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": "other" }),
+        )
+        .await;
+    assert_eq!(stale["data"]["code"], "GIT-R-PROFILE-CHANGED");
+    let written = client
+        .ok(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": before }),
+        )
+        .await;
+    assert_eq!(written["pending"], Value::Null);
+
+    let pinned = client
+        .ok(
+            "graft.profile.pin",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(pinned["identity"]["userEmail"], "ada@acme.example");
+    assert_eq!(pinned["identity"]["pinned"], "work");
+    let gone = client
+        .ok(
+            "graft.profile.delete",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(gone["identity"]["profile"], Value::Null);
+}
+
+#[tokio::test]
+async fn snapshots_are_taken_on_their_own_and_before_a_checkout() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    // Long enough that only the first one can happen on its own.
+    server.set_history_interval(Duration::from_secs(300));
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("periodic");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    repo.git(&["branch", "other"]);
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let triggers = |list: &Value| -> Vec<String> {
+        list["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["trigger"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut seen = Vec::new();
+    // Up to 15 s: a repository opened just after a look waits for the next, a thirtieth of the interval on.
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let list = client
+            .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+            .await;
+        seen = triggers(&list);
+        if !seen.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(seen, ["changes"]);
+
+    std::fs::write(repo.path().join("a.txt"), "three\n").unwrap();
+    client
+        .ok(
+            "graft.checkout",
+            json!({ "root": CROFT_ROOT, "ref": "other" }),
+        )
+        .await;
+    let list = client
+        .ok("graft.history.list", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(triggers(&list), ["before checkout", "changes"]);
+}
+
+#[tokio::test]
+async fn a_snapshot_lists_what_differs_from_the_folder_now() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("since");
+    repo.commit("init", |t| {
+        t.file("gone.txt", "one\n");
+        t.file("kept.txt", "one\n");
+    });
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    let taken = client
+        .ok("graft.history.snapshot", json!({ "root": CROFT_ROOT }))
+        .await;
+    let id = taken["entry"]["id"].as_str().unwrap().to_owned();
+    std::fs::remove_file(repo.path().join("gone.txt")).unwrap();
+    std::fs::write(repo.path().join("kept.txt"), "two\n").unwrap();
+    std::fs::write(repo.path().join("new.txt"), "new\n").unwrap();
+
+    let listed = client
+        .ok(
+            "graft.history.files",
+            json!({ "root": CROFT_ROOT, "id": id }),
+        )
+        .await;
+    assert_eq!(
+        listed["files"],
+        json!([
+            { "change": "deleted", "path": "gone.txt" },
+            { "change": "modified", "path": "kept.txt" },
+            { "change": "added", "path": "new.txt" },
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_restarted_sidecar_reopens_the_root_a_view_asks_about() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("restarted");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    let head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    // No `graft.open`: what a view's call meets after the host started the sidecar again.
+    let details = client
+        .ok(
+            "graft.commit.details",
+            json!({ "root": CROFT_ROOT, "hash": head }),
+        )
+        .await;
+    assert_eq!(details["id"], json!(head), "{details}");
+}
+
+#[tokio::test]
+async fn an_error_keeps_its_code_where_detail_must_be_text() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let plain = sandbox.home().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    client
+        .places
+        .insert(CROFT_ROOT.to_owned(), plain.to_string_lossy().into_owned());
+    let error = client
+        .err("graft.status", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(error["data"]["code"], "GRAFT-S-SESSION-NOTOPEN", "{error}");
+    assert!(error["data"]["detail"].is_string(), "{error}");
+}
+
+#[tokio::test]
+async fn changelists_group_changes_and_commit_one_list_after_the_guard() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("lists");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    std::fs::write(repo.path().join("later.txt"), "later\n").unwrap();
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let off = client
+        .ok("graft.changelists.get", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(off["enabled"], false);
+    assert!(!repo.path().join(".git/graft/changelists.json").exists());
+
+    let on = client
+        .ok(
+            "graft.changelists.setMode",
+            json!({ "root": CROFT_ROOT, "enabled": true }),
+        )
+        .await;
+    check(&client.schema, "Changelists", &on, "lists");
+    assert_eq!(
+        on["lists"][0]["files"],
+        json!([{ "path": "a.txt" }, { "path": "later.txt" }])
+    );
+
+    let made = client
+        .ok(
+            "graft.changelists.create",
+            json!({ "root": CROFT_ROOT, "name": "Keys" }),
+        )
+        .await;
+    let id = made["lists"][1]["id"].as_u64().unwrap();
+    let taken = client
+        .err(
+            "graft.changelists.create",
+            json!({ "root": CROFT_ROOT, "name": "keys" }),
+        )
+        .await;
+    assert_eq!(taken["data"]["code"], "GIT-R-CHANGELIST-NAME");
+    client
+        .ok(
+            "graft.changelists.activate",
+            json!({ "root": CROFT_ROOT, "id": id }),
+        )
+        .await;
+    let secret = format!("-----BEGIN RSA {} KEY-----\nabc\n", "PRIVATE");
+    std::fs::write(repo.path().join("key.pem"), secret).unwrap();
+    let blocked = client
+        .err(
+            "graft.changelists.commit",
+            json!({ "root": CROFT_ROOT, "id": id, "message": "keys" }),
+        )
+        .await;
+    assert_eq!(blocked["data"]["code"], "GIT-C-COMMIT-GUARD", "{blocked}");
+
+    // The other list commits on its own.
+    let done = client
+        .ok(
+            "graft.changelists.commit",
+            json!({ "root": CROFT_ROOT, "id": 0, "message": "change a", "files": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    check(&client.schema, "CommitResult", &done, "commit");
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=%s", "HEAD"]),
+        "change a\n\na.txt\n"
+    );
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "?? key.pem\n?? later.txt\n"
+    );
+
+    let back = client
+        .ok(
+            "graft.changelists.setMode",
+            json!({ "root": CROFT_ROOT, "enabled": false, "stageActive": true }),
+        )
+        .await;
+    assert_eq!(back["enabled"], false);
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]),
+        "A  key.pem\n?? later.txt\n"
+    );
+}
+
+#[tokio::test]
+async fn the_history_is_searched_and_followed_along_first_parents() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("search");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.commit("add the Needle", |t| t.file("docs/needle.md", "haystack\n"));
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit("on main", |t| t.file("a.txt", "two\n"));
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let graph = |filter: Value| json!({ "root": CROFT_ROOT, "count": 50, "filter": filter });
+    let all = client.ok("graft.graph", graph(json!({}))).await;
+    assert_eq!(all["total"], 4);
+    let straight = client
+        .ok(
+            "graft.graph",
+            graph(json!({ "refs": ["HEAD"], "firstParent": true })),
+        )
+        .await;
+    assert_eq!(straight["total"], 3);
+    assert!(
+        straight["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["width"] == 1),
+        "no lane waits for a commit that is not listed: {straight}"
+    );
+
+    for (kind, query) in [
+        ("message", "needle"),
+        ("path", "NEEDLE"),
+        ("content", "haystack"),
+    ] {
+        let found = client
+            .ok(
+                "graft.graph.find",
+                json!({ "root": CROFT_ROOT, "kind": kind, "query": query }),
+            )
+            .await;
+        check(&client.schema, "GraphFindResult", &found, kind);
+        let at = found["indices"][0].as_u64().expect(kind) as usize;
+        assert!(
+            found["indices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| all["rows"][i.as_u64().unwrap() as usize]["subject"] == "add the Needle"),
+            "{kind} at {at}: {found}"
+        );
+    }
+    let hash = all["rows"][0]["hash"].as_str().unwrap()[..8].to_owned();
+    let by_hash = client
+        .ok(
+            "graft.graph.find",
+            json!({ "root": CROFT_ROOT, "kind": "hash", "query": hash }),
+        )
+        .await;
+    assert_eq!(by_hash["indices"], json!([0]));
+    // Text that looks like an option is searched for, not obeyed.
+    let odd = client
+        .ok(
+            "graft.graph.find",
+            json!({ "root": CROFT_ROOT, "kind": "message", "query": "--all" }),
+        )
+        .await;
+    assert_eq!(odd["total"], 0);
+}
+
+#[tokio::test]
+async fn the_reflog_lists_moves_and_puts_a_branch_back() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("reflog");
+    repo.commit("one", |t| t.file("a.txt", "1\n"));
+    repo.commit("two", |t| t.file("a.txt", "2\n"));
+    let two = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let list = client
+        .ok(
+            "graft.reflog.list",
+            json!({ "root": r, "ref": "refs/heads/main", "count": 2 }),
+        )
+        .await;
+    check(&client.schema, "ReflogListResult", &list, "list");
+    assert_eq!(list["total"], 3);
+    assert_eq!(list["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(list["entries"][0]["old"], two.as_str());
+
+    client
+        .ok(
+            "graft.reflog.restore",
+            json!({ "root": r, "branch": "main", "commit": two }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "main"]).trim(), two);
+    client
+        .ok(
+            "graft.reflog.branch",
+            json!({ "root": r, "name": "kept", "commit": two }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "kept"]).trim(), two);
+    assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
+    client
+        .ok(
+            "graft.reflog.checkout",
+            json!({ "root": r, "commit": "kept~1" }),
+        )
+        .await;
+    assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "");
+
+    repo.git(&["branch", "-q", "-f", "kept", "kept~1"]);
+    client.ok("graft.activate", json!({ "root": r })).await;
+    let moved = client
+        .ok("graft.reflog.rewrites", json!({ "root": r }))
+        .await;
+    check(&client.schema, "ReflogRewritesResult", &moved, "rewrites");
+    client
+        .ok(
+            "graft.reflog.dismiss",
+            json!({ "root": r, "branch": "kept" }),
+        )
+        .await;
+
+    let lost = client.ok("graft.reflog.lost", json!({ "root": r })).await;
+    check(&client.schema, "ReflogLostResult", &lost, "lost");
+    assert_eq!(lost["commits"], json!([]));
+    let odd = client
+        .call(
+            "graft.reflog.list",
+            json!({ "root": r, "ref": "--all", "count": 1 }),
+        )
+        .await;
+    assert!(odd.is_err(), "{odd:?}");
+}
+
+#[tokio::test]
+async fn two_branches_are_compared_and_one_file_patched() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("compare");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["switch", "-q", "-c", "feature"]);
+    repo.commit("add b", |t| t.file("b.txt", "bee\n"));
+    repo.git(&["switch", "-q", "main"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let found = client
+        .ok(
+            "graft.compare",
+            json!({ "root": r, "base": "main", "target": "feature" }),
+        )
+        .await;
+    check(&client.schema, "CompareResult", &found, "compare");
+    assert_eq!(
+        (found["ahead"].as_u64(), found["behind"].as_u64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!(found["files"][0]["path"], "b.txt");
+    assert_eq!(found["conflicts"], json!([]));
+    let patch = client
+        .ok(
+            "graft.compare.patch",
+            json!({ "root": r, "base": "main", "target": "feature", "file": { "path": "b.txt" } }),
+        )
+        .await;
+    check(&client.schema, "ComparePatchResult", &patch, "patch");
+    assert!(patch["patch"].as_str().unwrap().contains("+bee"));
+    let odd = client
+        .call(
+            "graft.compare",
+            json!({ "root": r, "base": "main", "target": "--all" }),
+        )
+        .await;
+    assert!(odd.is_err(), "{odd:?}");
+}
+
+#[tokio::test]
+async fn a_pattern_is_ignored_and_a_clean_keeps_a_copy() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("ignore");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    std::fs::write(repo.path().join("x.log"), "x\n").unwrap();
+    std::fs::write(repo.path().join("draft.txt"), "draft\n").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let preview = client
+        .ok(
+            "graft.ignore.preview",
+            json!({ "root": r, "pattern": "*.log" }),
+        )
+        .await;
+    check(&client.schema, "IgnorePreviewResult", &preview, "preview");
+    assert_eq!(preview["total"], 1);
+    client
+        .ok(
+            "graft.ignore.add",
+            json!({ "root": r, "pattern": "*.log", "target": "exclude" }),
+        )
+        .await;
+    let why = client
+        .ok(
+            "graft.ignore.why",
+            json!({ "root": r, "file": { "path": "x.log" } }),
+        )
+        .await;
+    check(&client.schema, "IgnoreWhyResult", &why, "why");
+    assert_eq!(why["reason"]["pattern"], "*.log");
+
+    let list = client
+        .ok("graft.clean.list", json!({ "root": r, "ignored": "no" }))
+        .await;
+    check(&client.schema, "CleanListResult", &list, "list");
+    assert_eq!(list["entries"][0]["path"], "draft.txt");
+    client
+        .ok(
+            "graft.clean.run",
+            json!({ "root": r, "ignored": "no", "files": [{ "path": "draft.txt" }] }),
+        )
+        .await;
+    assert!(!repo.path().join("draft.txt").exists());
+    assert!(repo.path().join("x.log").exists());
+    let history = client.ok("graft.history.list", json!({ "root": r })).await;
+    assert_eq!(history["entries"][0]["trigger"], "before clean");
+
+    client
+        .ok(
+            "graft.ignore.untrack",
+            json!({ "root": r, "file": { "path": "a.txt" } }),
+        )
+        .await;
+    assert_eq!(repo.git(&["ls-files", "a.txt"]), "");
+    assert!(repo.path().join("a.txt").exists());
+}
+
+#[tokio::test]
+async fn a_commit_and_a_switch_are_undone_and_redone() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("undo");
+    repo.commit("start", |t| t.file("a.txt", "one\n"));
+    repo.git(&["branch", "other"]);
+    client.open(&repo).await;
+    let r = root(&repo);
+    let head = || repo.git(&["rev-parse", "HEAD"]);
+    let branch = || repo.git(&["branch", "--show-current"]).trim().to_owned();
+    let start = head();
+
+    std::fs::write(repo.path().join("a.txt"), "two\n").unwrap();
+    client
+        .ok(
+            "graft.stage",
+            json!({ "root": r, "selection": [{ "path": "a.txt" }] }),
+        )
+        .await;
+    client
+        .ok("graft.commit", json!({ "root": r, "message": "second" }))
+        .await;
+    let second = head();
+    client
+        .ok("graft.checkout", json!({ "root": r, "ref": "other" }))
+        .await;
+
+    let log = client
+        .ok("graft.oplog.list", json!({ "root": r, "limit": 10 }))
+        .await;
+    check(&client.schema, "OpLogListResult", &log, "log");
+    assert_eq!(log["undo"]["action"], "graft.checkout");
+    assert_eq!(log["redo"], Value::Null);
+
+    let undone = client.ok("graft.undo", json!({ "root": r })).await;
+    check(&client.schema, "UndoResult", &undone, "undo");
+    assert_eq!(branch(), "main");
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert_eq!(head(), start);
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]).trim(),
+        "a.txt"
+    );
+
+    client.ok("graft.redo", json!({ "root": r })).await;
+    assert_eq!(head(), second);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    client.ok("graft.redo", json!({ "root": r })).await;
+    assert_eq!(branch(), "other");
+
+    // Moved from outside: nothing is touched.
+    client.ok("graft.undo", json!({ "root": r })).await;
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "outside"]);
+    let outside = head();
+    assert!(client
+        .call("graft.undo", json!({ "root": r }))
+        .await
+        .is_err());
+    assert_eq!(head(), outside);
 }
 
 // ------------------------------------------------------------- MCP tools
@@ -2500,4 +3189,253 @@ async fn a_token_github_refuses_midway_ends_the_sign_in_and_a_rate_limit_says_wh
         .await;
     assert_eq!(changed["params"]["signedIn"], false);
     assert_no_token(&c, &[TOKEN]);
+}
+
+#[tokio::test]
+async fn an_image_of_the_repository_is_read_as_bytes_and_nothing_else_is() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("images");
+    repo.commit("one", |t| {
+        t.file("docs/dot.PNG", b"\x89PNG\0one");
+        t.file("notes.txt", "secret\n");
+    });
+    std::fs::write(repo.path().join("docs/dot.PNG"), b"\x89PNG\0two").unwrap();
+    client.open(&repo).await;
+    let r = root(&repo);
+    let read = |side: Value, path: &str| json!({ "root": r, "path": path, "side": side });
+
+    for (side, base64) in [
+        (json!("worktree"), "iVBORwB0d28="),
+        (json!({ "commit": "HEAD" }), "iVBORwBvbmU="),
+    ] {
+        let got = client
+            .ok("graft.file.image", read(side.clone(), "docs/dot.PNG"))
+            .await;
+        assert_eq!(got["base64"], base64, "{side}");
+        assert_eq!(got["mime"], "image/png");
+        assert_eq!(got["size"], 8);
+    }
+    let text = client
+        .err("graft.file.image", read(json!("worktree"), "notes.txt"))
+        .await;
+    assert_eq!(code(&text), "GRAFT-S-FILE-NOTIMAGE");
+    let missing = client
+        .err("graft.file.image", read(json!("index"), "nope.png"))
+        .await;
+    assert_eq!(code(&missing), "GIT-R-FILE-NOTFOUND");
+}
+
+#[tokio::test]
+async fn an_ignore_file_is_edited_only_while_it_is_as_it_was_opened() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("editor");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let params = |target: &str| json!({ "root": r, "target": target });
+
+    let bundled = client.ok("graft.ignore.templates", json!({})).await;
+    assert!(bundled["names"]
+        .as_array()
+        .is_some_and(|n| n.contains(&json!("Rust"))));
+    let rust = client
+        .ok("graft.ignore.template", json!({ "name": "Rust" }))
+        .await;
+    assert!(rust["content"]
+        .as_str()
+        .is_some_and(|c| c.contains("target")));
+
+    let empty = client.ok("graft.ignore.read", params("repository")).await;
+    assert_eq!(empty["content"], "");
+    client
+        .ok(
+            "graft.ignore.save",
+            json!({ "root": r, "target": "repository", "content": "*.log\n", "before": "" }),
+        )
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(".gitignore")).unwrap(),
+        "*.log\n"
+    );
+
+    std::fs::write(repo.path().join(".gitignore"), "*.tmp\n").unwrap();
+    let stale = client
+        .err(
+            "graft.ignore.save",
+            json!({ "root": r, "target": "repository", "content": "x\n", "before": "*.log\n" }),
+        )
+        .await;
+    assert_eq!(code(&stale), "GRAFT-S-IGNORE-CHANGED");
+    let kept = client.ok("graft.ignore.read", params("repository")).await;
+    assert_eq!(kept["content"], "*.tmp\n");
+}
+
+#[tokio::test]
+async fn branches_and_tags_are_changed_and_a_deletion_can_be_undone() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("refs");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    client
+        .ok("graft.branch.create", json!({ "root": r, "name": "topic" }))
+        .await;
+    client
+        .ok(
+            "graft.branch.rename",
+            json!({ "root": r, "name": "topic", "to": "feature", "onRemote": false }),
+        )
+        .await;
+    client
+        .ok(
+            "graft.tag.create",
+            json!({ "root": r, "name": "v1", "message": "first", "sign": false }),
+        )
+        .await;
+    let tags = client.ok("graft.tags", json!({ "root": r })).await;
+    assert_eq!(tags["tags"][0]["name"], "v1");
+    assert_eq!(tags["remotes"], json!([]));
+
+    let gone = client
+        .ok(
+            "graft.branch.delete",
+            json!({ "root": r, "name": "feature", "force": false }),
+        )
+        .await;
+    assert_eq!(gone["deleted"], true);
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert!(repo
+        .git(&["branch", "--list", "feature"])
+        .contains("feature"));
+
+    client
+        .ok("graft.tag.checkout", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["branch", "--show-current"]), "");
+    client
+        .ok("graft.tag.delete", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["tag"]), "");
+}
+
+#[tokio::test]
+async fn a_merge_that_conflicts_is_shown_and_aborted() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("integrate");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    repo.git(&["switch", "--quiet", "-c", "topic"]);
+    repo.commit("theirs", |t| t.file("a.txt", "theirs\n"));
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("ours", |t| t.file("a.txt", "ours\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+
+    let stopped = client
+        .ok(
+            "graft.merge",
+            json!({ "root": r, "ref": "refs/heads/topic", "noFf": false, "squash": false }),
+        )
+        .await;
+    assert_eq!(stopped["result"], "conflicts");
+    let status = client
+        .ok("graft.operation.status", json!({ "root": r }))
+        .await;
+    assert_eq!(status["progress"]["operation"], "merge");
+    assert_eq!(status["progress"]["conflicts"], 1);
+    client
+        .ok(
+            "graft.operation.resume",
+            json!({ "root": r, "action": "abort" }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+
+    let leaving = client
+        .ok(
+            "graft.reset.preview",
+            json!({ "root": r, "target": "HEAD~1" }),
+        )
+        .await;
+    assert_eq!(leaving["total"], 1);
+    client
+        .ok(
+            "graft.reset",
+            json!({ "root": r, "target": "HEAD~1", "mode": "hard" }),
+        )
+        .await;
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+}
+
+#[tokio::test]
+async fn each_profile_has_its_own_account_and_loses_it_when_deleted() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    server.keep_profiles(
+        sandbox.work_dir().join("graft-config"),
+        sandbox.global_config().to_owned(),
+    );
+    let mut c = Client::serving(server, None);
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    c.github_tokens
+        .insert(OTHER_TOKEN.to_owned(), "ada".to_owned());
+    let repo = sandbox.repo("accounts");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    c.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    c.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    let at = json!({ "root": CROFT_ROOT });
+
+    c.ok(
+        "graft.hosting.signIn",
+        json!({ "root": CROFT_ROOT, "token": TOKEN }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+
+    let profile = json!({
+        "name": "Work", "userName": "Ada", "userEmail": "ada@acme.example", "rules": [],
+    });
+    c.ok(
+        "graft.profile.save",
+        json!({ "root": CROFT_ROOT, "profile": profile }),
+    )
+    .await;
+    c.ok(
+        "graft.profile.pin",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    // The pinned profile has no account yet; the Default's is not lent to it.
+    let work = c.ok("graft.hosting.account", at.clone()).await;
+    assert_eq!(work["signedIn"], false);
+    let signed = c
+        .ok(
+            "graft.hosting.signIn",
+            json!({ "root": CROFT_ROOT, "token": OTHER_TOKEN }),
+        )
+        .await;
+    assert_eq!(signed["login"], "ada");
+    let stored: Value = serde_json::from_str(&c.vault["github-token"]).unwrap();
+    assert_eq!(stored, json!({ "default": TOKEN, "work": OTHER_TOKEN }));
+
+    c.ok("graft.profile.pin", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(
+        c.ok("graft.hosting.account", at.clone()).await["login"],
+        "octocat"
+    );
+    c.ok(
+        "graft.profile.delete",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
 }

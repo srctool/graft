@@ -215,3 +215,93 @@ button:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.graph-bar {
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.graph-bar .find,
+.graph-bar .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 8px;
+}
+.graph-bar input[type="search"] {
+  flex: 1;
+  min-width: 120px;
+}
+.graph-bar [hidden] {
+  display: none;
+}
+.branches {
+  max-height: 160px;
+  overflow: auto;
+  padding: 4px 8px;
+}
+.branch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+.branch-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branches button[aria-pressed="true"] {
+  font-weight: 600;
+  outline: 1px solid currentColor;
+}
+.rewrite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.rewrite span {
+  flex: 1;
+  min-width: 14em;
+}
+
+.commit-actions .actions,
+.reset-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reset-form p,
+.reset-form ul {
+  flex-basis: 100%;
+  margin: 0;
+}
+.option.marked {
+  background: rgba(97, 175, 239, 0.22);
+}
+.rebase {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rebase-list,
+.rebase p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rebase-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  cursor: grab;
+}
+.rebase-list .subject {
+  flex: 1 1 100%;
+}
+.rebase-list textarea {
+  flex: 1 1 100%;
+}

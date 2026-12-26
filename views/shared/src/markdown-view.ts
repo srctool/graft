@@ -32,6 +32,8 @@ export interface MarkdownHooks {
    * network request is ever made from here (Markdown Preview: "no network unless remote images are on").
    */
   image?(src: string): string | null;
+  /** The document was drawn into `host` (at once, or after **Render anyway**). */
+  rendered?(host: HTMLElement): void;
 }
 
 function inlineNodes(nodes: Inline[], hooks: MarkdownHooks): Node[] {
@@ -215,9 +217,13 @@ export function renderMarkdown(doc: MarkdownDocument, hooks: MarkdownHooks = {})
  */
 export function mountMarkdown(host: HTMLElement, source: string, hooks: MarkdownHooks = {}, old?: string): void {
   const read = () => (old === undefined ? parseMarkdown(source) : markChanges(old, source));
+  const draw = () => {
+    host.replaceChildren(renderMarkdown(read(), hooks));
+    hooks.rendered?.(host);
+  };
   if (exceedsLimit(source)) {
     const render = el("button", { text: "Render anyway", attrs: { type: "button" } });
-    render.addEventListener("click", () => host.replaceChildren(renderMarkdown(read(), hooks)));
+    render.addEventListener("click", draw);
     host.replaceChildren(
       el("div", { class: "md-large", attrs: { role: "status" } }, [
         el("p", { text: "This file is large (over 1 MB), so the preview was not drawn." }),
@@ -226,5 +232,5 @@ export function mountMarkdown(host: HTMLElement, source: string, hooks: Markdown
     );
     return;
   }
-  host.replaceChildren(renderMarkdown(read(), hooks));
+  draw();
 }

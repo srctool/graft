@@ -9,8 +9,9 @@
  * pointer and screen readers use, and it can't disagree with the picture because both come from the same rows.
  */
 
-import type { DetailsResult } from "@srctool/graft-protocol";
+import type { BranchesResult, DetailsResult, Rewrite } from "@srctool/graft-protocol";
 import { button, el } from "@srctool/graft-shared";
+import type { Actions } from "./actions.ts";
 import { draw, readTheme } from "./draw.ts";
 import {
   countsText,
@@ -23,10 +24,48 @@ import {
   timeOf,
 } from "./format.ts";
 import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
-import type { GraphStore, Problem, State } from "./store.ts";
+import { filterOf, type GraphStore, type Problem, type State } from "./store.ts";
+import { mountToolbar } from "./toolbar.ts";
 
 /** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
-export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => number; dispose: () => void } {
+function rewriteText({ branch, was, now, dropped }: Rewrite): string {
+  const commits = dropped === 1 ? "1 commit" : `${dropped} commits`;
+  const lost = now === null ? `${commits} only it had` : `${commits} no longer on it`;
+  return `${branch} was ${now === null ? "deleted" : "rewritten"} outside Graft (was ${was.slice(0, 7)}, ${lost}).`;
+}
+
+export function mountGraph(
+  app: HTMLElement,
+  store: GraphStore,
+  branches?: () => Promise<BranchesResult>,
+  showReflog?: () => void,
+  compare?: () => void,
+  actions?: Actions,
+): { page: () => number; dispose: () => void } {
+  const bar = el("div", { class: "graph-bar" });
+  const banner = el("div", { class: "rewrites" });
+  let announced: readonly unknown[] = [];
+  const announce = (state: State) => {
+    const { rewrites, rewriteProblem } = state;
+    if (announced[0] === rewrites && announced[1] === rewriteProblem) return;
+    announced = [rewrites, rewriteProblem];
+    banner.replaceChildren(
+      ...(rewriteProblem
+        ? [el("p", { class: "rewrite", text: `${rewriteProblem.message} (${rewriteProblem.code})` })]
+        : []),
+      ...state.rewrites.map((r) => {
+        const actions = [
+          ...(showReflog ? [button("Show", `Show ${r.branch} in the reflog`, showReflog)] : []),
+          button("Restore", `Restore ${r.branch}`, () => void store.restoreRewrite(r)),
+          button("Dismiss", `Dismiss the notice about ${r.branch}`, () => void store.dismissRewrite(r.branch)),
+        ];
+        return el("div", { class: "rewrite", attrs: { role: "alert" } }, [
+          el("span", { text: rewriteText(r) }),
+          ...actions,
+        ]);
+      }),
+    );
+  };
   const status = el("div", { class: "status", attrs: { role: "status" } });
   const canvas = el("canvas", { attrs: { "aria-hidden": "true" } });
   const spacer = el("div", { class: "spacer" });
@@ -36,7 +75,12 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
   });
   scroller.append(spacer);
   const viewport = el("div", { class: "viewport" }, [canvas, scroller]);
-  const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [status, viewport]);
+  const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [
+    bar,
+    banner,
+    status,
+    viewport,
+  ]);
   const aside = el("aside", { class: "details", attrs: { "aria-label": "Commit details" } });
   app.replaceChildren(history, aside);
 
@@ -74,6 +118,7 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
   function render(): void {
     const state = store.state;
     renderStatus(state);
+    announce(state);
     spacer.style.height = `${state.total * ROW_H}px`;
     const range = visibleRange(scroller.scrollTop, cssH, state.total);
     // Drop the options of rows that left the view, add those that entered.
@@ -96,14 +141,16 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
         if (!node) {
           node = el("div", { class: "option", attrs: { role: "option", id: `commit-${i}` } });
           node.style.top = `${i * ROW_H}px`;
-          node.addEventListener("click", () => {
+          node.addEventListener("click", (event) => {
             scroller.focus();
+            if (event.ctrlKey || event.metaKey) return store.mark(i);
+            store.clearMarks();
             void store.select(i);
           });
           spacer.append(node);
           options.set(i, node);
         }
-        const label = rowLabel(row);
+        const label = rowLabel(row, state.pulls);
         if (node.getAttribute("aria-label") !== label) {
           node.setAttribute("aria-label", label);
           node.textContent = label;
@@ -111,6 +158,7 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
         node.setAttribute("aria-posinset", String(i + 1));
         node.setAttribute("aria-setsize", String(state.total));
         node.setAttribute("aria-selected", String(i === state.selected));
+        node.classList.toggle("marked", state.marked.has(row.hash));
       }
     }
     if (state.selected !== null && options.has(state.selected)) {
@@ -130,6 +178,7 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     } else if (ctx) {
       ctx.clearRect(0, 0, cssW, cssH);
     }
+    actions?.show(state.details.phase === "ready" ? store.picked() : []);
     if (state.details !== shownDetails) {
       shownDetails = state.details;
       renderDetails(state);
@@ -144,7 +193,9 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     } else if (state.phase === "failed" && state.failure) {
       status.append(problemBlock("The history couldn't be read.", state.failure, () => void store.load()));
     } else if (state.total === 0) {
-      status.textContent = "No commits yet. Make the first commit and it shows here.";
+      status.textContent = filterOf(state.filters)
+        ? "No commits match these filters."
+        : "No commits yet. Make the first commit and it shows here.";
     } else {
       status.hidden = true;
     }
@@ -172,6 +223,7 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     } else if (d.phase === "failed") {
       aside.append(problemBlock("The commit couldn't be read.", d.problem, () => void store.retryDetails()));
     } else {
+      if (actions) aside.append(actions.node);
       aside.append(...detailsNodes(d.commit));
     }
   }
@@ -205,12 +257,14 @@ export function mountGraph(app: HTMLElement, store: GraphStore): { page: () => n
     lastSelected = state.selected;
     schedule();
   });
+  const stopBar = branches ? mountToolbar(bar, store, branches, compare) : undefined;
   resize();
   return {
     page,
     dispose: () => {
       observer.disconnect();
       unsubscribe();
+      stopBar?.();
     },
   };
 }

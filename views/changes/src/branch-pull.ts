@@ -89,7 +89,7 @@ export class BranchPullStore {
   }
 
   async #find(branch: string, head: string | null): Promise<ChangeRequest | null> {
-    const account = await this.#sidecar.call("graft.hosting.account", {});
+    const account = await this.#sidecar.call("graft.hosting.account", { root: this.#root });
     if (!account.signedIn) return null;
     const where = await this.#sidecar.call("graft.hosting.repo", { root: this.#root });
     // The default branch is where pull requests go, not what they come from.

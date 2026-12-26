@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-26)
+
+- An editor for `.gitignore`, `.git/info/exclude` and the global ignore file: it shows what the line under the cursor matches and warns about a negation that cannot work.
+- Markdown preview in Compare and Local History; in previews, links to other Markdown files open with a way back and the repository's images are shown.
+- Fixed: after a few idle minutes, commit details and other panels failed with "That folder is not open in
+  Graft".
+
+- Local history: Graft snapshots the working tree on a timer and before checkout, pull and discard. See what
+  differs since a snapshot and restore one file or all of them.
+- Discard a file's unstaged changes, after a question; a copy stays in local history.
+- Changelists: a repository can group its changes into named lists in place of staged and unstaged, each with
+  its own commit message. Commit or discard one list at a time.
+- Source control companion: the changes panel beside another sprout, such as Tend. Files open as diffs in Graft.
+- A tick on each file says what the commit takes, and **Commit and Push** does both.
+- Graph: search by message, author, hash, file path, changed text or author type; show all branches or the
+  current one, hide remotes, follow first parents only, and solo or hide any branch.
+- Reflog: where `HEAD` and each branch have been, and the commits nothing points to any more. Check a commit
+  out, start a branch on it, or put a branch back where it was.
+- Graph: a notice when a branch is rewritten or deleted from outside Graft, with Restore.
+- Compare two branches, tags or commits: what each has that the other doesn't, the files that differ, and
+  whether a merge would conflict.
+- Shelves: put files, hunks or lines aside under a name; apply or unshelve all or part, to a new branch too; rename, merge, export and import patches, and 30 days to restore a deleted shelf.
+- Profiles: a name, email, signing and SSH key per profile, chosen by folder or remote rules or pinned to a repository, written into git's own configuration so every tool commits as the same person. Graft now asks for access to `~/.gitconfig` and `~/.config/graft`.
+- SSH setup: see your keys, make one with a passphrase, add it to the agent, show its public half, test a host and trust its key, checked against GitHub's published fingerprint. Graft now asks for access to `~/.ssh` and to run OpenSSH.
+- A `graft` command line, downloaded beside the sprout: `whoami` and `doctor` say who commits and pushes in a folder, `guard --staged` checks a commit for secrets and large files, and `snapshot` keeps the working tree in local history.
+- The source control companion lists stashes and shelves: bring one back, or open its files as diffs in Graft.
+- Worktrees: every working tree with its branch, changes and upstream counts; make one for a new or existing branch or a commit, lock, rename, prune and repair, and remove one with its changes kept in a stash.
+- Submodules: each one with its state, nested ones too; initialize, update to the recorded commit or the remote's tip, stage a moved pointer, sync URLs, add, change and remove.
+- A changed submodule's section says its branch, and you can commit in it and then stage the parent's pointer.
+- GitHub accounts per profile: a repository uses the account of its profile, so work and personal tokens don't mix.
+- The graph marks a branch that has an open pull request with its number.
+- Pull requests: open one for the checked-out branch, check one out, approve, ask for changes or comment, and merge.
+- Issues: open one, comment, edit, close and reopen, and start work on one (a `<number>-<title>` branch, with you assigned).
+- **Graft: My Work**: review requests, your pull requests, assigned issues, mentions and unread notifications across repositories.
+- Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
+- Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
+- Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.
+- Merge, rebase, cherry-pick, revert and reset: from **Branches and tags…** and from a commit in the graph (Ctrl
+  or Cmd marks several). A banner in Changes continues, skips or aborts one that stopped on conflicts.
+- **Branches and tags…** in Changes: create, rename, delete and set the upstream of branches, locally and on a
+  remote; create lightweight, annotated or signed tags, check them out, push and delete them.
+- **Add a template…** in the ignore file editor adds one of GitHub's `.gitignore` templates, bundled with
+  Graft, without repeating lines the file already has.
+- Ignore an untracked file, its folder or its extension in `.gitignore`, `.git/info/exclude` or the global
+  ignore file, and **Clean…** to delete the untracked or ignored files you tick.
+- **Undo** and **Redo** (`Mod+Z`, `Mod+Shift+Z`) for commits, branch switches, pulls and restores made in
+  Graft, from a log in the repository (`.git/graft/oplog.jsonl`).
+
 ## 0.1.0 (2026-12-23)
 
 The first release of Graft as a Croft sprout. Needs Croft 0.7 and Git 2.38 or newer.
