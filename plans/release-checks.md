@@ -10,3 +10,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - SSH keys on Windows: the same, with the Windows OpenSSH agent running.
 - The `graft` download: put it on `PATH` (macOS: it is unsigned, so allow it in Privacy & Security), run `graft whoami` and `graft doctor` in a repository.
 - The companion beside Tend: open Stashes and Shelves, open a file (it shows in Graft's diff) and bring one back.
+- Worktrees: make one for a new branch, see its changes in Changes, then remove it with a change in it and find the change in Stash.

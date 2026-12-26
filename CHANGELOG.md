@@ -26,6 +26,7 @@
 - SSH setup: see your keys, make one with a passphrase, add it to the agent, show its public half, test a host and trust its key, checked against GitHub's published fingerprint. Graft now asks for access to `~/.ssh` and to run OpenSSH.
 - A `graft` command line, downloaded beside the sprout: `whoami` and `doctor` say who commits and pushes in a folder, `guard --staged` checks a commit for secrets and large files, and `snapshot` keeps the working tree in local history.
 - The source control companion lists stashes and shelves: bring one back, or open its files as diffs in Graft.
+- Worktrees: every working tree with its branch, changes and upstream counts; make one for a new or existing branch or a commit, lock, rename, prune and repair, and remove one with its changes kept in a stash.
 - Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
 - Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
 - Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.

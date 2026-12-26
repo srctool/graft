@@ -38,6 +38,7 @@ import { ChangesStore } from "./store.ts";
 import { ToolbarStore } from "./toolbar.ts";
 import { mountToolbar } from "./toolbar-view.ts";
 import { mountChanges } from "./view.ts";
+import { worktreesDialog } from "./worktrees.ts";
 
 export class ProjectPanel {
   readonly root: string;
@@ -76,6 +77,7 @@ export class ProjectPanel {
       shelf,
       profile: profileDialog(sidecar, root),
       ssh: sshDialog(sidecar),
+      worktrees: worktreesDialog(sidecar, root, () => void this.store.load()),
     };
     this.store = new ChangesStore(sidecar, root);
     this.commitStore = new CommitStore(sidecar, root, () => this.store.load());

@@ -915,6 +915,48 @@ export interface SshHostKey {
 
 export type EmptyParams = Record<string, never>;
 
+export interface WorktreeDetail extends Worktree {
+  /** Changed and untracked files; null for a bare entry or a folder that is not there. */
+  changes: number | null;
+  ahead: number | null;
+  behind: number | null;
+}
+
+export interface WorktreeDetails {
+  worktrees: WorktreeDetail[];
+}
+
+export interface WorktreeAddParams {
+  root: string;
+  mode: "new" | "existing" | "detached";
+  name: string;
+  start?: string;
+  path?: string;
+}
+
+export interface WorktreeMoveParams {
+  root: string;
+  path: string;
+  to: string;
+}
+
+export interface WorktreeLockParams {
+  root: string;
+  path: string;
+  reason?: string;
+}
+
+export interface WorktreeRemoveParams {
+  root: string;
+  path: string;
+  force?: boolean;
+}
+
+export interface WorktreeRepairParams {
+  root: string;
+  path?: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1602,6 +1644,13 @@ export interface GraftMethods {
   "graft.ssh.test": { params: SshTestParams; result: SshTestResult };
   "graft.ssh.scan": { params: SshHostParams; result: SshHostKey };
   "graft.ssh.trust": { params: SshTrustParams; result: EmptyResult };
+  "graft.worktree.details": { params: RootParams; result: WorktreeDetails };
+  "graft.worktree.add": { params: WorktreeAddParams; result: WorktreeDetails };
+  "graft.worktree.move": { params: WorktreeMoveParams; result: WorktreeDetails };
+  "graft.worktree.lock": { params: WorktreeLockParams; result: WorktreeDetails };
+  "graft.worktree.remove": { params: WorktreeRemoveParams; result: WorktreeDetails };
+  "graft.worktree.prune": { params: RootParams; result: WorktreeDetails };
+  "graft.worktree.repair": { params: WorktreeRepairParams; result: WorktreeDetails };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1700,6 +1749,13 @@ export const METHODS = [
   "graft.ssh.test",
   "graft.ssh.scan",
   "graft.ssh.trust",
+  "graft.worktree.details",
+  "graft.worktree.add",
+  "graft.worktree.move",
+  "graft.worktree.lock",
+  "graft.worktree.remove",
+  "graft.worktree.prune",
+  "graft.worktree.repair",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",
