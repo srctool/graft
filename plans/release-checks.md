@@ -1,0 +1,10 @@
+# Release checks
+
+What Wiki checks by hand on the release build. Each release's notes repeat its list.
+
+## Next release (through S5)
+
+- Croft shows the new permissions on update: `~/.gitconfig`, `~/.config/graft`, `~/.ssh`, and running `ssh`, `ssh-keygen`, `ssh-add`, `ssh-keyscan`.
+- Profiles: make one with a folder rule, write the change to `~/.gitconfig`, commit in that folder from a terminal and check the author.
+- SSH keys: make a key with a passphrase, add it to the agent (macOS keychain), test `github.com`. This also checks that Croft hands the sidecar `SSH_AUTH_SOCK`.
+- SSH keys on Windows: the same, with the Windows OpenSSH agent running.

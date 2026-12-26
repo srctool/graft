@@ -138,6 +138,8 @@ pub struct Server {
     pub(crate) hosting: crate::hosting::Hosting,
     /// Where the profiles are; unset until [`Server::keep_profiles`], so a test never reaches the real home.
     pub(crate) profiles: std::sync::OnceLock<crate::profile::Store>,
+    /// OpenSSH in the user's home, unset like `profiles`.
+    pub(crate) ssh: std::sync::OnceLock<Arc<graft_core::ssh::Ssh>>,
     /// How often each open repository gets a local history snapshot; `None` (the default) takes none.
     pub(crate) history_interval: Mutex<Option<Duration>>,
     out: mpsc::UnboundedSender<Vec<u8>>,
@@ -217,6 +219,7 @@ impl Server {
                 ui_next: AtomicU64::new(1),
                 hosting: crate::hosting::Hosting::default(),
                 profiles: std::sync::OnceLock::new(),
+                ssh: std::sync::OnceLock::new(),
                 out,
                 outbox: Mutex::new(Some(rx)),
             }
@@ -228,10 +231,18 @@ impl Server {
         let _ = self.profiles.set(crate::profile::Store::new(dir, global));
     }
 
-    /// The profiles where the user keeps them: `~/.config/graft` and `~/.gitconfig`.
-    pub fn keep_profiles_at_home(&self) {
+    /// The OpenSSH to set SSH up with. Set once.
+    pub fn use_ssh(&self, ssh: graft_core::ssh::Ssh) {
+        let _ = self.ssh.set(Arc::new(ssh));
+    }
+
+    /// The user's own places: profiles in `~/.config/graft`, `~/.gitconfig`, and `~/.ssh`.
+    pub fn keep_at_home(&self) {
         if let Some((dir, global)) = crate::profile::default_places() {
             self.keep_profiles(dir, global);
+        }
+        if let Some(ssh) = crate::profile::home().and_then(crate::ssh::at_home) {
+            self.use_ssh(ssh);
         }
     }
 

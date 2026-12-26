@@ -35,7 +35,8 @@ test("changes are shelved, a hunk comes back from the diff, and the rest is expo
     expect(repo.git("diff")).not.toContain("second edit");
 
     await dialog.getByRole("button", { name: "Export" }).click();
-    await expect.poll(() => existsSync(join(repo.dir, "two-edits.patch"))).toBe(true);
+    await expect(dialog.getByRole("status")).toHaveText("Written to two-edits.patch.");
+    expect(existsSync(join(repo.dir, "two-edits.patch"))).toBe(true);
 
     repo.git("checkout", "-q", "f.txt");
     await dialog.getByRole("button", { name: "Unshelve", exact: true }).click();

@@ -88,6 +88,11 @@ export function mountChanges(
   };
   const profile = button("Profiles…", "Profiles", openProfile);
   profile.hidden = !tools?.profile;
+  const ssh = button("SSH keys…", "SSH keys", () => {
+    asking = null;
+    tools?.ssh?.(confirm, closeTool);
+  });
+  ssh.hidden = !tools?.ssh;
   // Mod+Alt+S, Mod+Alt+H and Mod+Alt+P, wherever the focus is in the view.
   host.ownerDocument.addEventListener("keydown", (event) => {
     if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
@@ -117,6 +122,7 @@ export function mountChanges(
     stash,
     shelve,
     profile,
+    ssh,
     clean,
     refresh,
     stageAll,
