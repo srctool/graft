@@ -2,7 +2,7 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
-## Next release (through S5)
+## v0.2.0 (S1c to S5)
 
 - Croft shows the new permissions on update: `~/.gitconfig`, `~/.config/graft`, `~/.ssh`, and running `ssh`, `ssh-keygen`, `ssh-add`, `ssh-keyscan`.
 - Profiles: make one with a folder rule, write the change to `~/.gitconfig`, commit in that folder from a terminal and check the author.
