@@ -360,7 +360,7 @@ impl Server {
             "graft.discard" => self.discard(parse(params)?, &ctx).await,
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
-            "graft.hosting.signOut" => self.hosting_sign_out(&ctx).await,
+            "graft.hosting.signOut" => self.hosting_sign_out(parse(params)?, &ctx).await,
             "graft.hosting.repo" => self.hosting_repo(parse(params)?, &ctx).await,
             "graft.pulls.list" => self.pulls_list(parse(params)?, &ctx).await,
             "graft.pulls.get" => self.pulls_get(parse(params)?, &ctx).await,

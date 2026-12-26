@@ -3372,3 +3372,70 @@ async fn a_merge_that_conflicts_is_shown_and_aborted() {
     client.ok("graft.undo", json!({ "root": r })).await;
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
 }
+
+#[tokio::test]
+async fn each_profile_has_its_own_account_and_loses_it_when_deleted() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    server.keep_profiles(
+        sandbox.work_dir().join("graft-config"),
+        sandbox.global_config().to_owned(),
+    );
+    let mut c = Client::serving(server, None);
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    c.github_tokens
+        .insert(OTHER_TOKEN.to_owned(), "ada".to_owned());
+    let repo = sandbox.repo("accounts");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    c.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    c.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    let at = json!({ "root": CROFT_ROOT });
+
+    c.ok(
+        "graft.hosting.signIn",
+        json!({ "root": CROFT_ROOT, "token": TOKEN }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+
+    let profile = json!({
+        "name": "Work", "userName": "Ada", "userEmail": "ada@acme.example", "rules": [],
+    });
+    c.ok(
+        "graft.profile.save",
+        json!({ "root": CROFT_ROOT, "profile": profile }),
+    )
+    .await;
+    c.ok(
+        "graft.profile.pin",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    // The pinned profile has no account yet; the Default's is not lent to it.
+    let work = c.ok("graft.hosting.account", at.clone()).await;
+    assert_eq!(work["signedIn"], false);
+    let signed = c
+        .ok(
+            "graft.hosting.signIn",
+            json!({ "root": CROFT_ROOT, "token": OTHER_TOKEN }),
+        )
+        .await;
+    assert_eq!(signed["login"], "ada");
+    let stored: Value = serde_json::from_str(&c.vault["github-token"]).unwrap();
+    assert_eq!(stored, json!({ "default": TOKEN, "work": OTHER_TOKEN }));
+
+    c.ok("graft.profile.pin", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(
+        c.ok("graft.hosting.account", at.clone()).await["login"],
+        "octocat"
+    );
+    c.ok(
+        "graft.profile.delete",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
+}

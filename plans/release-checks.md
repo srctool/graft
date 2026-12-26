@@ -13,3 +13,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Worktrees: make one for a new branch, see its changes in Changes, then remove it with a change in it and find the change in Stash.
 - Submodules in a real repository that has them: open the panel, init and update one, and stage a moved pointer.
 - Commit inside a submodule from Changes with "stage the pointer" ticked; the parent is staged, not committed.
+- GitHub per profile: sign in on a Default repository, then on one pinned to another profile, and switch between the two; each keeps its own account. An older token stays signed in after the update.

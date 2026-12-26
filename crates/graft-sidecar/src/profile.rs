@@ -42,7 +42,7 @@ impl Store {
         Store(Arc::new(Mutex::new(Profiles { dir, global })))
     }
 
-    fn with<T>(&self, job: impl FnOnce(&Profiles) -> T) -> T {
+    pub(crate) fn with<T>(&self, job: impl FnOnce(&Profiles) -> T) -> T {
         job(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
@@ -161,8 +161,12 @@ impl Server {
         ctx: &Context,
     ) -> Result<Value, RpcError> {
         let session = self.session(&p.root)?;
-        self.profile_change(session, ctx, move |profiles, _| profiles.delete(&p.id))
-            .await
+        let id = p.id.clone();
+        let out = self
+            .profile_change(session, ctx, move |profiles, _| profiles.delete(&p.id))
+            .await?;
+        self.forget_account(&id).await?;
+        Ok(out)
     }
 
     pub(crate) async fn profile_apply(

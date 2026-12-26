@@ -789,6 +789,11 @@ pub struct Sessions {
 }
 
 impl Sessions {
+    /// The git the sessions run, for a read that needs no session.
+    pub fn runner(&self) -> &GitRunner {
+        &self.runner
+    }
+
     pub fn new(runner: GitRunner, sink: EventSink, config: SessionConfig) -> Self {
         Self {
             runner,
