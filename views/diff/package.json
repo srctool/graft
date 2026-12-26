@@ -5,6 +5,11 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "private": true,
+  "exports": {
+    "./store": "./src/store.ts",
+    "./view": "./src/view.ts",
+    "./styles.css": "./src/styles.css"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\"",
