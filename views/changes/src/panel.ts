@@ -30,6 +30,7 @@ import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
 import { profileDialog } from "./profile.ts";
 import { refsDialog } from "./refs.ts";
+import { mountSaved } from "./saved.ts";
 import { shelfDialog } from "./shelf.ts";
 import { sshDialog } from "./ssh.ts";
 import { stashDialog } from "./stash.ts";
@@ -101,6 +102,7 @@ export class ProjectPanel {
     box.setAttribute("aria-label", "Commit");
     const operation = document.createElement("section");
     app.replaceChildren(bar, operation, pull, pane, box);
+    if (this.#companion) this.#mountSaved(pane);
     this.#stop.push(
       mountCommitBox(box, this.commitStore, async () => {
         await this.toolbar.refresh();
@@ -175,6 +177,28 @@ export class ProjectPanel {
     void this.toolbar.refresh();
     // A panel that comes back reloads at once: it heard nothing while it was put away.
     void this.store.load();
+  }
+
+  /** The companion's stashes and shelves, between the changed files and the commit box. */
+  #mountSaved(after: HTMLElement): void {
+    const target = document.createElement("section");
+    target.className = "saved";
+    target.setAttribute("aria-label", "Stashes and shelves");
+    after.after(target);
+    const open = (uri: string) =>
+      void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    const saved = mountSaved(target, this.#sidecar, this.root, {
+      stash: (entry, file) => open(diffUri(this.root, file, { commit: entry.id })),
+      shelf: (shelf, file) => open(shelfUri(this.root, file, shelf.commit, shelf.id)),
+    });
+    let rows: unknown;
+    this.#stop.push(
+      this.store.subscribe((state) => {
+        if (state.phase !== "ready" || state.rows === rows) return;
+        rows = state.rows;
+        void saved.refresh();
+      }),
+    );
   }
 
   /** Stops drawing and listening. The stores, and what they hold, stay. */
