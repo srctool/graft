@@ -67,7 +67,7 @@ fn refused(error: &HostError) -> RpcError {
         }
         HostError::Status(409) => "The pull request changed since it was read. Refresh and look again.",
         HostError::Status(422) => {
-            "GitHub turned this down. It may be your own pull request, or one for this branch is open already."
+            "GitHub turned this down. It may be your own pull request, or what you asked for is there already."
         }
         HostError::Forbidden { sso: false } | HostError::NotFound => {
             "GitHub did not allow this. The token may not have write access to the repository."
@@ -130,7 +130,7 @@ impl Server {
         Ok(json!({}))
     }
 
-    fn write_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
+    pub(crate) fn write_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
         match error {
             HostError::SignedOut => self.read_failed(error, ctx),
             _ => refused(error),

@@ -713,7 +713,7 @@ impl Server {
         host_error(error)
     }
 
-    fn login(&self) -> Option<String> {
+    pub(crate) fn login(&self) -> Option<String> {
         self.hosting
             .state
             .lock()

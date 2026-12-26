@@ -1051,6 +1051,43 @@ export interface PullCheckoutResult {
   branch: string;
 }
 
+export interface IssueCreateParams {
+  repo: HostedRepo;
+  title: string;
+  body?: string;
+}
+
+export interface IssueCreateResult {
+  number: number;
+}
+
+export interface IssueCommentParams {
+  repo: HostedRepo;
+  number: number;
+  body: string;
+}
+
+export interface IssueUpdateParams {
+  repo: HostedRepo;
+  number: number;
+  title?: string;
+  body?: string;
+  state?: "open" | "closed";
+}
+
+export interface IssueStartWorkParams {
+  root: string;
+  repo: HostedRepo;
+  number: number;
+  title: string;
+}
+
+export interface IssueStartWorkResult {
+  branch: string;
+  /** Whether the user was added to the issue's assignees. */
+  assigned: boolean;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1762,6 +1799,10 @@ export interface GraftMethods {
   "graft.pulls.merge": { params: PullMergeParams; result: PullMergeResult };
   "graft.pulls.create": { params: PullCreateParams; result: PullCreateResult };
   "graft.pulls.checkout": { params: PullCheckoutParams; result: PullCheckoutResult };
+  "graft.issues.create": { params: IssueCreateParams; result: IssueCreateResult };
+  "graft.issues.comment": { params: IssueCommentParams; result: EmptyResult };
+  "graft.issues.update": { params: IssueUpdateParams; result: EmptyResult };
+  "graft.issues.startWork": { params: IssueStartWorkParams; result: IssueStartWorkResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1878,6 +1919,10 @@ export const METHODS = [
   "graft.pulls.merge",
   "graft.pulls.create",
   "graft.pulls.checkout",
+  "graft.issues.create",
+  "graft.issues.comment",
+  "graft.issues.update",
+  "graft.issues.startWork",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",

@@ -373,6 +373,22 @@
       "params": "PullCheckoutParams",
       "result": "PullCheckoutResult"
     },
+    "graft.issues.create": {
+      "params": "IssueCreateParams",
+      "result": "IssueCreateResult"
+    },
+    "graft.issues.comment": {
+      "params": "IssueCommentParams",
+      "result": "EmptyResult"
+    },
+    "graft.issues.update": {
+      "params": "IssueUpdateParams",
+      "result": "EmptyResult"
+    },
+    "graft.issues.startWork": {
+      "params": "IssueStartWorkParams",
+      "result": "IssueStartWorkResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2303,6 +2319,12 @@
     "PullCreateResult": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"], "additionalProperties": false},
     "PullCheckoutParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}}, "required": ["root", "repo", "number"], "additionalProperties": false},
     "PullCheckoutResult": {"type": "object", "properties": {"branch": {"type": "string"}}, "required": ["branch"], "additionalProperties": false},
+    "IssueCreateParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "title": {"type": "string"}, "body": {"type": "string"}}, "required": ["repo", "title"], "additionalProperties": false},
+    "IssueCreateResult": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"], "additionalProperties": false},
+    "IssueCommentParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "body": {"type": "string"}}, "required": ["repo", "number", "body"], "additionalProperties": false},
+    "IssueUpdateParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}, "body": {"type": "string"}, "state": {"type": "string", "enum": ["open", "closed"]}}, "required": ["repo", "number"], "additionalProperties": false},
+    "IssueStartWorkParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}}, "required": ["root", "repo", "number", "title"], "additionalProperties": false},
+    "IssueStartWorkResult": {"type": "object", "properties": {"branch": {"type": "string"}, "assigned": {"type": "boolean"}}, "required": ["branch", "assigned"], "additionalProperties": false},
     "EmptyResult": {
       "type": "object",
       "properties": {},

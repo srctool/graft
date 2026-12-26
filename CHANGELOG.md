@@ -32,6 +32,7 @@
 - GitHub accounts per profile: a repository uses the account of its profile, so work and personal tokens don't mix.
 - The graph marks a branch that has an open pull request with its number.
 - Pull requests: open one for the checked-out branch, check one out, approve, ask for changes or comment, and merge.
+- Issues: open one, comment, edit, close and reopen, and start work on one (a `<number>-<title>` branch, with you assigned).
 - Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
 - Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
 - Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.

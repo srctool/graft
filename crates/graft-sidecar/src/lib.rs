@@ -13,6 +13,7 @@ pub mod frame;
 mod hosting;
 mod ignore;
 mod integrate;
+mod issues;
 mod mcp;
 mod methods;
 mod oplog;
@@ -80,6 +81,10 @@ pub const METHODS: &[&str] = &[
     "graft.pulls.merge",
     "graft.pulls.create",
     "graft.pulls.checkout",
+    "graft.issues.create",
+    "graft.issues.comment",
+    "graft.issues.update",
+    "graft.issues.startWork",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",
