@@ -15,3 +15,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Commit inside a submodule from Changes with "stage the pointer" ticked; the parent is staged, not committed.
 - GitHub per profile: sign in on a Default repository, then on one pinned to another profile, and switch between the two; each keeps its own account. An older token stays signed in after the update.
 - Signed in, on a repository with an open pull request: the graph shows its number on the branch.
+- On a real test repository, with a token that can write: open a pull request from Graft, check it out, approve someone else's, and merge one with **Delete the branch after**.

@@ -512,6 +512,93 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             .ok_or(HostError::Unexpected)
     }
 
+    /// A change on the host. It is never retried or answered from the cache.
+    async fn write(&self, method: &str, route: &str, body: &Value) -> Result<Value, HostError> {
+        let mut request = HttpRequest::post_json(&format!("{API}{route}"), body);
+        request.method = method.to_owned();
+        let request = self.authorised(request, "application/vnd.github+json")?;
+        let response = self.http.send(request).await?;
+        self.note_rate_limit(&response);
+        check_status(&response)?;
+        // What was read before may no longer be so.
+        self.state.cache.lock().unwrap().clear();
+        Ok(response.json().unwrap_or(Value::Null))
+    }
+
+    /// Approves, asks for changes or comments: `event` is `APPROVE`, `REQUEST_CHANGES` or `COMMENT`.
+    pub async fn submit_review(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        event: &str,
+        text: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}/reviews",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "event": event, "body": text }))
+            .await?;
+        Ok(())
+    }
+
+    /// Merges, only if the head is still `sha`: what was not looked at is not merged.
+    pub async fn merge_pull(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        method: &str,
+        sha: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}/merge",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write(
+            "PUT",
+            &route,
+            &json!({ "merge_method": method, "sha": sha }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Deletes a branch on the host, after its pull request was merged.
+    pub async fn delete_branch(&self, repo: &HostedRepo, branch: &str) -> Result<(), HostError> {
+        let name: Vec<String> = branch.split('/').map(seg).collect();
+        let route = format!(
+            "/repos/{}/{}/git/refs/heads/{}",
+            seg(&repo.owner),
+            seg(&repo.name),
+            name.join("/")
+        );
+        self.write("DELETE", &route, &json!({})).await?;
+        Ok(())
+    }
+
+    /// Opens a pull request and returns its number. `head` is a branch, or `owner:branch` from a fork.
+    pub async fn create_pull(
+        &self,
+        repo: &HostedRepo,
+        title: &str,
+        head: &str,
+        base: &str,
+        text: &str,
+        draft: bool,
+    ) -> Result<u64, HostError> {
+        let route = format!("/repos/{}/{}/pulls", seg(&repo.owner), seg(&repo.name));
+        let answer = self
+            .write(
+                "POST",
+                &route,
+                &json!({ "title": title, "head": head, "base": base, "body": text, "draft": draft }),
+            )
+            .await?;
+        answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
     /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
     /// `304` gives the kept body.
     async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {

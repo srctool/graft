@@ -31,6 +31,7 @@
 - A changed submodule's section says its branch, and you can commit in it and then stage the parent's pointer.
 - GitHub accounts per profile: a repository uses the account of its profile, so work and personal tokens don't mix.
 - The graph marks a branch that has an open pull request with its number.
+- Pull requests: open one for the checked-out branch, check one out, approve, ask for changes or comment, and merge.
 - Stash: everything, chosen files or picked lines; apply, pop, branch, rename, drop and clear, with 30 days to restore a dropped stash. Stashes show on the graph.
 - Conflicts: take ours or theirs from the file list, resolve in a three-pane merge editor, or use your configured merge tool.
 - Interactive rebase from a commit in the graph: reorder, reword, edit, squash, fixup and drop in a list.

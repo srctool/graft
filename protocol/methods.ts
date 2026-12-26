@@ -1007,6 +1007,50 @@ export interface SubmoduleSetParams {
   branch?: string;
 }
 
+export interface PullReviewParams {
+  repo: HostedRepo;
+  number: number;
+  event: "approve" | "requestChanges" | "comment";
+  body?: string;
+}
+
+export interface PullMergeParams {
+  repo: HostedRepo;
+  number: number;
+  method: "merge" | "squash" | "rebase";
+  /** The head that was looked at: a newer one is not merged. */
+  sha: string;
+  /** The head branch to delete once merged. */
+  deleteBranch?: string;
+}
+
+export interface PullMergeResult {
+  branchDeleted: boolean;
+}
+
+export interface PullCreateParams {
+  root: string;
+  repo: HostedRepo;
+  title: string;
+  base: string;
+  body?: string;
+  draft?: boolean;
+}
+
+export interface PullCreateResult {
+  number: number;
+}
+
+export interface PullCheckoutParams {
+  root: string;
+  repo: HostedRepo;
+  number: number;
+}
+
+export interface PullCheckoutResult {
+  branch: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1714,6 +1758,10 @@ export interface GraftMethods {
   "graft.submodule.remove": { params: SubmodulePathParams; result: SubmoduleList };
   "graft.submodule.set": { params: SubmoduleSetParams; result: SubmoduleList };
   "graft.submodule.stage": { params: SubmodulePathParams; result: SubmoduleList };
+  "graft.pulls.review": { params: PullReviewParams; result: EmptyResult };
+  "graft.pulls.merge": { params: PullMergeParams; result: PullMergeResult };
+  "graft.pulls.create": { params: PullCreateParams; result: PullCreateResult };
+  "graft.pulls.checkout": { params: PullCheckoutParams; result: PullCheckoutResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1826,6 +1874,10 @@ export const METHODS = [
   "graft.submodule.remove",
   "graft.submodule.set",
   "graft.submodule.stage",
+  "graft.pulls.review",
+  "graft.pulls.merge",
+  "graft.pulls.create",
+  "graft.pulls.checkout",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",

@@ -357,6 +357,22 @@
       "params": "SubmodulePathParams",
       "result": "SubmoduleList"
     },
+    "graft.pulls.review": {
+      "params": "PullReviewParams",
+      "result": "EmptyResult"
+    },
+    "graft.pulls.merge": {
+      "params": "PullMergeParams",
+      "result": "PullMergeResult"
+    },
+    "graft.pulls.create": {
+      "params": "PullCreateParams",
+      "result": "PullCreateResult"
+    },
+    "graft.pulls.checkout": {
+      "params": "PullCheckoutParams",
+      "result": "PullCheckoutResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2280,6 +2296,13 @@
       "required": ["submodules"],
       "additionalProperties": false
     },
+    "PullReviewParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "event": {"type": "string", "enum": ["approve", "requestChanges", "comment"]}, "body": {"type": "string"}}, "required": ["repo", "number", "event"], "additionalProperties": false},
+    "PullMergeParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "method": {"type": "string", "enum": ["merge", "squash", "rebase"]}, "sha": {"type": "string"}, "deleteBranch": {"type": "string"}}, "required": ["repo", "number", "method", "sha"], "additionalProperties": false},
+    "PullMergeResult": {"type": "object", "properties": {"branchDeleted": {"type": "boolean"}}, "required": ["branchDeleted"], "additionalProperties": false},
+    "PullCreateParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "title": {"type": "string"}, "base": {"type": "string"}, "body": {"type": "string"}, "draft": {"type": "boolean"}}, "required": ["root", "repo", "title", "base"], "additionalProperties": false},
+    "PullCreateResult": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"], "additionalProperties": false},
+    "PullCheckoutParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}}, "required": ["root", "repo", "number"], "additionalProperties": false},
+    "PullCheckoutResult": {"type": "object", "properties": {"branch": {"type": "string"}}, "required": ["branch"], "additionalProperties": false},
     "EmptyResult": {
       "type": "object",
       "properties": {},
