@@ -28,6 +28,7 @@ const VIEWS: Record<string, string> = {
   "/pull/": join(REPO_ROOT, "views/pull/dist"),
   "/issues/": join(REPO_ROOT, "views/issues/dist"),
   "/issue/": join(REPO_ROOT, "views/issue/dist"),
+  "/work/": join(REPO_ROOT, "views/work/dist"),
   "/history/": join(REPO_ROOT, "views/history/dist"),
   "/reflog/": join(REPO_ROOT, "views/reflog/dist"),
   "/compare/": join(REPO_ROOT, "views/compare/dist"),
@@ -210,6 +211,7 @@ export interface Host {
   reflogUrl: string;
   compareUrl: string;
   issueUrl: string;
+  workUrl: string;
   github: FakeGithub;
   url: string;
   /** A page with the graph view alone, in a frame that is 1000 by 600. */
@@ -314,7 +316,7 @@ const PAGE = `<!doctype html>
 </script>`;
 
 // A GitHub view alone: a list, or one pull request or issue (opened with `?uri=`). `openers.open` is recorded in `window.opened`, as the host would hand it to an opener.
-type HostingView = "pulls" | "pull" | "issues" | "issue" | "history" | "reflog" | "compare";
+type HostingView = "pulls" | "pull" | "issues" | "issue" | "history" | "reflog" | "compare" | "work";
 const hostingPage = (view: HostingView) => `<!doctype html>
 <meta charset="utf-8">
 <title>Graft test host: ${view}</title>
@@ -544,6 +546,7 @@ export async function startHost(
       url.pathname === "/pull-host" ||
       url.pathname === "/issues-host" ||
       url.pathname === "/issue-host" ||
+      url.pathname === "/work-host" ||
       url.pathname === "/history-host" ||
       url.pathname === "/reflog-host" ||
       url.pathname === "/compare-host"
@@ -583,6 +586,7 @@ export async function startHost(
     pullUrl: `http://127.0.0.1:${port}/pull-host`,
     issuesUrl: `http://127.0.0.1:${port}/issues-host`,
     issueUrl: `http://127.0.0.1:${port}/issue-host`,
+    workUrl: `http://127.0.0.1:${port}/work-host`,
     historyUrl: `http://127.0.0.1:${port}/history-host`,
     reflogUrl: `http://127.0.0.1:${port}/reflog-host`,
     compareUrl: `http://127.0.0.1:${port}/compare-host`,

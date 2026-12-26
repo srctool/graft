@@ -1088,6 +1088,50 @@ export interface IssueStartWorkResult {
   assigned: boolean;
 }
 
+export interface WorkParams {
+  /** The project whose profile's account is used. */
+  root?: string;
+}
+
+export interface WorkItem {
+  kind: "pull" | "issue";
+  /** `owner/name`. */
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  updatedAt: string;
+  draft: boolean;
+  checks: string | null;
+  review: string | null;
+}
+
+export interface WorkListResult {
+  review: WorkItem[];
+  mine: WorkItem[];
+  assigned: WorkItem[];
+  mentioned: WorkItem[];
+}
+
+export interface WorkNotification {
+  id: string;
+  reason: string;
+  title: string;
+  repo: string;
+  url: string;
+  updatedAt: string;
+}
+
+export interface WorkNotificationsResult {
+  items: WorkNotification[];
+}
+
+export interface WorkMarkReadParams {
+  root?: string;
+  id: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1803,6 +1847,9 @@ export interface GraftMethods {
   "graft.issues.comment": { params: IssueCommentParams; result: EmptyResult };
   "graft.issues.update": { params: IssueUpdateParams; result: EmptyResult };
   "graft.issues.startWork": { params: IssueStartWorkParams; result: IssueStartWorkResult };
+  "graft.work.list": { params: WorkParams; result: WorkListResult };
+  "graft.work.notifications": { params: WorkParams; result: WorkNotificationsResult };
+  "graft.work.markRead": { params: WorkMarkReadParams; result: EmptyResult };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1923,6 +1970,9 @@ export const METHODS = [
   "graft.issues.comment",
   "graft.issues.update",
   "graft.issues.startWork",
+  "graft.work.list",
+  "graft.work.notifications",
+  "graft.work.markRead",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",

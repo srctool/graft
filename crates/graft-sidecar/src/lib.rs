@@ -28,6 +28,7 @@ mod ssh;
 mod stash;
 mod submodules;
 pub mod wire;
+mod work;
 mod worktrees;
 
 pub use server::{serve, Server};
@@ -85,6 +86,9 @@ pub const METHODS: &[&str] = &[
     "graft.issues.comment",
     "graft.issues.update",
     "graft.issues.startWork",
+    "graft.work.list",
+    "graft.work.notifications",
+    "graft.work.markRead",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",

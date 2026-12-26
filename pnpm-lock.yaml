@@ -298,6 +298,15 @@ importers:
         specifier: ^14.2.0
         version: 14.2.0
 
+  views/work:
+    dependencies:
+      '@srctool/graft-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@srctool/graft-shared':
+        specifier: workspace:*
+        version: link:../shared
+
 packages:
 
   '@biomejs/biome@2.6.11':
