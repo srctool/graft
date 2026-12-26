@@ -389,6 +389,18 @@
       "params": "IssueStartWorkParams",
       "result": "IssueStartWorkResult"
     },
+    "graft.work.list": {
+      "params": "WorkParams",
+      "result": "WorkListResult"
+    },
+    "graft.work.notifications": {
+      "params": "WorkParams",
+      "result": "WorkNotificationsResult"
+    },
+    "graft.work.markRead": {
+      "params": "WorkMarkReadParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2325,6 +2337,12 @@
     "IssueUpdateParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}, "body": {"type": "string"}, "state": {"type": "string", "enum": ["open", "closed"]}}, "required": ["repo", "number"], "additionalProperties": false},
     "IssueStartWorkParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}}, "required": ["root", "repo", "number", "title"], "additionalProperties": false},
     "IssueStartWorkResult": {"type": "object", "properties": {"branch": {"type": "string"}, "assigned": {"type": "boolean"}}, "required": ["branch", "assigned"], "additionalProperties": false},
+    "WorkParams": {"type": "object", "properties": {"root": {"type": "string"}}, "required": [], "additionalProperties": false},
+    "WorkItem": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["pull", "issue"]}, "repo": {"type": "string"}, "number": {"type": "integer"}, "title": {"type": "string"}, "url": {"type": "string"}, "author": {"type": ["string", "null"]}, "updatedAt": {"type": "string"}, "draft": {"type": "boolean"}, "checks": {"type": ["string", "null"]}, "review": {"type": ["string", "null"]}}, "required": ["kind", "repo", "number", "title", "url", "author", "updatedAt", "draft", "checks", "review"], "additionalProperties": false},
+    "WorkListResult": {"type": "object", "properties": {"review": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "mine": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "assigned": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "mentioned": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}}, "required": ["review", "mine", "assigned", "mentioned"], "additionalProperties": false},
+    "WorkNotification": {"type": "object", "properties": {"id": {"type": "string"}, "reason": {"type": "string"}, "title": {"type": "string"}, "repo": {"type": "string"}, "url": {"type": "string"}, "updatedAt": {"type": "string"}}, "required": ["id", "reason", "title", "repo", "url", "updatedAt"], "additionalProperties": false},
+    "WorkNotificationsResult": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/WorkNotification"}}}, "required": ["items"], "additionalProperties": false},
+    "WorkMarkReadParams": {"type": "object", "properties": {"root": {"type": "string"}, "id": {"type": "string"}}, "required": ["id"], "additionalProperties": false},
     "EmptyResult": {
       "type": "object",
       "properties": {},

@@ -109,6 +109,19 @@ part = "graft"
 view = "issue"
 title = "Issue"
 
+# My Work (S5): what needs the user across repositories, and the unread notifications.
+[[contributes.views]]
+id = "work"
+part = "graft"
+area = "main"
+entry = "views/work/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "work"
+part = "graft"
+view = "work"
+title = "My Work"
+
 # Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
 [[contributes.views]]
 id = "history"
@@ -172,6 +185,11 @@ title = "Graft: Pull requests"
 id = "srctool.graft.issues"
 part = "graft"
 title = "Graft: Issues"
+
+[[contributes.commands]]
+id = "srctool.graft.work"
+part = "graft"
+title = "Graft: My Work"
 
 [[contributes.commands]]
 id = "srctool.graft.signIn"
@@ -251,6 +269,7 @@ input = "protocol/mcp/commit.json"
 #   history: croft://local/<id>/?history=open                            local history
 #   reflog: croft://local/<id>/?reflog=open                              the reflog
 #   compare: croft://local/<id>/?compare=open                            compare branches
+#   work:    croft://local/<id>/?work=open                               My Work
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -323,3 +342,10 @@ patterns = ["*"]
 rank = -10
 access = "read"
 
+[[contributes.openers]]
+part = "graft"
+id = "work"
+view = "work"
+patterns = ["*"]
+rank = -10
+access = "read"
