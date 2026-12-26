@@ -92,6 +92,11 @@ export interface StatusGroup {
   /** The working copy's folder under the root; empty for the repository itself, else a submodule. */
   root: string;
   rootB64?: string;
+  /** The branch checked out, null when detached; with the commit and the counts against its upstream. */
+  branch?: string | null;
+  head?: string | null;
+  ahead?: number | null;
+  behind?: number | null;
   files: FileChange[];
 }
 

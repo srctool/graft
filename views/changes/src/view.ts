@@ -477,10 +477,17 @@ export function mountChanges(
       nodes.push(
         el("div", {
           class: "group-head",
-          text: group.root === "" ? "Repository" : group.root,
+          text: group.root === "" ? "Repository" : [group.root, group.on].filter(Boolean).join(": "),
           attrs: { role: "presentation" },
         }),
       );
+    if (group.root !== "" && group.staged.length > 0 && tools?.commitCopy) {
+      const commit = button("Commit…", `Commit in ${group.root}`, () => {
+        asking = null;
+        tools?.commitCopy?.(confirm, closeTool, group);
+      });
+      nodes.push(commit);
+    }
     if (group.lists) return [...nodes, ...group.lists.map((s) => listNode(s, index, state))];
     if (group.staged.length > 0)
       nodes.push(section("Staged", `staged-${index}`, group.staged, state.rows, state.cursor));

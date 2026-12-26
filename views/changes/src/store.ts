@@ -5,7 +5,17 @@
 
 import { type Changelists, ERRORS, type PathRef } from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
-import { childRoot, fileRef, flatten, type Group, groupsOf, type Row, successor, withLists } from "./model.ts";
+import {
+  childRoot,
+  fileRef,
+  flatten,
+  type Group,
+  groupsOf,
+  parentRoot,
+  type Row,
+  successor,
+  withLists,
+} from "./model.ts";
 
 export type Phase = "loading" | "ready" | "notRepo" | "failed";
 
@@ -224,6 +234,42 @@ export class ChangesStore {
       }
       await this.#load(null);
     });
+  }
+
+  /**
+   * Commits what is staged in a submodule, as the repository it is; with `stagePointer`, then stages its new
+   * commit in the working copy it sits in. Returns what went wrong, or null.
+   */
+  async commitCopy(key: string, message: string, stagePointer: boolean): Promise<Problem | null> {
+    let failed: Problem | null = null;
+    await this.#enqueue(async () => {
+      const group = this.#state.groups.find((g) => g.key === key);
+      try {
+        const root = this.#rootOf(key);
+        if (!group || !group.root || root === null || !(await this.#ensureOpen(root))) {
+          throw new RpcFailure(ERRORS.notFound, "That submodule is no longer in the list.");
+        }
+        const { commit } = await this.#sidecar.call("graft.commit", { root, message });
+        let notice = `Committed ${commit.slice(0, 7)} in ${group.root}.`;
+        if (stagePointer) {
+          const parent = parentRoot(
+            group.root,
+            this.#state.groups.map((g) => g.root),
+          );
+          const into = childRoot(this.#root, parent);
+          if (await this.#ensureOpen(into)) {
+            const path = parent ? group.root.slice(parent.length + 1) : group.root;
+            await this.#sidecar.call("graft.stage", { root: into, selection: [{ path }] });
+            notice += " Its pointer is staged.";
+          }
+        }
+        this.#set({ notice });
+      } catch (error) {
+        failed = problemOf(error);
+      }
+      await this.#load(null);
+    });
+    return failed;
   }
 
   /** The rows of the files in the review only, or all of them when there is none. */

@@ -19,7 +19,7 @@ use graft_core::guard::Check;
 use graft_core::history::{Entry, Since};
 use graft_core::log::{AuthorType, CommitDetails, Signature, SignatureStatus};
 use graft_core::session::{Operation, Snapshot};
-use graft_core::status::{ChangeKind, ConflictKind, StatusTree};
+use graft_core::status::{ChangeKind, ConflictKind, Head, StatusTree};
 use graft_core::text::GitPath;
 use graft_core::worktree::Worktree;
 use serde::Deserialize;
@@ -1154,7 +1154,19 @@ pub fn status_json(tree: &StatusTree, status_version: u64) -> Value {
                     file
                 })
                 .collect();
-            let mut group = json!({ "files": files });
+            let (branch, head) = match &copy.status.head {
+                Some(Head::Branch { name, commit }) => (Some(name.clone()), commit.clone()),
+                Some(Head::Detached { commit }) => (None, Some(commit.clone())),
+                None => (None, None),
+            };
+            let upstream = copy.status.upstream.as_ref().filter(|u| !u.gone);
+            let mut group = json!({
+                "files": files,
+                "branch": branch,
+                "head": head,
+                "ahead": upstream.map(|u| u.ahead),
+                "behind": upstream.map(|u| u.behind),
+            });
             put_path(&mut group, "root", &copy.root);
             group
         })
