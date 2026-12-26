@@ -865,7 +865,8 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
     for i in 0..8 {
         std::fs::write(repo.path().join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
     }
-    // Eight stages and then eight unstages, all in flight at once: git would fail on `index.lock` without the queue.
+    // Eight stages in flight at once, then four unstages: git would fail on `index.lock` without the queue.
+    // Requests in flight together run in no promised order, so an unstage is sent once its stage has answered.
     let mut ids = Vec::new();
     for i in 0..8 {
         ids.push(
@@ -876,6 +877,9 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
                 )
                 .await,
         );
+    }
+    for id in ids.drain(..) {
+        client.wait(id).await.unwrap();
     }
     for i in 0..4 {
         ids.push(
