@@ -25,6 +25,7 @@ import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
 import { mountBranchPull } from "./branch-pull-view.ts";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
+import { copyCommitDialog } from "./copy-commit.ts";
 import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
@@ -78,6 +79,7 @@ export class ProjectPanel {
       shelf,
       profile: profileDialog(sidecar, root),
       ssh: sshDialog(sidecar),
+      commitCopy: copyCommitDialog((key, message, stage) => this.store.commitCopy(key, message, stage)),
       submodules: submodulesDialog(sidecar, root, () => void this.store.load()),
       worktrees: worktreesDialog(sidecar, root, () => void this.store.load()),
     };

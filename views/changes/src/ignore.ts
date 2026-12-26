@@ -15,6 +15,8 @@ export interface Tools {
   clean(slot: HTMLElement, done: () => void): void;
   /** Branch and tag actions. */
   refs?(slot: HTMLElement, done: () => void): void;
+  /** A commit inside a submodule. */
+  commitCopy?(slot: HTMLElement, done: () => void, copy: { key: string; root: string }): void;
   /** The submodules panel. */
   submodules?(slot: HTMLElement, done: () => void): void;
   /** The worktrees panel. */

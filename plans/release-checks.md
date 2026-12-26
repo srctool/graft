@@ -12,3 +12,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - The companion beside Tend: open Stashes and Shelves, open a file (it shows in Graft's diff) and bring one back.
 - Worktrees: make one for a new branch, see its changes in Changes, then remove it with a change in it and find the change in Stash.
 - Submodules in a real repository that has them: open the panel, init and update one, and stage a moved pointer.
+- Commit inside a submodule from Changes with "stage the pointer" ticked; the parent is staged, not committed.

@@ -472,7 +472,13 @@ export async function startHost(
     const params = (message.params ?? {}) as Record<string, unknown>;
     hostCalls.push(method);
     if (method === "fs.localPath") {
-      const path = folders.get(String(params.uri));
+      // Croft places any folder under a project's address, a submodule's included.
+      const uri = String(params.uri);
+      const [root, folder] = [...folders].find(([r]) => uri === r || uri.startsWith(r)) ?? [];
+      const path =
+        root === undefined || folder === undefined
+          ? undefined
+          : join(folder, ...uri.slice(root.length).split("/").map(decodeURIComponent));
       return path !== undefined ? { result: { path } } : { error: { code: -32002, message: "No such project." } };
     }
     if (method === "fs.watch") return { result: { watchId: `w:${String(params.uri)}` } };

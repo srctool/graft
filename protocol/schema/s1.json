@@ -2442,6 +2442,10 @@
         "rootB64": {
           "type": "string"
         },
+        "branch": { "type": ["string", "null"] },
+        "head": { "type": ["string", "null"] },
+        "ahead": { "type": ["integer", "null"] },
+        "behind": { "type": ["integer", "null"] },
         "files": {
           "type": "array",
           "items": {
