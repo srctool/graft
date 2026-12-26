@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Graft contributors
 
 //! The repository's working trees (Worktrees): what `git worktree list --porcelain -z` says, and which of them a
-//! folder belongs to. Listing only; creating, removing and the rest come with the worktrees milestone.
+//! folder belongs to, and the actions on them. A removal that would lose changes stashes them first.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use crate::git::{CancelToken, GitCommand, GitError, GitRunner, ParseError};
 
@@ -31,6 +32,224 @@ pub enum WorktreeError {
     Git(#[from] GitError),
     #[error(transparent)]
     Parse(#[from] ParseError),
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("there is no such working tree")]
+    Unknown,
+    #[error("it has changes or new files; remove it anyway to stash them first")]
+    Dirty,
+}
+
+/// What a panel shows about one working tree beyond the list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Standing {
+    /// Changed and untracked files; `None` for a bare entry or a folder that is not there.
+    pub changes: Option<usize>,
+    /// Commits against the upstream; `None` without one.
+    pub ahead_behind: Option<(u32, u32)>,
+}
+
+/// What a new working tree checks out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Checkout {
+    /// A branch made now, at `start`.
+    NewBranch {
+        name: String,
+        start: String,
+    },
+    /// A local branch, or a remote one, which gets a local branch that tracks it.
+    Existing(String),
+    Detached(String),
+}
+
+/// A name or revision from a request: never something git could read as an option.
+fn plain(name: &str) -> Result<&str, WorktreeError> {
+    let fine = !name.is_empty() && !name.starts_with('-') && !name.contains(['\0', '\n']);
+    fine.then_some(name)
+        .ok_or(WorktreeError::Invalid("not a branch or commit name"))
+}
+
+/// The actions, run from any working tree of the repository.
+pub struct Worktrees<'a> {
+    pub runner: &'a GitRunner,
+    pub cwd: &'a Path,
+    pub cancel: &'a CancelToken,
+}
+
+impl Worktrees<'_> {
+    pub fn list(&self) -> Result<Vec<Worktree>, WorktreeError> {
+        list_worktrees(self.runner, self.cwd, self.cancel)
+    }
+
+    fn text(&self, command: GitCommand, cwd: &Path) -> Result<String, WorktreeError> {
+        let out = self.runner.run(&command, cwd, self.cancel)?;
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    fn changes(&self, folder: &Path) -> Result<Vec<String>, WorktreeError> {
+        let status = GitCommand::read(["status", "--porcelain", "--untracked-files=all"]);
+        Ok(self
+            .text(status, folder)?
+            .lines()
+            .map(str::to_owned)
+            .collect())
+    }
+
+    pub fn standing(&self, tree: &Worktree) -> Standing {
+        let folder = Path::new(&tree.path);
+        if tree.bare || !folder.is_dir() {
+            return Standing::default();
+        }
+        let counts =
+            GitCommand::read(["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);
+        let ahead_behind = self.text(counts, folder).ok().and_then(|text| {
+            let (ahead, behind) = text.trim().split_once('\t')?;
+            Some((ahead.parse().ok()?, behind.parse().ok()?))
+        });
+        Standing {
+            changes: self.changes(folder).ok().map(|c| c.len()),
+            ahead_behind,
+        }
+    }
+
+    /// The listed working tree at `path`, never the main one.
+    fn linked(&self, path: &str) -> Result<Worktree, WorktreeError> {
+        let list = self.list()?;
+        match list.iter().position(|w| w.path == path) {
+            Some(0) => Err(WorktreeError::Invalid("the main working tree stays")),
+            Some(at) => Ok(list[at].clone()),
+            None => Err(WorktreeError::Unknown),
+        }
+    }
+
+    /// Where a new working tree for `branch` goes: `../<repository>.worktrees/<branch>`.
+    pub fn default_path(&self, branch: &str) -> Result<PathBuf, WorktreeError> {
+        let list = self.list()?;
+        let main = list.first().ok_or(WorktreeError::Unknown)?;
+        let main = Path::new(&main.path);
+        let name = main.file_name().ok_or(WorktreeError::Unknown)?;
+        let mut folder = name.to_os_string();
+        folder.push(".worktrees");
+        let leaf = branch.replace(['/', '\\'], "-");
+        Ok(main.with_file_name(folder).join(leaf))
+    }
+
+    /// Makes a working tree and returns its folder. A mutating call, like the rest below.
+    pub fn add(&self, checkout: &Checkout, path: Option<&str>) -> Result<PathBuf, WorktreeError> {
+        let (branch, start) = match checkout {
+            Checkout::NewBranch { name, start } => (plain(name)?, plain(start)?),
+            Checkout::Existing(name) => (plain(name)?, plain(name)?),
+            Checkout::Detached(at) => (plain(at)?, plain(at)?),
+        };
+        let folder = match path.filter(|p| !p.trim().is_empty()) {
+            // A relative path is read from the main working tree's folder.
+            Some(given) => {
+                let list = self.list()?;
+                let main = list.first().ok_or(WorktreeError::Unknown)?;
+                Path::new(&main.path).join(plain(given)?)
+            }
+            None => self.default_path(branch)?,
+        };
+        let mut args: Vec<OsString> = vec!["worktree".into(), "add".into()];
+        let mut remote = None;
+        match checkout {
+            Checkout::NewBranch { .. } => args.extend(["-b".into(), branch.into()]),
+            Checkout::Detached(_) => args.push("--detach".into()),
+            Checkout::Existing(_) => {
+                let reference = format!("refs/remotes/{branch}");
+                let probe = GitCommand::read(["show-ref", "--verify", "--quiet", &reference]);
+                if self.runner.run(&probe, self.cwd, self.cancel).is_ok() {
+                    let local = branch.split_once('/').map_or(branch, |(_, rest)| rest);
+                    args.extend(["--track".into(), "-b".into(), local.into()]);
+                    remote = Some(local);
+                }
+            }
+        }
+        args.push("--".into());
+        args.push(folder.as_os_str().into());
+        // A detached or new tree starts at `start`; an existing branch is checked out by its name.
+        args.push(if remote.is_some() { branch } else { start }.into());
+        self.text(GitCommand::write(args), self.cwd)?;
+        Ok(folder)
+    }
+
+    pub fn move_to(&self, path: &str, to: &str) -> Result<(), WorktreeError> {
+        let tree = self.linked(path)?;
+        let target = Path::new(&tree.path).with_file_name(plain(to)?);
+        let command = GitCommand::write([
+            OsString::from("worktree"),
+            "move".into(),
+            "--".into(),
+            tree.path.into(),
+            target.into_os_string(),
+        ]);
+        self.text(command, self.cwd)?;
+        Ok(())
+    }
+
+    /// Locks against pruning and removal, or unlocks with `None`.
+    pub fn lock(&self, path: &str, reason: Option<&str>) -> Result<(), WorktreeError> {
+        let tree = self.linked(path)?;
+        let mut args = vec!["worktree".to_owned()];
+        match reason {
+            Some(reason) => {
+                args.push("lock".into());
+                if !reason.is_empty() {
+                    args.push(format!("--reason={reason}"));
+                }
+            }
+            None => args.push("unlock".into()),
+        }
+        args.extend(["--".to_owned(), tree.path]);
+        self.text(GitCommand::write(args), self.cwd)?;
+        Ok(())
+    }
+
+    /// Removes a linked working tree. With changes or new files it needs `force`, which first puts them in a
+    /// stash (shared by every working tree of the repository). Ignored files go with the folder.
+    pub fn remove(&self, path: &str, force: bool) -> Result<(), WorktreeError> {
+        let tree = self.linked(path)?;
+        if tree.locked.is_some() {
+            return Err(WorktreeError::Invalid("unlock it first"));
+        }
+        let folder = Path::new(&tree.path);
+        if folder.is_dir() && !self.changes(folder)?.is_empty() {
+            if !force {
+                return Err(WorktreeError::Dirty);
+            }
+            let message = format!(
+                "worktree removed: {}",
+                tree.branch.as_deref().unwrap_or("detached")
+            );
+            let stash = GitCommand::write(["stash", "push", "--include-untracked", "-m", &message]);
+            self.text(stash, folder)?;
+            // What a stash cannot hold (a submodule's own changes) stays, and so does the folder.
+            if !self.changes(folder)?.is_empty() {
+                return Err(WorktreeError::Invalid(
+                    "some changes could not be stashed, so the folder was kept",
+                ));
+            }
+        }
+        let command = GitCommand::write(["worktree", "remove", "--", &tree.path]);
+        self.text(command, self.cwd)?;
+        Ok(())
+    }
+
+    /// Forgets the entries whose folders are gone.
+    pub fn prune(&self) -> Result<(), WorktreeError> {
+        self.text(GitCommand::write(["worktree", "prune"]), self.cwd)?;
+        Ok(())
+    }
+
+    /// Mends the links after a folder was moved by hand; `path` is where it is now.
+    pub fn repair(&self, path: Option<&str>) -> Result<(), WorktreeError> {
+        let mut args = vec!["worktree", "repair"];
+        if let Some(path) = path.filter(|p| !p.is_empty()) {
+            args.extend(["--", plain(path)?]);
+        }
+        self.text(GitCommand::write(args), self.cwd)?;
+        Ok(())
+    }
 }
 
 pub fn list_command() -> GitCommand {

@@ -15,6 +15,8 @@ export interface Tools {
   clean(slot: HTMLElement, done: () => void): void;
   /** Branch and tag actions. */
   refs?(slot: HTMLElement, done: () => void): void;
+  /** The worktrees panel. */
+  worktrees?(slot: HTMLElement, done: () => void): void;
   /** The SSH keys dialog. */
   ssh?(slot: HTMLElement, done: () => void): void;
   /** The profiles dialog. */

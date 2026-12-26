@@ -93,6 +93,11 @@ export function mountChanges(
     tools?.ssh?.(confirm, closeTool);
   });
   ssh.hidden = !tools?.ssh;
+  const worktrees = button("Worktrees…", "Worktrees", () => {
+    asking = null;
+    tools?.worktrees?.(confirm, closeTool);
+  });
+  worktrees.hidden = !tools?.worktrees;
   // Mod+Alt+S, Mod+Alt+H and Mod+Alt+P, wherever the focus is in the view.
   host.ownerDocument.addEventListener("keydown", (event) => {
     if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
@@ -121,6 +126,7 @@ export function mountChanges(
     manage,
     stash,
     shelve,
+    worktrees,
     profile,
     ssh,
     clean,

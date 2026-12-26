@@ -301,6 +301,34 @@
       "params": "SshTrustParams",
       "result": "EmptyResult"
     },
+    "graft.worktree.details": {
+      "params": "RootParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.add": {
+      "params": "WorktreeAddParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.move": {
+      "params": "WorktreeMoveParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.lock": {
+      "params": "WorktreeLockParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.remove": {
+      "params": "WorktreeRemoveParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.prune": {
+      "params": "RootParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.repair": {
+      "params": "WorktreeRepairParams",
+      "result": "WorktreeDetails"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2144,6 +2172,48 @@
       "type": "object",
       "properties": {  },
       "required": [],
+      "additionalProperties": false
+    },
+    "WorktreeAddParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "mode": { "type": "string", "enum": ["new", "existing", "detached"] }, "name": { "type": "string" }, "start": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root", "mode", "name"],
+      "additionalProperties": false
+    },
+    "WorktreeMoveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "to": { "type": "string" } },
+      "required": ["root", "path", "to"],
+      "additionalProperties": false
+    },
+    "WorktreeLockParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "reason": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "WorktreeRemoveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "force": { "type": "boolean" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "WorktreeRepairParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "WorktreeDetail": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "head": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "current": { "type": "boolean" }, "main": { "type": "boolean" }, "bare": { "type": "boolean" }, "detached": { "type": "boolean" }, "locked": { "type": ["string", "null"] }, "prunable": { "type": ["string", "null"] }, "changes": { "type": ["integer", "null"] }, "ahead": { "type": ["integer", "null"] }, "behind": { "type": ["integer", "null"] } },
+      "required": ["path", "head", "branch", "current", "main", "bare", "detached", "locked", "prunable", "changes", "ahead", "behind"],
+      "additionalProperties": false
+    },
+    "WorktreeDetails": {
+      "type": "object",
+      "properties": { "worktrees": { "type": "array", "items": { "$ref": "#/$defs/WorktreeDetail" } } },
+      "required": ["worktrees"],
       "additionalProperties": false
     },
     "EmptyResult": {

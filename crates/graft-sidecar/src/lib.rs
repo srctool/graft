@@ -25,6 +25,7 @@ mod snapshots;
 mod ssh;
 mod stash;
 pub mod wire;
+mod worktrees;
 
 pub use server::{serve, Server};
 
@@ -59,6 +60,13 @@ pub const METHODS: &[&str] = &[
     "graft.ssh.test",
     "graft.ssh.scan",
     "graft.ssh.trust",
+    "graft.worktree.details",
+    "graft.worktree.add",
+    "graft.worktree.move",
+    "graft.worktree.lock",
+    "graft.worktree.remove",
+    "graft.worktree.prune",
+    "graft.worktree.repair",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",
