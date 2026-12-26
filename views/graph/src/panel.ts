@@ -65,6 +65,8 @@ export class GraphPanel {
     if (this.store.state.phase === "loading") void this.store.load();
     else void this.store.refreshIfStale();
     void this.store.readRewrites();
+    void this.store.readPulls();
+    this.#stop.push(onHostEvent(this.#host, "srctool.graft.hostingChanged", () => void this.store.readPulls()));
   }
 
   detach(): void {
