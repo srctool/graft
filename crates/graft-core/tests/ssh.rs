@@ -16,6 +16,16 @@ fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
     fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    // On Linux a script cannot run while a child another test is starting still holds it open for writing
+    // ("text file busy"). Run it until it starts; after that no one can hold it.
+    let mut command = Command::new(&path);
+    command.stdin(std::process::Stdio::null());
+    while command
+        .output()
+        .is_err_and(|e| e.raw_os_error() == Some(libc::ETXTBSY))
+    {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     path
 }
 

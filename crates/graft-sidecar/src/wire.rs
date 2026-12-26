@@ -851,6 +851,44 @@ pub struct WorktreeRepairParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SubmoduleUpdateParams {
+    pub root: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub remote: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleAddParams {
+    pub root: String,
+    pub url: String,
+    pub path: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmodulePathParams {
+    pub root: String,
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleSetParams {
+    pub root: String,
+    pub path: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckoutParams {
     pub root: String,
     #[serde(rename = "ref")]

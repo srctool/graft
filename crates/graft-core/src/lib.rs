@@ -28,6 +28,7 @@ pub mod ssh;
 pub mod stage;
 pub mod stash;
 pub mod status;
+pub mod submodule;
 pub mod sync;
 pub mod text;
 pub mod worktree;

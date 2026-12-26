@@ -24,6 +24,7 @@ mod shelf;
 mod snapshots;
 mod ssh;
 mod stash;
+mod submodules;
 pub mod wire;
 mod worktrees;
 
@@ -67,6 +68,13 @@ pub const METHODS: &[&str] = &[
     "graft.worktree.remove",
     "graft.worktree.prune",
     "graft.worktree.repair",
+    "graft.submodule.list",
+    "graft.submodule.update",
+    "graft.submodule.sync",
+    "graft.submodule.add",
+    "graft.submodule.remove",
+    "graft.submodule.set",
+    "graft.submodule.stage",
     "graft.checkout",
     "graft.shelf.list",
     "graft.shelf.files",

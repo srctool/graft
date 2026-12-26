@@ -957,6 +957,51 @@ export interface WorktreeRepairParams {
   path?: string;
 }
 
+export interface Submodule {
+  path: string;
+  url: string;
+  branch: string | null;
+  /** 0 for the repository's own; more for one inside another. */
+  depth: number;
+  initialized: boolean;
+  recorded: string | null;
+  head: string | null;
+  ahead: number | null;
+  behind: number | null;
+  dirty: boolean;
+  conflict: boolean;
+  urlDiffers: boolean;
+}
+
+export interface SubmoduleList {
+  submodules: Submodule[];
+}
+
+export interface SubmoduleUpdateParams {
+  root: string;
+  path?: string;
+  remote?: boolean;
+}
+
+export interface SubmoduleAddParams {
+  root: string;
+  url: string;
+  path: string;
+  branch?: string;
+}
+
+export interface SubmodulePathParams {
+  root: string;
+  path: string;
+}
+
+export interface SubmoduleSetParams {
+  root: string;
+  path: string;
+  url?: string;
+  branch?: string;
+}
+
 export interface CheckoutResult {
   snapshot: Snapshot;
 }
@@ -1651,6 +1696,13 @@ export interface GraftMethods {
   "graft.worktree.remove": { params: WorktreeRemoveParams; result: WorktreeDetails };
   "graft.worktree.prune": { params: RootParams; result: WorktreeDetails };
   "graft.worktree.repair": { params: WorktreeRepairParams; result: WorktreeDetails };
+  "graft.submodule.list": { params: RootParams; result: SubmoduleList };
+  "graft.submodule.update": { params: SubmoduleUpdateParams; result: SubmoduleList };
+  "graft.submodule.sync": { params: RootParams; result: SubmoduleList };
+  "graft.submodule.add": { params: SubmoduleAddParams; result: SubmoduleList };
+  "graft.submodule.remove": { params: SubmodulePathParams; result: SubmoduleList };
+  "graft.submodule.set": { params: SubmoduleSetParams; result: SubmoduleList };
+  "graft.submodule.stage": { params: SubmodulePathParams; result: SubmoduleList };
   "graft.checkout": { params: CheckoutParams; result: CheckoutResult };
   "graft.worktree.list": { params: RootParams; result: WorktreesResult };
   "graft.graph": { params: GraphParams; result: GraphResult };
@@ -1756,6 +1808,13 @@ export const METHODS = [
   "graft.worktree.remove",
   "graft.worktree.prune",
   "graft.worktree.repair",
+  "graft.submodule.list",
+  "graft.submodule.update",
+  "graft.submodule.sync",
+  "graft.submodule.add",
+  "graft.submodule.remove",
+  "graft.submodule.set",
+  "graft.submodule.stage",
   "graft.checkout",
   "graft.shelf.list",
   "graft.shelf.files",

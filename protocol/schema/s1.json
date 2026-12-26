@@ -329,6 +329,34 @@
       "params": "WorktreeRepairParams",
       "result": "WorktreeDetails"
     },
+    "graft.submodule.list": {
+      "params": "RootParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.update": {
+      "params": "SubmoduleUpdateParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.sync": {
+      "params": "RootParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.add": {
+      "params": "SubmoduleAddParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.remove": {
+      "params": "SubmodulePathParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.set": {
+      "params": "SubmoduleSetParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.stage": {
+      "params": "SubmodulePathParams",
+      "result": "SubmoduleList"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -2214,6 +2242,42 @@
       "type": "object",
       "properties": { "worktrees": { "type": "array", "items": { "$ref": "#/$defs/WorktreeDetail" } } },
       "required": ["worktrees"],
+      "additionalProperties": false
+    },
+    "SubmoduleUpdateParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "remote": { "type": "boolean" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "SubmoduleAddParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "url": { "type": "string" }, "path": { "type": "string" }, "branch": { "type": "string" } },
+      "required": ["root", "url", "path"],
+      "additionalProperties": false
+    },
+    "SubmodulePathParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "SubmoduleSetParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "url": { "type": "string" }, "branch": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "Submodule": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "url": { "type": "string" }, "branch": { "type": ["string", "null"] }, "depth": { "type": "integer" }, "initialized": { "type": "boolean" }, "recorded": { "type": ["string", "null"] }, "head": { "type": ["string", "null"] }, "ahead": { "type": ["integer", "null"] }, "behind": { "type": ["integer", "null"] }, "dirty": { "type": "boolean" }, "conflict": { "type": "boolean" }, "urlDiffers": { "type": "boolean" } },
+      "required": ["path", "url", "branch", "depth", "initialized", "recorded", "head", "ahead", "behind", "dirty", "conflict", "urlDiffers"],
+      "additionalProperties": false
+    },
+    "SubmoduleList": {
+      "type": "object",
+      "properties": { "submodules": { "type": "array", "items": { "$ref": "#/$defs/Submodule" } } },
+      "required": ["submodules"],
       "additionalProperties": false
     },
     "EmptyResult": {
