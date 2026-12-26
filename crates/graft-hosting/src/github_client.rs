@@ -599,6 +599,68 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         answer["number"].as_u64().ok_or(HostError::Unexpected)
     }
 
+    /// Opens an issue and returns its number.
+    pub async fn create_issue(
+        &self,
+        repo: &HostedRepo,
+        title: &str,
+        text: &str,
+    ) -> Result<u64, HostError> {
+        let route = format!("/repos/{}/{}/issues", seg(&repo.owner), seg(&repo.name));
+        let answer = self
+            .write("POST", &route, &json!({ "title": title, "body": text }))
+            .await?;
+        answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
+    /// A comment on an issue or a pull request.
+    pub async fn comment(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        text: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}/comments",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "body": text })).await?;
+        Ok(())
+    }
+
+    /// Changes what is given: title, body, `open` or `closed`.
+    pub async fn update_issue(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        changes: &Value,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("PATCH", &route, changes).await?;
+        Ok(())
+    }
+
+    pub async fn assign(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        login: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}/assignees",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "assignees": [login] }))
+            .await?;
+        Ok(())
+    }
+
     /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
     /// `304` gives the kept body.
     async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {

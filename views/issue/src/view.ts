@@ -22,6 +22,7 @@ import {
   signInForm,
   timelineItem,
 } from "@srctool/graft-shared";
+import { mountActions } from "./actions.ts";
 import type { IssueStore, State } from "./store.ts";
 
 export interface IssueHooks {
@@ -40,6 +41,7 @@ export function mountIssue(app: HTMLElement, store: IssueStore, hooks: IssueHook
   app.replaceChildren(header, notice, linkAsk, body, state);
 
   const openLink = linkAsker(linkAsk, hooks.openExternal);
+  const actions = mountActions(store);
 
   function headerNodes(detail: IssueDetailResult): Node[] {
     const { issue } = detail;
@@ -133,7 +135,7 @@ export function mountIssue(app: HTMLElement, store: IssueStore, hooks: IssueHook
       return;
     }
     header.replaceChildren(...headerNodes(detail));
-    main.replaceChildren(...conversation(detail));
+    main.replaceChildren(...conversation(detail), actions(detail));
     side.replaceChildren(...sidebar(detail));
   }
 

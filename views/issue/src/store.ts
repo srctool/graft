@@ -106,6 +106,30 @@ export class IssueStore {
     }
   }
 
+  async comment(body: string): Promise<void> {
+    const { repo, number } = this.#state;
+    if (!repo) return;
+    await this.#sidecar.call("graft.issues.comment", { repo, number, body });
+    void this.refresh();
+  }
+
+  async update(changes: { title?: string; body?: string; state?: "open" | "closed" }): Promise<void> {
+    const { repo, number } = this.#state;
+    if (!repo) return;
+    await this.#sidecar.call("graft.issues.update", { repo, number, ...changes });
+    void this.refresh();
+  }
+
+  /** A branch for the issue, checked out, with the user assigned. */
+  async startWork(): Promise<{ branch: string; assigned: boolean }> {
+    const { repo, number, detail } = this.#state;
+    if (!repo || !detail) return { branch: "", assigned: false };
+    const title = detail.issue.title;
+    const made = await this.#sidecar.call("graft.issues.startWork", { root: this.#root, repo, number, title });
+    void this.refresh();
+    return made;
+  }
+
   async signIn(token: string): Promise<void> {
     await this.#signingIn({ token });
   }
