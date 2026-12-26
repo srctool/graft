@@ -647,3 +647,25 @@ button:focus-visible,
   overflow: auto;
   font-family: var(--croft-font-mono, ui-monospace, monospace);
 }
+
+/* The companion's stashes and shelves: folded until asked for, and never taller than a third. */
+.saved {
+  max-height: 33vh;
+  overflow: auto;
+  border-top: 1px solid var(--g-line);
+  padding: 4px 8px;
+}
+.saved ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 8px;
+}
+.saved .saved-name {
+  border: none;
+  flex: 1;
+  text-align: left;
+}
+.saved .actions {
+  display: flex;
+  gap: 4px;
+}
