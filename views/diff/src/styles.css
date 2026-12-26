@@ -119,55 +119,55 @@ button:focus-visible,
 .row.active .act {
   visibility: visible;
 }
-.letter {
+.diff .letter {
   width: 14px;
   text-align: center;
   font:
     600 11px / 1 ui-monospace,
     monospace;
 }
-.letter-M,
-.letter-T {
+.diff .letter-M,
+.diff .letter-T {
   color: var(--g-mod);
 }
-.letter-A,
-.letter-C {
+.diff .letter-A,
+.diff .letter-C {
   color: var(--g-add);
 }
-.letter-D {
+.diff .letter-D {
   color: var(--g-del);
 }
-.letter-R,
-.letter-q {
+.diff .letter-R,
+.diff .letter-q {
   color: var(--g-new);
 }
-.letter-U {
+.diff .letter-U {
   color: var(--g-conflict);
 }
-.empty,
-.problem {
+.diff .empty,
+.diff .problem {
   margin: 12px 8px;
   color: var(--g-dim);
 }
-.problem {
+.diff .problem {
   color: var(--g-fg);
   border: 1px solid var(--g-del);
   border-radius: 4px;
   padding: 6px 8px;
   margin: 6px 8px;
 }
-.problem p {
+.diff .problem p {
   margin: 0 0 4px;
 }
-.problem .code {
+.diff .problem .code {
   font-family: ui-monospace, monospace;
   color: var(--g-dim);
 }
-.problem .actions {
+.diff .problem .actions {
   display: flex;
   gap: 4px;
 }
-.problem .output {
+.diff .problem .output {
   white-space: pre-wrap;
   overflow: auto;
   max-height: 160px;
@@ -175,7 +175,7 @@ button:focus-visible,
   padding: 6px;
   border-radius: 4px;
 }
-.status {
+.diff .status {
   padding: 2px 8px;
   color: var(--g-dim);
   min-height: 18px;

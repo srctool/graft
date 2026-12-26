@@ -145,17 +145,18 @@ part = "graft"
 view = "compare"
 title = "Compare"
 
-# The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
+# The main view (S2b): the commit graph with the selected commit's details beside it (S1-14), and what opens over it.
+# Croft doesn't show a view the layout leaves out, so what Graft opens is a page of this one view.
 [[contributes.views]]
-id = "graph"
+id = "workbench"
 part = "graft"
 area = "main"
-entry = "views/graph/dist/index.html"
+entry = "views/workbench/dist/index.html"
 
 [[contributes.viewTypes]]
-id = "graph"
+id = "workbench"
 part = "graft"
-view = "graph"
+view = "workbench"
 title = "History"
 
 # The palette's and the menu's way to the GitHub lists (S1b-16). Croft tells Graft's open views which command was
@@ -191,12 +192,12 @@ part = "graft"
 title = "Graft: Compare branches"
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
-# the dock shows it; the diff view type opens in the main area beside the history.
+# the dock shows it; a diff opens over the history, in the same view.
 [[contributes.workbench.layouts]]
 id = "graft"
 part = "graft"
 title = "Graft"
-views = ["side:changes", "main:graph"]
+views = ["side:changes", "main:workbench"]
 
 # The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
 # Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.
@@ -239,7 +240,7 @@ input = "protocol/mcp/commit.json"
 # file name (`patterns`) and takes the better `rank` first: a negative rank keeps Graft behind Tend for an ordinary
 # click on a file, while a caller that names Graft (`preferSprout = "srctool.graft"`) gets it. Both match everything
 # and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
-#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
+#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the workbench
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
 #   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
 #   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
@@ -251,7 +252,7 @@ input = "protocol/mcp/commit.json"
 [[contributes.openers]]
 part = "graft"
 id = "diff"
-view = "diff"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"

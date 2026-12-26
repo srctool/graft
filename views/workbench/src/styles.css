@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A page is laid over the graph, which keeps its size and scroll position behind it. The pages' own styles come from
+ * the packages they are in. */
+.workbench {
+  position: relative;
+  height: 100vh;
+}
+.workbench > .graph,
+.over {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.over {
+  display: flex;
+  flex-direction: column;
+}
+.over[hidden] {
+  display: none;
+}
+.crumbs {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--g-line);
+}
+.over > .diff {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+/* Not `display: none`, which would lose the scroll position. */
+.workbench > .behind {
+  visibility: hidden;
+}
+.no-project {
+  padding: 12px;
+  color: var(--g-dim);
+}

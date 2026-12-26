@@ -224,6 +224,6 @@ Graft's "Screen Inventory › In the sprout" table needs the same change in thre
 
 ## Needs the author
 
-Approved on 2026-12-25: milestone **S2b** between S2 and S3 (the Roadmap note is not edited here), starting after S2 is in `develop`, and the built-only section choice. Still open:
+Approved on 2026-12-25: milestone **S2b** after S2, starting after S2 is in `develop`, and the built-only section choice. S2b runs **alongside S3**, not before it (the author, 2026-12-26; the Roadmap note is not edited here). Still open:
 
 1. Run the check under task 1 on a real Croft.

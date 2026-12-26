@@ -554,8 +554,10 @@ export async function startHost(
       );
       return;
     }
-    const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
-    const dist = prefix ? VIEWS[prefix] : undefined;
+    // `shell.ts` asks for a view by the path `sprout.toml` names, `/views/<name>/dist/<file>`.
+    const built = /^\/views\/[a-z-]+\/dist\//.exec(url.pathname)?.[0];
+    const prefix = built ?? Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
+    const dist = built ? join(REPO_ROOT, built.slice(1, -1)) : prefix ? VIEWS[prefix] : undefined;
     const file = dist && prefix ? join(dist, normalize(url.pathname.slice(prefix.length))) : "";
     if (!dist || !file.startsWith(dist + sep) || !existsSync(file)) {
       res.statusCode = 404;
