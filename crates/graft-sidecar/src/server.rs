@@ -238,10 +238,10 @@ impl Server {
 
     /// The user's own places: profiles in `~/.config/graft`, `~/.gitconfig`, and `~/.ssh`.
     pub fn keep_at_home(&self) {
-        if let Some((dir, global)) = crate::profile::default_places() {
-            self.keep_profiles(dir, global);
+        if let Some(places) = graft_core::profile::Profiles::at_home() {
+            self.keep_profiles(places.dir, places.global);
         }
-        if let Some(ssh) = crate::profile::home().and_then(crate::ssh::at_home) {
+        if let Some(ssh) = graft_core::profile::home().and_then(crate::ssh::at_home) {
             self.use_ssh(ssh);
         }
     }

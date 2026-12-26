@@ -8,3 +8,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Profiles: make one with a folder rule, write the change to `~/.gitconfig`, commit in that folder from a terminal and check the author.
 - SSH keys: make a key with a passphrase, add it to the agent (macOS keychain), test `github.com`. This also checks that Croft hands the sidecar `SSH_AUTH_SOCK`.
 - SSH keys on Windows: the same, with the Windows OpenSSH agent running.
+- The `graft` download: put it on `PATH` (macOS: it is unsigned, so allow it in Privacy & Security), run `graft whoami` and `graft doctor` in a repository.

@@ -243,6 +243,28 @@ pub struct Profiles {
     pub global: PathBuf,
 }
 
+/// The user's home folder.
+pub fn home() -> Option<PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    set("HOME")
+        .or_else(|| set("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+impl Profiles {
+    /// `~/.config/graft` and the user's `~/.gitconfig` (`GIT_CONFIG_GLOBAL` when set), as this process sees them.
+    pub fn at_home() -> Option<Self> {
+        let home = home()?;
+        let global = std::env::var_os("GIT_CONFIG_GLOBAL")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| home.join(".gitconfig"), PathBuf::from);
+        Some(Profiles {
+            dir: home.join(".config").join("graft"),
+            global,
+        })
+    }
+}
+
 /// Writes through a temporary file, so a reader never sees half of it.
 fn write_atomic(path: &Path, content: &str) -> Result<(), ProfileError> {
     // A linked config (dotfiles) is written where it points, not replaced by a file.
