@@ -20,7 +20,7 @@ function views(page: Page) {
   return {
     refs,
     workbench,
-    tree: refs.getByRole("tree", { name: "Branches and tags" }),
+    tree: refs.getByRole("tree", { name: "Repository" }),
     commits: workbench.getByRole("listbox", { name: "Commits" }),
   };
 }
@@ -63,7 +63,7 @@ test("typing on the tree filters it, and it works at 160 px", async ({ page }) =
     const { refs, tree } = views(page);
     await tree.getByRole("treeitem", { name: "old" }).focus();
     await page.keyboard.type("v1");
-    await expect(refs.getByRole("textbox", { name: "Filter branches and tags" })).toHaveValue("v1");
+    await expect(refs.getByRole("textbox", { name: "Filter the left panel" })).toHaveValue("v1");
     await expect(tree.getByRole("treeitem", { name: "v1" })).toBeVisible();
     await expect(tree.getByRole("treeitem", { name: "old" })).toHaveCount(0);
     await page.keyboard.press("Escape");

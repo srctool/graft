@@ -29,7 +29,8 @@
   grid-template-columns: minmax(0, 1fr) var(--right);
   grid-template-rows: minmax(0, 1fr);
 }
-.area > .changes.right {
+.area > .changes.right,
+.area > .summary {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -40,6 +41,7 @@
 }
 .area:not([data-right="changes"]) > .changes.right,
 .area:not([data-right="commit"]) .details,
+.area:not([data-right="summary"]) > .summary,
 .area[data-right="none"] > .divider {
   display: none;
 }
@@ -60,6 +62,30 @@
 .divider:focus-visible {
   background: var(--g-focus);
 }
+.area > .summary {
+  overflow: auto;
+  padding: 8px;
+  background: var(--g-bg);
+  overflow-wrap: anywhere;
+  z-index: 1;
+}
+.summary h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.summary ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.summary li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.summary button {
+  margin-right: 6px;
+}
 .over {
   display: flex;
   flex-direction: column;
@@ -68,8 +94,9 @@
 .over[hidden] {
   display: none;
 }
-/* A diff takes the centre and leaves the right panel. */
-.area[data-page="diff"] > .over {
+/* A diff takes the centre and leaves the right panel; so does any page beside a summary. */
+.area[data-page="diff"] > .over,
+.area[data-right="summary"] > .over {
   right: var(--right);
 }
 /* Not `display: none`, which would lose the scroll position. */
@@ -94,6 +121,7 @@
 }
 .area.narrow > .divider,
 .area.narrow:not(.open) > .changes.right,
+.area.narrow:not(.open) > .summary,
 .area.narrow:not(.open) .details {
   display: none;
 }
@@ -104,10 +132,12 @@
 .area.narrow > .graph .history {
   margin-right: 0;
 }
-.area.narrow[data-page="diff"] > .over {
+.area.narrow[data-page="diff"] > .over,
+.area.narrow[data-right="summary"] > .over {
   right: 0;
 }
 .area.narrow.open > .changes.right,
+.area.narrow.open > .summary,
 .area.narrow.open .details {
   position: absolute;
   top: 28px;

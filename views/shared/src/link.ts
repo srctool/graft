@@ -35,3 +35,27 @@ export function onReveal(host: ViewHost, listener: (reveal: Reveal) => void): ()
     if (reveal) listener(reveal);
   });
 }
+
+/** The left panel asks the workbench to open a page, or to show a pull request's summary in the right panel. */
+export const SHOW = "srctool.graft.show";
+
+export type Show = { root: string; uri: string } | { root: string; pull: number };
+
+export function showOf(payload: unknown): Show | null {
+  const p = payload as { root?: unknown; uri?: unknown; pull?: unknown } | null;
+  if (typeof p?.root !== "string") return null;
+  if (typeof p.uri === "string") return { root: p.root, uri: p.uri };
+  if (typeof p.pull === "number" && Number.isInteger(p.pull) && p.pull > 0) return { root: p.root, pull: p.pull };
+  return null;
+}
+
+export function publishShow(host: ViewHost, show: Show): void {
+  void host.request("events.publish", { topic: SHOW, payload: show }).catch(() => {});
+}
+
+export function onShow(host: ViewHost, listener: (show: Show) => void): () => void {
+  return onHostEvent(host, SHOW, (payload) => {
+    const show = showOf(payload);
+    if (show) listener(show);
+  });
+}

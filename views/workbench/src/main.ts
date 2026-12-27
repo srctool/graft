@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { commandUri, hostSidecar, onReveal, ProjectContext, ViewHost } from "@srctool/graft-shared";
+import { commandUri, hostSidecar, onReveal, onShow, ProjectContext, ViewHost } from "@srctool/graft-shared";
 import { type SavedState, Shell } from "./shell.ts";
 import "@srctool/graft-shared/diff.css";
 import "@srctool/graft-shared/markdown.css";
@@ -35,6 +35,10 @@ host.handle("openers.handle", async (params) => {
 });
 host.handle("lifecycle.shown", () => shell.look());
 onReveal(host, (reveal) => void shell.reveal(reveal.root, reveal.hash));
+onShow(host, (show) => {
+  if ("pull" in show) shell.summarize(show.root, show.pull);
+  else if (show.root === shell.root) void shell.open([show.uri]);
+});
 // A command from the palette or the menu opens its page on the project on screen.
 host.handle("commands.execute", async (params) => {
   await ready;

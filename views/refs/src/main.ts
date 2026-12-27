@@ -2,10 +2,14 @@
 // Copyright (C) 2026 Graft contributors
 
 import {
+  HOSTING_CHANGED,
   hostSidecar,
   onHostEvent,
+  opening,
+  POLL_MS,
   ProjectContext,
   publishReveal,
+  publishShow,
   rootOf,
   SNAPSHOT_CHANGED,
   ViewHost,
@@ -36,11 +40,15 @@ function show(root: string | null): void {
   }
   let store = stores.get(root);
   if (!store) {
-    store = new RefsStore(sidecar, root);
+    store = new RefsStore(opening(sidecar, root), root);
     store.restoreOpen(restored[root]);
     stores.set(root, store);
   }
-  const dispose = mountRefs(app, store, (ref) => publishReveal(host, { root, ref: ref.fullRef, hash: ref.hash }));
+  const dispose = mountRefs(app, store, {
+    reveal: (ref, hash) => publishReveal(host, { root, ref, hash }),
+    summary: (pull) => publishShow(host, { root, pull }),
+    page: (query) => publishShow(host, { root, uri: `${root}${query}` }),
+  });
   shown = { root, store, dispose };
   void store.load();
 }
@@ -50,6 +58,12 @@ const look = () => void shown?.store.load();
 onHostEvent(host, SNAPSHOT_CHANGED, (payload) => {
   if (rootOf(payload) === shown?.root) look();
 });
+onHostEvent(host, HOSTING_CHANGED, () => {
+  for (const store of stores.values()) store.accountChanged();
+});
+setInterval(() => {
+  if (document.visibilityState !== "hidden") shown?.store.refreshHosted();
+}, POLL_MS);
 window.addEventListener("focus", look);
 host.handle("lifecycle.shown", look);
 host.handle("lifecycle.saveState", () => ({
