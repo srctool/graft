@@ -669,3 +669,8 @@ button:focus-visible,
   display: flex;
   gap: 4px;
 }
+
+/* The companion keeps the bar for a push's errors and notices only (#330). */
+[data-companion] .syncbar .toolbar-row {
+  display: none;
+}

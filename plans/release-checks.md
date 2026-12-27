@@ -4,6 +4,8 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 
 ## Next release
 
+- Croft with Tend, Farmhand and Graft on: Graft is in the floating menu as a sprout; focusing it shows Graft's own layout.
+- The companion beside Tend shows the changed files with three buttons (Stash, Shelve, Changelists) and the commit box; **Commit and Push** still pushes, and a failed push says why.
 - Changes: click a changed file. Its diff shows in the History panel under "History ›". 0.1.0 is expected to show nothing here; this was found only in the fake shell.
 - From that diff, use "History ›" or `Escape`: the graph comes back with the same commit selected and the same scroll position.
 - Update from 0.1.0 with Graft already open in a project: the History panel appears where the graph was (the view was renamed from `graph` to `workbench`, so a saved layout may still name the old one).

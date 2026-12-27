@@ -22,6 +22,15 @@ test("the companion ticks files, opens a diff in Graft, commits and pushes, and 
     const view = page.frameLocator("iframe[title=changes]");
     const option = (name: RegExp) => view.getByRole("option", { name });
 
+    // Changed files only (#330): Graft's own window has the sync bar and the tools.
+    await expect(option(/^a\.txt/)).toBeVisible();
+    await expect(view.getByRole("toolbar", { name: "Changes" }).getByRole("button")).toHaveText([
+      "Stash…",
+      "Shelve…",
+      "Changelists",
+    ]);
+    await expect(view.getByRole("button", { name: /^(Fetch|Pull|Branch)$/ })).toHaveCount(0);
+
     await option(/^a\.txt/)
       .locator(".include")
       .click();

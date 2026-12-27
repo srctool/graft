@@ -56,7 +56,7 @@ export class ProjectPanel {
   /** The staged files as the commit box last heard them: the guards run again only when this changes. */
   #stagedKey = "";
 
-  /** Beside another sprout: no pull request strip, which belongs to Graft's own window. */
+  /** Beside another sprout: the changed files and the commit box, without the sync bar, tools and pull request. */
   readonly #companion: boolean;
 
   constructor(host: ViewHost, sidecar: Sidecar, root: string, companion = false) {
@@ -151,6 +151,7 @@ export class ProjectPanel {
         () => openList("history"),
         () => openList("reflog"),
         this.#tools,
+        this.#companion,
       ),
     );
     // What was typed for a list is kept when the panel is put away.
