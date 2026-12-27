@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The host's theme variables when it sets them; the fallbacks are Atom One, as in the graph. */
+:root {
+  color-scheme: light dark;
+  --g-bg: var(--croft-surface, #fafafa);
+  --g-fg: var(--croft-on-surface, #383a42);
+  --g-dim: var(--croft-on-surface-variant, #696c77);
+  --g-line: var(--croft-outline-variant, #dbdbdc);
+  --g-active: var(--croft-surface-container-high, #e5e5e6);
+  --g-focus: var(--croft-primary, #4078f2);
+  --g-del: #e45649;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-bg: var(--croft-surface, #21252b);
+    --g-fg: var(--croft-on-surface, #abb2bf);
+    --g-dim: var(--croft-on-surface-variant, #7f848e);
+    --g-line: var(--croft-outline-variant, #3a3f4b);
+    --g-active: var(--croft-surface-container-high, #2c313a);
+    --g-del: #e06c75;
+  }
+}
+body {
+  margin: 0;
+  background: var(--g-bg);
+  color: var(--g-fg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+}
+.refs {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.filter {
+  margin: 4px 6px;
+  min-width: 0;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  background: var(--g-bg);
+  color: inherit;
+  font: inherit;
+  padding: 0 6px;
+}
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.section,
+.ref {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  white-space: nowrap;
+  cursor: default;
+  /* Thousands of refs: only the rows on screen are laid out. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
+}
+.section {
+  color: var(--g-dim);
+  font-weight: 600;
+}
+.ref {
+  padding-left: 18px;
+}
+.ref.current .name {
+  font-weight: 600;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.detail {
+  margin-left: auto;
+  color: var(--g-dim);
+  flex: none;
+}
+[role="treeitem"][aria-selected="true"] {
+  background: var(--g-active);
+}
+[role="treeitem"]:focus-visible,
+.filter:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--g-focus);
+  outline-offset: -2px;
+}
+.note,
+.confirm p,
+.problem p,
+.status {
+  margin: 4px 6px;
+}
+.note,
+.code,
+.status {
+  color: var(--g-dim);
+}
+.confirm button,
+.problem button {
+  margin: 0 0 4px 6px;
+}
+.problem {
+  border-left: 3px solid var(--g-del);
+  overflow-wrap: anywhere;
+}
+.problem pre {
+  overflow: auto;
+  max-height: 120px;
+  margin: 4px 6px;
+}
+[hidden] {
+  display: none;
+}

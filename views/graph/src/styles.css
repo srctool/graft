@@ -57,11 +57,11 @@ body {
   min-width: 0;
   min-height: 0;
 }
-.status {
+.graph .status {
   padding: 12px;
   color: var(--g-dim);
 }
-.status[hidden] {
+.graph .status[hidden] {
   display: none;
 }
 .viewport {
@@ -88,7 +88,7 @@ canvas {
 .spacer {
   position: relative;
 }
-.option {
+.viewport .option {
   position: absolute;
   left: 0;
   right: 0;
@@ -159,7 +159,7 @@ canvas {
   color: var(--g-dim);
   white-space: nowrap;
 }
-.letter {
+.graph .letter {
   width: 14px;
   text-align: center;
   font:
@@ -196,22 +196,22 @@ button:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: 1px;
 }
-.problem {
+.graph .problem {
   padding: 8px;
   border: 1px solid var(--g-del);
   border-radius: 4px;
   margin: 8px;
 }
-.problem p {
+.graph .problem p {
   margin: 0 0 6px;
 }
-.problem .code {
+.graph .problem .code {
   color: var(--g-dim);
   font:
     12px ui-monospace,
     monospace;
 }
-.problem pre {
+.graph .problem pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -278,7 +278,7 @@ button:focus-visible {
   flex-basis: 100%;
   margin: 0;
 }
-.option.marked {
+.viewport .option.marked {
   background: rgba(97, 175, 239, 0.22);
 }
 .rebase {
@@ -304,4 +304,37 @@ button:focus-visible {
 }
 .rebase-list textarea {
   flex: 1 1 100%;
+}
+
+.wip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+.wip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--g-focus);
+  border-radius: 50%;
+}
+.wip[aria-pressed="true"] {
+  background: var(--g-active);
+}
+.wip[hidden] {
+  display: none;
+}
+button.file {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  text-align: left;
 }

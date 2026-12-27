@@ -13,7 +13,7 @@ import { onHostEvent, opening, rootOf, type Sidecar, SNAPSHOT_CHANGED, type View
 import { commitActions } from "./actions.ts";
 import { GraphStore } from "./store.ts";
 import { branchesOf } from "./toolbar.ts";
-import { mountGraph } from "./view.ts";
+import { type GraphHooks, mountGraph } from "./view.ts";
 
 export class GraphPanel {
   readonly root: string;
@@ -38,13 +38,21 @@ export class GraphPanel {
   }
 
   /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
-  attach(app: HTMLElement): void {
+  attach(app: HTMLElement, hooks?: GraphHooks): void {
     this.detach();
     const openList = (list: "reflog" | "compare") => () => {
       const uri = `${this.root}?${list}=open`;
       void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     };
-    const mounted = mountGraph(app, this.store, this.#branches, openList("reflog"), openList("compare"), this.#actions);
+    const mounted = mountGraph(
+      app,
+      this.store,
+      this.#branches,
+      openList("reflog"),
+      openList("compare"),
+      this.#actions,
+      hooks,
+    );
     this.#pageRows = mounted.page();
     this.#stop.push(mounted.dispose);
     // A commit, checkout or fetch moves HEAD or a ref: read the history again. The selection stays on its commit.
