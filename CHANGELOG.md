@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a click on a Graft panel that did not have the focus could be lost, because the panel redrew itself while reading again.
 ## 0.2.0 (2026-12-26)
 
 - An editor for `.gitignore`, `.git/info/exclude` and the global ignore file: it shows what the line under the cursor matches and warns about a negation that cannot work.

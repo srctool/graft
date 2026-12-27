@@ -85,12 +85,14 @@ export class ReflogStore {
         this.#sidecar.call("graft.branches", { root: this.#root }),
       ]);
       if (mine !== this.#reads) return;
-      this.#set({
-        phase: "ready",
-        entries: page.entries,
-        total: page.total,
-        refs: ["HEAD", ...branches.local.map((b) => `refs/heads/${b.name}`)],
-      });
+      const refs = ["HEAD", ...branches.local.map((b) => `refs/heads/${b.name}`)];
+      // The same moves again (the view took focus) are not drawn anew: that would drop a name being typed, and a
+      // click on its way to a button.
+      const { phase, entries, total, problem } = this.#state;
+      const same =
+        JSON.stringify([page.entries, page.total, refs]) === JSON.stringify([entries, total, this.#state.refs]);
+      if (phase === "ready" && !problem && same) return;
+      this.#set({ phase: "ready", entries: page.entries, total: page.total, refs });
     } catch (error) {
       if (mine !== this.#reads) return;
       this.#set({ phase: this.#state.phase === "ready" ? "ready" : "failed", problem: message(error) });
