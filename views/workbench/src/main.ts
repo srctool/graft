@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { hostSidecar, ProjectContext, ViewHost } from "@srctool/graft-shared";
+import { commandUri, hostSidecar, ProjectContext, ViewHost } from "@srctool/graft-shared";
 import { type SavedState, Shell } from "./shell.ts";
 import "@srctool/graft-shared/diff.css";
 import "@srctool/graft-shared/markdown.css";
+import "@srctool/graft-shared/conversation.css";
+import "@srctool/graft-shared/hosting.css";
+import "@srctool/graft-shared/list.css";
+import "@srctool/graft-compare/styles.css";
+import "@srctool/graft-history/styles.css";
+import "@srctool/graft-pull/styles.css";
+import "@srctool/graft-reflog/styles.css";
+import "@srctool/graft-work/styles.css";
 import "@srctool/graft-graph/styles.css";
 import "@srctool/graft-diff/styles.css";
 import "./styles.css";
@@ -25,6 +33,13 @@ host.handle("openers.handle", async (params) => {
   return { handled: await shell.open(uris ?? []) };
 });
 host.handle("lifecycle.shown", () => shell.look());
+// A command from the palette or the menu opens its page on the project on screen.
+host.handle("commands.execute", async (params) => {
+  await ready;
+  const uri = shell.root && commandUri((params as { id: string }).id, shell.root);
+  if (uri) await shell.open([uri]);
+  return null;
+});
 host.handle("lifecycle.saveState", () => ({ state: shell.save() }));
 host.handle("lifecycle.restoreState", async (params) => {
   const { state } = params as { state?: SavedState };

@@ -11,9 +11,17 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@srctool/graft-compare": "workspace:*",
     "@srctool/graft-diff": "workspace:*",
     "@srctool/graft-graph": "workspace:*",
+    "@srctool/graft-history": "workspace:*",
+    "@srctool/graft-issue": "workspace:*",
+    "@srctool/graft-issues": "workspace:*",
     "@srctool/graft-protocol": "workspace:*",
-    "@srctool/graft-shared": "workspace:*"
+    "@srctool/graft-pull": "workspace:*",
+    "@srctool/graft-pulls": "workspace:*",
+    "@srctool/graft-reflog": "workspace:*",
+    "@srctool/graft-shared": "workspace:*",
+    "@srctool/graft-work": "workspace:*"
   }
 }

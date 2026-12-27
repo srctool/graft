@@ -5,6 +5,9 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "private": true,
+  "exports": {
+    "./page": "./src/panel.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\"",

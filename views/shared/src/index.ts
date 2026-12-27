@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
+export * from "./commands.ts";
 export * from "./conversation.ts";
 export * from "./diff-cell.ts";
 export * from "./diff-rows.ts";

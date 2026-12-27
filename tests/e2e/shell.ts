@@ -135,6 +135,14 @@ const shellPage = ({ views, openers }: Manifest) => {
     return null;
   };
 
+  // A command from the palette: Croft tells the sprout's open views.
+  window.runCommand = async (id) => {
+    for (const frame of frames.values()) {
+      await frame.ready;
+      send(frame, { id: "command-" + next++, method: "commands.execute", params: { id } });
+    }
+  };
+
   /** The frame loaded again with what it saved, as after a restart of Croft. */
   window.restartView = async (id) => {
     const frame = frames.get(id);
@@ -188,6 +196,8 @@ const shellPage = ({ views, openers }: Manifest) => {
 export interface Shell extends Host {
   /** What another sprout does with `openers.open` (Farmhand, Tend). Answers the opener that took it. */
   openUri(uri: string): Promise<string | null>;
+  /** A command chosen in the palette or the menu. */
+  runCommand(id: string): Promise<void>;
   /** Loads a view's frame again with its saved state. */
   restartView(id: string): Promise<void>;
 }
@@ -195,6 +205,7 @@ export interface Shell extends Host {
 type ShellWindow = Window & {
   openUri(uri: string): Promise<string | null>;
   restartView(id: string): Promise<void>;
+  runCommand(id: string): Promise<void>;
 };
 
 /** Opens Graft's first layout on `repo` in `page`; `others` are more projects, by id (see {@link startHost}). */
@@ -208,6 +219,7 @@ export async function startShell(page: Page, repo: Repo, others: Record<string, 
   return {
     ...host,
     openUri: (uri) => page.evaluate((u) => (window as unknown as ShellWindow).openUri(u), uri),
+    runCommand: (id) => page.evaluate((v) => (window as unknown as ShellWindow).runCommand(v), id),
     restartView: (id) => page.evaluate((v) => (window as unknown as ShellWindow).restartView(v), id),
   };
 }
