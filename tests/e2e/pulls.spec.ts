@@ -291,3 +291,31 @@ test("Refresh reads the list again and keeps it on screen while it does", async 
   await expect(view.locator(".row")).toHaveCount(2);
   await host.close();
 });
+
+test("a new pull request pushes the branch and opens it for the default base", async ({ page }) => {
+  const remote = makeRepo({ "a.txt": "a\n" });
+  const repo = makeRepo({ "a.txt": "a\n" });
+  repo.git("config", `url.${remote.dir}.insteadOf`, ORIGIN);
+  repo.git("switch", "-qc", "feat/new");
+  const { host, view } = await open(page, repo, (h) => {
+    signedIn(h);
+    h.github.routes.push(listRoute([gh(3)]), {
+      needle: "/repos/srctool/graft/pulls",
+      status: 201,
+      headers: {},
+      body: { number: 9 },
+    });
+  });
+  try {
+    await view.getByRole("button", { name: "New pull request" }).click();
+    await view.getByRole("textbox", { name: "Title" }).fill("Add a thing");
+    await expect(view.getByRole("textbox", { name: "Base branch" })).toHaveValue("main");
+    await view.getByRole("button", { name: "Create pull request" }).click();
+    await expect(view.getByText("Opened #9.")).toBeVisible();
+    expect(remote.git("branch", "--list", "feat/new")).toContain("feat/new");
+    const sent = host.github.requests.find((r) => r.includes('"title":"Add a thing"'));
+    expect(sent).toContain('"head":"feat/new"');
+  } finally {
+    await host.close();
+  }
+});

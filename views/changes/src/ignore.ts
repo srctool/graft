@@ -13,6 +13,22 @@ import { bytes, choices, deadNegation, lineKind, mergeTemplate } from "./pattern
 export interface Tools {
   ignore(slot: HTMLElement, file: WirePath, done: () => void): void;
   clean(slot: HTMLElement, done: () => void): void;
+  /** Branch and tag actions. */
+  refs?(slot: HTMLElement, done: () => void): void;
+  /** A commit inside a submodule. */
+  commitCopy?(slot: HTMLElement, done: () => void, copy: { key: string; root: string }): void;
+  /** The submodules panel. */
+  submodules?(slot: HTMLElement, done: () => void): void;
+  /** The worktrees panel. */
+  worktrees?(slot: HTMLElement, done: () => void): void;
+  /** The SSH keys dialog. */
+  ssh?(slot: HTMLElement, done: () => void): void;
+  /** The profiles dialog. */
+  profile?(slot: HTMLElement, done: () => void): void;
+  /** The shelf dialog. */
+  shelf?(slot: HTMLElement, done: () => void): void;
+  /** The stash dialog. */
+  stash?(slot: HTMLElement, done: () => void): void;
   /** The editor of the three ignore files. */
   edit(slot: HTMLElement, done: () => void): void;
 }

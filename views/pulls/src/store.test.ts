@@ -233,7 +233,7 @@ test("signing in with a token reads the list, and the token is nowhere in the st
   assert.equal(store.state.phase, "signedOut");
   await store.signIn(token);
   assert.equal(store.state.phase, "ready");
-  assert.deepEqual(calls.find(([m]) => m === "graft.hosting.signIn")?.[1], { token });
+  assert.deepEqual(calls.find(([m]) => m === "graft.hosting.signIn")?.[1], { token, root: ROOT });
   assert.ok(!JSON.stringify(store.state).includes(token));
 });
 

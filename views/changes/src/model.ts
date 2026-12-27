@@ -47,6 +47,8 @@ export interface Group {
   rootRef: PathRef;
   /** `rootB64` was present, so the folder can't be joined into a root URI. */
   rootIsBytes: boolean;
+  /** Branch or commit and counts, for a submodule's header. */
+  on?: string;
   staged: Row[];
   unstaged: Row[];
   /** Set for the repository while it shows changelists; `staged` and `unstaged` are then empty. */
@@ -119,6 +121,18 @@ function row(group: string, section: Section, file: FileChange, kind: ChangeKind
   };
 }
 
+/** What a working copy has checked out, for its header. */
+export function describeHead(g: Pick<StatusGroup, "branch" | "head" | "ahead" | "behind">): string {
+  const on = g.branch ?? (g.head ? `detached at ${g.head.slice(0, 7)}` : "");
+  const counts = [g.ahead ? `${g.ahead} ahead` : "", g.behind ? `${g.behind} behind` : ""];
+  return [on, ...counts].filter(Boolean).join(", ");
+}
+
+/** The working copy a submodule sits in: the longest of the other roots its folder is under. */
+export function parentRoot(root: string, roots: readonly string[]): string {
+  return roots.filter((r) => r !== "" && root.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0] ?? "";
+}
+
 /** One group per working copy; a file with staged and unstaged changes is in both of its lists. */
 export function groupsOf(status: StatusResult): Group[] {
   return status.groups.map((g: StatusGroup) => {
@@ -134,6 +148,7 @@ export function groupsOf(status: StatusResult): Group[] {
       root: g.root,
       rootRef: g.rootB64 ? { pathB64: g.rootB64 } : { path: g.root },
       rootIsBytes: g.rootB64 !== undefined,
+      on: describeHead(g),
       staged,
       unstaged,
     };

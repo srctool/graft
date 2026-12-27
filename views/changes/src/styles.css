@@ -40,6 +40,12 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  min-height: 0;
+}
+/* A tall question scrolls in its own space instead of sliding under the commit box. */
+.confirm-slot {
+  min-height: 0;
+  overflow: auto;
 }
 .toolbar {
   display: flex;
@@ -119,6 +125,14 @@ button:focus-visible,
 .row:hover .act,
 .row.active .act {
   visibility: visible;
+}
+/* Text buttons, kept small: the row itself must stay the easy thing to click. */
+.row .act.resolve {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font-size: 11px;
+  text-decoration: underline;
 }
 .letter {
   width: 14px;
@@ -598,4 +612,60 @@ button:focus-visible,
 }
 .editor .negation {
   color: var(--croft-warning, #e5c07b);
+}
+
+.operation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--croft-border, #3a3f4b);
+}
+.operation p {
+  margin: 0;
+}
+.operation .actions {
+  display: flex;
+  gap: 6px;
+}
+.stash-picks {
+  display: flex;
+  flex-direction: column;
+  max-height: 120px;
+  overflow: auto;
+}
+.stash-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+}
+
+/* The lines a profile change writes to the git config. */
+.dialog pre.gitconfig {
+  overflow: auto;
+  font-family: var(--croft-font-mono, ui-monospace, monospace);
+}
+
+/* The companion's stashes and shelves: folded until asked for, and never taller than a third. */
+.saved {
+  max-height: 33vh;
+  overflow: auto;
+  border-top: 1px solid var(--g-line);
+  padding: 4px 8px;
+}
+.saved ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 8px;
+}
+.saved .saved-name {
+  border: none;
+  flex: 1;
+  text-align: left;
+}
+.saved .actions {
+  display: flex;
+  gap: 4px;
 }

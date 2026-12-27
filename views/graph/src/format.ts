@@ -24,7 +24,7 @@ export function shortHash(hash: string): string {
 }
 
 /** What a screen reader says for a row: the subject first, then who, when, which refs, and the short hash. */
-export function rowLabel(row: GraphRow): string {
+export function rowLabel(row: GraphRow, pulls: PullBadges = NO_PULLS): string {
   const refs = row.refs.map((r) =>
     r.kind === "tag" ? `tag ${r.name}` : r.current ? `${r.name}, checked out` : r.name,
   );
@@ -33,6 +33,9 @@ export function rowLabel(row: GraphRow): string {
   if (row.author.type === "bot") parts.push("bot");
   if (row.parents.length > 1) parts.push(`merge of ${row.parents.length} parents`);
   if (refs.length > 0) parts.push(refs.join(", "));
+  for (const number of new Set(chipsOf(row.refs, pulls).flatMap((c) => c.pull ?? []))) {
+    parts.push(`pull request ${number}`);
+  }
   parts.push(shortHash(row.hash));
   return parts.join(", ");
 }
@@ -107,9 +110,15 @@ export interface Chip {
   current: boolean;
   /** Both a local branch and its remote counterpart point here. */
   paired: boolean;
+  /** The open pull request this branch is the head of. */
+  pull?: number;
 }
 
-export function chipsOf(refs: RefLabel[]): Chip[] {
+/** Open pull requests by their head branch's name. */
+export type PullBadges = ReadonlyMap<string, number>;
+export const NO_PULLS: PullBadges = new Map();
+
+export function chipsOf(refs: RefLabel[], pulls: PullBadges = NO_PULLS): Chip[] {
   const remotes = refs.filter((r) => r.kind === "remote");
   const used = new Set<RefLabel>();
   const chips: Chip[] = [];
@@ -128,6 +137,17 @@ export function chipsOf(refs: RefLabel[]): Chip[] {
   }
   for (const ref of refs.filter((r) => r.kind === "tag")) {
     chips.push({ text: ref.name, kind: "tag", current: false, paired: false });
+  }
+  for (const ref of refs.filter((r) => r.kind === "stash" || r.kind === "shelf")) {
+    chips.push({ text: ref.name, kind: ref.kind as "stash" | "shelf", current: false, paired: false });
+  }
+  for (const chip of chips) {
+    if (chip.kind !== "local" && chip.kind !== "remote") continue;
+    const name = chip.text.split(" ⇄ ")[0] ?? "";
+    const pull = pulls.get(chip.kind === "local" ? name : name.slice(name.indexOf("/") + 1));
+    if (pull === undefined) continue;
+    chip.pull = pull;
+    chip.text = `${chip.text} #${pull}`;
   }
   // The checked-out branch first.
   return chips.sort((a, b) => Number(b.current) - Number(a.current));

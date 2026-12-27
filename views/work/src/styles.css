@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.work {
+  overflow: auto;
+  height: 100vh;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+.work ul {
+  padding: 0;
+  list-style: none;
+}
+.work li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-block: 4px;
+}
+.work .facts {
+  opacity: 0.7;
+}

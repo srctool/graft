@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/graft-core", "crates/graft-hosting", "crates/graft-sidecar"]
+members = ["crates/graft-cli", "crates/graft-core", "crates/graft-hosting", "crates/graft-sidecar"]
 
 [workspace.package]
 edition = "2021"

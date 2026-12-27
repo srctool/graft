@@ -44,3 +44,27 @@ test("the companion ticks files, opens a diff in Graft, commits and pushes, and 
     await host.close();
   }
 });
+
+test("the companion lists stashes and shelves, opens their files in Graft and brings them back", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "one\n" });
+  repo.write("a.txt", "stashed\n");
+  repo.git("stash", "push", "-q", "-m", "half done");
+  const host = await startHost(repo);
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(host.companionUrl);
+  try {
+    const view = page.frameLocator("iframe[title=changes]");
+    const saved = view.getByRole("region", { name: "Stashes and shelves" });
+    await saved.getByText("Stashes (1)").click();
+    await saved.getByRole("button", { name: /^Files of .*half done$/ }).click();
+    await saved.getByRole("button", { name: "Open a.txt" }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { opened: { preferSprout?: string }[] }).opened))
+      .toMatchObject([{ preferSprout: "srctool.graft" }]);
+    await saved.getByRole("button", { name: /^Pop .*half done$/ }).click();
+    await expect(saved.getByText("Stashes (0)")).toBeVisible();
+    expect(repo.git("diff")).toContain("stashed");
+  } finally {
+    await host.close();
+  }
+});
