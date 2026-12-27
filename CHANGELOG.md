@@ -5,6 +5,7 @@
 - Fixed: a click on a Graft panel that did not have the focus could be lost, because the panel redrew itself while reading again.
 - A left panel with local branches, remote branches and tags: filter by typing, click to find a branch's commit in the history, double-click or `Enter` to check it out.
 - The left panel also lists worktrees, submodules, and, for a GitHub repository, pull requests and issues. A click on a pull request shows its state and checks in the right panel.
+- From the left panel a branch or tag can be shown alone in the history (Solo), left out (Hide) or kept at the top of its list (Pin): right click, `Shift+F10` or `⋯`.
 - Fixed: Graft shows in Croft's floating menu as a sprout again, not only as a companion.
 - The source control companion keeps to the changed files: **Stash…**, **Shelve…**, **Changelists**, the commit box and the saved stashes and shelves. The sync bar and the other tools stay in Graft's own window.
 

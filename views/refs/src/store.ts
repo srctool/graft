@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Graft contributors
 
 /**
- * The left panel (S2b-4 and 5): which rows there are for a filter and the open sections, and the checkout of a
+ * The left panel (S2b-4 to 6): which rows there are for a filter and the open sections, and the checkout of a
  * branch or tag, with the branch popup's refusals and words. Pull requests and issues are the hosted lists, read
- * only once their section is open, first page only.
+ * only once their section is open, first page only. Solo and hide belong to the history, which tells this store
+ * what is set; pins are this panel's own, and a pinned ref is first in its section.
  */
 
 import type { BranchesResult, ChangeRequest, Issue, Submodule, TagsResult, Worktree } from "@srctool/graft-protocol";
@@ -77,6 +78,10 @@ export interface State {
   pulls: ListState<ChangeRequest> | null;
   issues: ListState<Issue> | null;
   filter: string;
+  /** Full ref names the history shows alone, and leaves out. */
+  solo: string[];
+  hidden: string[];
+  pinned: string[];
   open: Open;
   /** The section or full ref the cursor is on. */
   selected: string;
@@ -199,7 +204,7 @@ function hostedItems(section: HostedSection, list: State["pulls"] | State["issue
 
 export type Shown = Pick<
   State,
-  "refs" | "worktrees" | "submodules" | "hosted" | "pulls" | "issues" | "filter" | "open"
+  "refs" | "worktrees" | "submodules" | "hosted" | "pulls" | "issues" | "filter" | "open" | "pinned"
 >;
 
 /** The rows on screen. A filter opens every section with a match and counts its matches. */
@@ -213,8 +218,11 @@ export function rowsOf(state: Shown): Row[] {
     let found: Row[] = [];
     let count: number | null = null;
     if (id === "local" || id === "remote" || id === "tags") {
+      const pinned = (r: Ref) => Number(state.pinned.includes(r.fullRef));
       found = state.refs
         .filter((r) => r.section === id && matches(r.name))
+        // A stable sort: the others keep git's order.
+        .sort((a, b) => pinned(b) - pinned(a))
         .map((ref) => ({ kind: "ref", id: ref.fullRef, ref }));
       count = found.length;
     } else {
@@ -241,6 +249,8 @@ export function rowsOf(state: Shown): Row[] {
   return rows;
 }
 
+const toggled = (list: string[], ref: string) => (list.includes(ref) ? list.filter((r) => r !== ref) : [...list, ref]);
+
 export class RefsStore {
   readonly #sidecar: Sidecar;
   readonly #root: string;
@@ -257,6 +267,9 @@ export class RefsStore {
     pulls: null,
     issues: null,
     filter: "",
+    solo: [],
+    hidden: [],
+    pinned: [],
     open: {
       local: true,
       remote: true,
@@ -364,6 +377,26 @@ export class RefsStore {
 
   retry(section: HostedSection): void {
     void (section === "pulls" ? this.#pulls : this.#issues)?.load();
+  }
+
+  /** What the history has set; the same again is not a change. */
+  setRefFilters(solo: string[], hidden: string[]): void {
+    if (JSON.stringify([solo, hidden]) === JSON.stringify([this.#state.solo, this.#state.hidden])) return;
+    this.#set({ solo, hidden });
+  }
+
+  /** Puts a ref into solo or hidden, or takes it out. The lists are what the history is then asked for. */
+  toggleRefFilter(list: "solo" | "hidden", ref: string): { solo: string[]; hidden: string[] } {
+    this.#set({ [list]: toggled(this.#state[list], ref) });
+    return { solo: this.#state.solo, hidden: this.#state.hidden };
+  }
+
+  togglePin(ref: string): void {
+    this.#set({ pinned: toggled(this.#state.pinned, ref) });
+  }
+
+  restorePinned(pinned: string[] | undefined): void {
+    if (pinned) this.#set({ pinned });
   }
 
   setFilter(filter: string): void {

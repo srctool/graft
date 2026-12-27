@@ -132,6 +132,52 @@ button:focus-visible {
   max-height: 120px;
   margin: 4px 6px;
 }
+.more {
+  display: none;
+  flex: none;
+  height: 20px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--g-dim);
+  cursor: pointer;
+}
+.ref:hover .more,
+.ref[aria-selected="true"] .more {
+  display: block;
+}
+.detail + .more {
+  margin-left: 0;
+}
+.left-out .name {
+  color: var(--g-dim);
+  text-decoration: line-through;
+}
+.menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  background: var(--g-bg);
+  box-shadow: 0 2px 8px #0004;
+}
+.menu button {
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.menu button:hover,
+.menu button:focus {
+  background: var(--g-active);
+}
 [hidden] {
   display: none;
 }
