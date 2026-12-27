@@ -4,6 +4,7 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 
 ## Next release
 
+- Left panel: it sits beside the history, stays usable at the side area's narrowest width, and clicking a branch selects its commit (the two views talk through `events.publish`, tried only in the fake shell).
 - Croft with Tend, Farmhand and Graft on: Graft is in the floating menu as a sprout; focusing it shows Graft's own layout.
 - The companion beside Tend shows the changed files with three buttons (Stash, Shelve, Changelists) and the commit box; **Commit and Push** still pushes, and a failed push says why.
 - Changes: click a changed file. Its diff shows in the History panel under "History ›". 0.1.0 is expected to show nothing here; this was found only in the fake shell.

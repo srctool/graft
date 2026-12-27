@@ -175,6 +175,14 @@ const shellPage = ({ views, openers }: Manifest) => {
       if (params.target !== "system") void window.openUri(params.uri);
       return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } });
     }
+    if (method === "events.publish") {
+      if (!String(params.topic).startsWith("srctool.graft.")) return send(frame, { id, error: { code: -32000, message: "Not Graft's topic" } });
+      send(frame, { id, result: null });
+      for (const other of frames.values()) {
+        if (other.topics.has(params.topic)) send(other, { method: "events.event", params: { topic: params.topic, payload: params.payload } });
+      }
+      return;
+    }
     if (method === "sidecar.call") {
       const reply = await window.sidecarCall(params.method, params.params);
       return send(frame, reply.ok ? { id, result: reply.result } : { id, error: reply.error });
