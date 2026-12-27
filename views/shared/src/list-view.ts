@@ -56,6 +56,12 @@ export function mountList<T>(app: HTMLElement, store: ListStore<T>, options: Lis
 
   let list: HTMLElement | null = null;
   let active = 0;
+  /**
+   * What the body and the foot were drawn from. A click on an unfocused panel reads the list again, and drawing the
+   * same rows anew between the press and the release of that click would lose it.
+   */
+  let bodyKey = "";
+  let footKey = "";
 
   function problemBox(state: ListState<T>): HTMLElement {
     const problem = state.problem;
@@ -134,30 +140,18 @@ export function mountList<T>(app: HTMLElement, store: ListStore<T>, options: Lis
     return ul;
   }
 
-  function draw(state: ListState<T>): void {
+  function drawBody(state: ListState<T>): void {
     const focused = list?.contains(document.activeElement) ?? false;
+    // The minute: the rows say how long ago things happened.
+    const key = JSON.stringify([
+      state.phase,
+      state.phase === "ready" ? [state.listing, state.scope, state.repo, state.items, minute()] : null,
+      state.phase === "signedOut" ? [state.ghAvailable, state.signingIn, state.signInProblem] : null,
+      state.phase === "failed" ? state.problem : null,
+    ]);
+    if (key === bodyKey) return;
+    bodyKey = key;
     list = null;
-    title.textContent = state.repo ? `${heading} · ${state.repo.owner}/${state.repo.name}` : heading;
-    for (const [value, b] of tabButtons) b.setAttribute("aria-pressed", String(state.listing === value));
-    scope.value = state.scope;
-    const usable = state.phase === "ready" || (state.phase === "failed" && state.repo !== null);
-    tabs.hidden = scope.hidden = refresh.hidden = !usable;
-    refresh.disabled = state.refreshing;
-    refresh.textContent = state.refreshing ? "Refreshing…" : "Refresh";
-
-    notice.hidden = true;
-    notice.textContent = "";
-    if (state.phase === "ready" && state.problem) {
-      notice.hidden = false;
-      notice.textContent =
-        state.problem.code === "GRAFT-S-HOSTING-RATELIMIT"
-          ? `GitHub's request limit is used up. ${resetText(state.problem.resetsAt)} This list may be out of date.`
-          : `The list could not be refreshed (${state.problem.code}). It may be out of date.`;
-    } else if (state.rateLimit && state.rateLimit.remaining * 10 < state.rateLimit.limit) {
-      notice.hidden = false;
-      notice.textContent = `${state.rateLimit.remaining} of ${state.rateLimit.limit} GitHub requests left this hour.`;
-    }
-
     switch (state.phase) {
       case "loading":
         body.replaceChildren(el("div", { class: "empty", text: `Reading ${noun}…`, attrs: { role: "status" } }));
@@ -191,7 +185,35 @@ export function mountList<T>(app: HTMLElement, store: ListStore<T>, options: Lis
         break;
       }
     }
+  }
 
+  function draw(state: ListState<T>): void {
+    title.textContent = state.repo ? `${heading} · ${state.repo.owner}/${state.repo.name}` : heading;
+    for (const [value, b] of tabButtons) b.setAttribute("aria-pressed", String(state.listing === value));
+    scope.value = state.scope;
+    const usable = state.phase === "ready" || (state.phase === "failed" && state.repo !== null);
+    tabs.hidden = scope.hidden = refresh.hidden = !usable;
+    refresh.disabled = state.refreshing;
+    refresh.textContent = state.refreshing ? "Refreshing…" : "Refresh";
+
+    notice.hidden = true;
+    notice.textContent = "";
+    if (state.phase === "ready" && state.problem) {
+      notice.hidden = false;
+      notice.textContent =
+        state.problem.code === "GRAFT-S-HOSTING-RATELIMIT"
+          ? `GitHub's request limit is used up. ${resetText(state.problem.resetsAt)} This list may be out of date.`
+          : `The list could not be refreshed (${state.problem.code}). It may be out of date.`;
+    } else if (state.rateLimit && state.rateLimit.remaining * 10 < state.rateLimit.limit) {
+      notice.hidden = false;
+      notice.textContent = `${state.rateLimit.remaining} of ${state.rateLimit.limit} GitHub requests left this hour.`;
+    }
+
+    drawBody(state);
+
+    const key = JSON.stringify([state.phase, state.items.length, state.total, state.next, state.loadingMore]);
+    if (key === footKey) return;
+    footKey = key;
     foot.replaceChildren();
     foot.hidden = state.phase !== "ready" || state.items.length === 0;
     if (!foot.hidden) {
@@ -208,6 +230,8 @@ export function mountList<T>(app: HTMLElement, store: ListStore<T>, options: Lis
   draw(store.state);
   return store.subscribe(draw);
 }
+
+const minute = () => Math.floor(Date.now() / 60_000);
 
 function action(text: string, label: string, run: () => void): HTMLButtonElement {
   const b = button(text, label, run);

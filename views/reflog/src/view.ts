@@ -128,6 +128,15 @@ export function mountReflog(host: HTMLElement, store: ReflogStore): () => void {
     ];
   }
 
+  const drawn = new Map<HTMLElement, string>();
+  /** Whether `part` has something else to show than it last drew. */
+  function changed(part: HTMLElement, from: unknown[]): boolean {
+    const key = JSON.stringify(from);
+    if (drawn.get(part) === key) return false;
+    drawn.set(part, key);
+    return true;
+  }
+
   function render(state: State): void {
     find.disabled = state.searching;
     status.textContent = state.notice ?? (state.searching ? "Looking for lost commits…" : "");
@@ -142,7 +151,8 @@ export function mountReflog(host: HTMLElement, store: ReflogStore): () => void {
     }
     filter.value = state.filter;
     lost.hidden = state.lost === null;
-    if (state.lost) {
+    // Each part is drawn again only when what it shows changed, so a click on its way to another part is not lost.
+    if (state.lost && changed(lost, [state.lost, state.picked])) {
       lost.replaceChildren(
         el("h2", { text: "Lost commits" }),
         state.lost.length === 0
@@ -154,12 +164,15 @@ export function mountReflog(host: HTMLElement, store: ReflogStore): () => void {
             ),
       );
     }
-    if (state.phase === "loading") list.replaceChildren(el("li", { class: "empty", text: "Reading…" }));
-    else if (state.phase === "ready" && state.total === 0 && state.entries.length === 0)
-      list.replaceChildren(el("li", { class: "empty", text: "The reflog is empty." }));
-    else list.replaceChildren(...state.entries.map((e) => moveRow(e, state)));
+    if (changed(list, [state.phase, state.entries, state.total, state.picked])) {
+      if (state.phase === "loading") list.replaceChildren(el("li", { class: "empty", text: "Reading…" }));
+      else if (state.phase === "ready" && state.total === 0 && state.entries.length === 0)
+        list.replaceChildren(el("li", { class: "empty", text: "The reflog is empty." }));
+      else list.replaceChildren(...state.entries.map((e) => moveRow(e, state)));
+    }
     more.hidden = state.entries.length >= state.total;
-    detail.replaceChildren(...detailNodes(state));
+    if (changed(detail, [state.picked, state.details, state.busy, asking]))
+      detail.replaceChildren(...detailNodes(state));
   }
 
   render(store.state);

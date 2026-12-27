@@ -1,0 +1,28 @@
+{
+  "name": "@srctool/graft-workbench",
+  "version": "0.0.0",
+  "description": "The main view: the graph, and the pages that open over it",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@srctool/graft-changes": "workspace:*",
+    "@srctool/graft-compare": "workspace:*",
+    "@srctool/graft-diff": "workspace:*",
+    "@srctool/graft-graph": "workspace:*",
+    "@srctool/graft-history": "workspace:*",
+    "@srctool/graft-issue": "workspace:*",
+    "@srctool/graft-issues": "workspace:*",
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-pull": "workspace:*",
+    "@srctool/graft-pulls": "workspace:*",
+    "@srctool/graft-reflog": "workspace:*",
+    "@srctool/graft-shared": "workspace:*",
+    "@srctool/graft-work": "workspace:*"
+  }
+}

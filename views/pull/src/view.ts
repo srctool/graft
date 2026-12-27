@@ -44,6 +44,20 @@ const TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["files", "Files changed"],
 ];
 
+/**
+ * Draws `before` above `last`, which stays in the document when it already is there: a button moved out and back
+ * between the press and the release of a click loses the click.
+ */
+function keepLast(parent: HTMLElement, before: Node[], last: HTMLElement): void {
+  if (last.parentNode !== parent) {
+    parent.replaceChildren(...before, last);
+    return;
+  }
+  while (parent.firstChild && parent.firstChild !== last) parent.firstChild.remove();
+  while (last.nextSibling) last.nextSibling.remove();
+  for (const node of before) parent.insertBefore(node, last);
+}
+
 export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks): () => void {
   const header = el("header", { class: "header" });
   const tabList = el("div", { class: "pull-tabs", attrs: { role: "tablist", "aria-label": "Pull request" } });
@@ -312,7 +326,7 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
     header.replaceChildren(...headerNodes(detail));
     switch (s.tab) {
       case "conversation":
-        panel.replaceChildren(...conversation(s, detail), actions(detail));
+        keepLast(panel, conversation(s, detail), actions(detail));
         break;
       case "commits":
         panel.replaceChildren(...paged(s.commits, "commits", "commits", commitRow));

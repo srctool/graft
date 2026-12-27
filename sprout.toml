@@ -28,13 +28,6 @@ command = "bin/graft-sidecar"     # per platform inside the .sprout
 # Kept running: an idle-stopped sidecar takes no local history snapshots and watches no files.
 keepAlive = true
 
-# The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
-[[contributes.views]]
-id = "changes"
-part = "graft"
-area = "side"
-entry = "views/changes/dist/index.html"
-
 # The same changes panel beside another sprout (ADR-52 to ADR-54): Croft opens it next to a sprout that asks for
 # `scm`, such as Tend. It names an `entry` of its own, not a view, so the workbench makes no second frame for it.
 [[contributes.companions]]
@@ -43,135 +36,31 @@ part = "graft"
 title = "Source control"
 entry = "views/changes/dist/companion.html"
 
-# The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
+# The left panel (S2b): branches and tags. It tells the main view what to show through `srctool.graft.*` events.
 [[contributes.views]]
-id = "diff"
+id = "refs"
 part = "graft"
-area = "main"
-entry = "views/diff/dist/index.html"
+area = "side"
+entry = "views/refs/dist/index.html"
 
 [[contributes.viewTypes]]
-id = "diff"
+id = "refs"
 part = "graft"
-view = "diff"
-title = "Diff"
+view = "refs"
+title = "Branches"
 
-# The pull requests view: a repository's pull requests on GitHub, read only (S1b-11).
+# The main view (S2b): the commit graph with the selected commit's details beside it (S1-14), and what opens over it.
+# Croft doesn't show a view the layout leaves out, so what Graft opens is a page of this one view.
 [[contributes.views]]
-id = "pulls"
+id = "workbench"
 part = "graft"
 area = "main"
-entry = "views/pulls/dist/index.html"
+entry = "views/workbench/dist/index.html"
 
 [[contributes.viewTypes]]
-id = "pulls"
+id = "workbench"
 part = "graft"
-view = "pulls"
-title = "Pull requests"
-
-# The pull request view: one pull request, laid out like GitHub's page in Graft's style, read only (S1b-12). The
-# list opens it: `openers.open` with croft://local/<id>/?pull=<number>.
-[[contributes.views]]
-id = "pull"
-part = "graft"
-area = "main"
-entry = "views/pull/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "pull"
-part = "graft"
-view = "pull"
-title = "Pull request"
-
-# The issues view and the issue view: a repository's issues on GitHub, read only (S1b-14). The list opens an issue:
-# `openers.open` with croft://local/<id>/?issue=<number>.
-[[contributes.views]]
-id = "issues"
-part = "graft"
-area = "main"
-entry = "views/issues/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "issues"
-part = "graft"
-view = "issues"
-title = "Issues"
-
-[[contributes.views]]
-id = "issue"
-part = "graft"
-area = "main"
-entry = "views/issue/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "issue"
-part = "graft"
-view = "issue"
-title = "Issue"
-
-# My Work (S5): what needs the user across repositories, and the unread notifications.
-[[contributes.views]]
-id = "work"
-part = "graft"
-area = "main"
-entry = "views/work/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "work"
-part = "graft"
-view = "work"
-title = "My Work"
-
-# Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
-[[contributes.views]]
-id = "history"
-part = "graft"
-area = "main"
-entry = "views/history/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "history"
-part = "graft"
-view = "history"
-title = "Local history"
-
-# The reflog (S2): where HEAD and the branches have been, the commits nothing points to, and the ways back.
-[[contributes.views]]
-id = "reflog"
-part = "graft"
-area = "main"
-entry = "views/reflog/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "reflog"
-part = "graft"
-view = "reflog"
-title = "Reflog"
-
-# Compare branches (S2): what each side has that the other doesn't, and whether they would merge.
-[[contributes.views]]
-id = "compare"
-part = "graft"
-area = "main"
-entry = "views/compare/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "compare"
-part = "graft"
-view = "compare"
-title = "Compare"
-
-# The graph view: the commit graph on a canvas, with the selected commit's details beside it (S1-14).
-[[contributes.views]]
-id = "graph"
-part = "graft"
-area = "main"
-entry = "views/graph/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "graph"
-part = "graft"
-view = "graph"
+view = "workbench"
 title = "History"
 
 # The palette's and the menu's way to the GitHub lists (S1b-16). Croft tells Graft's open views which command was
@@ -211,13 +100,17 @@ id = "srctool.graft.compare"
 part = "graft"
 title = "Graft: Compare branches"
 
+# Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
+[workbench]
+layout = ["side:refs", "main:workbench"]
+
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
-# the dock shows it; the diff view type opens in the main area beside the history.
+# the dock shows it; a diff opens over the history, in the same view.
 [[contributes.workbench.layouts]]
 id = "graft"
 part = "graft"
 title = "Graft"
-views = ["side:changes", "main:graph"]
+views = ["side:refs", "main:workbench"]
 
 # The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
 # Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.
@@ -260,7 +153,7 @@ input = "protocol/mcp/commit.json"
 # file name (`patterns`) and takes the better `rank` first: a negative rank keeps Graft behind Tend for an ordinary
 # click on a file, while a caller that names Graft (`preferSprout = "srctool.graft"`) gets it. Both match everything
 # and answer `handled: false` for a resource that isn't theirs, so the host goes on to the next opener.
-#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the diff view
+#   diff:   croft://local/<id>/<path>?side=worktree|index|<hash>[...]   a file's changes, in the workbench
 #   review: croft://local/<id>/?review=<path>&review=<path>...          a chat's files, in the changes view
 #   pull:   croft://local/<id>/?pull=<number>                            a pull request, in the pull view
 #   issue:  croft://local/<id>/?issue=<number>                           an issue, in the issue view
@@ -273,7 +166,7 @@ input = "protocol/mcp/commit.json"
 [[contributes.openers]]
 part = "graft"
 id = "diff"
-view = "diff"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -281,7 +174,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "pull"
-view = "pull"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -289,7 +182,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "issue"
-view = "issue"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -297,7 +190,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "pulls"
-view = "pulls"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -305,7 +198,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "issues"
-view = "issues"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -313,7 +206,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "history"
-view = "history"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -321,7 +214,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "reflog"
-view = "reflog"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -329,7 +222,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "compare"
-view = "compare"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -337,7 +230,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "review"
-view = "changes"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -345,7 +238,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "work"
-view = "work"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"

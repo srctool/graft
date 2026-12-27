@@ -55,7 +55,7 @@ Graft is built milestone by milestone (S0–S7, `plans/S0.md` and so on), task b
 
 | | |
 |---|---|
-| Milestone | **S0 Setup and spikes**, plan in `plans/S0.md` |
-| Done | S0-1 (layout), S0-2 (CI), S0-3 (GitRunner), S0-4 (sandbox), S0-5 (fixtures) |
-| Next | S0-6 (spike: lane layout and canvas rendering, 500k commits) |
-| Open | Milestone into `develop` and the first release wait for the author |
+| Milestone | **S2b Three-panel layout**, plan in `plans/S2b.md`: built |
+| Done | S0 to S5 (released as v0.2.0, a pre-release), S2b tasks 1 to 7 |
+| Next | S6 (agent workflows) and S7 (power tools), then one release |
+| Open | The hand checks in `plans/release-checks.md`; `plans/progress.md` is the record |

@@ -2,6 +2,19 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
+## Next release
+
+- Left panel: it sits beside the history, stays usable at the side area's narrowest width, and clicking a branch selects its commit (the two views talk through `events.publish`, tried only in the fake shell).
+- Left panel: with your own GitHub account, Pull Requests and Issues fill in, a pull request's summary shows its checks, and submodules and worktrees of a real repository are listed (tried only on recorded data).
+- Left panel: Solo, Hide and Pin from a branch's menu (right click) work inside Croft, the history's own Branches list shows the same, and pins are still there after a restart.
+- Three panels in Croft: `F6` moves between them in order; each view has its empty, loading and error states; note the memory the two views use against the 40 MB the manifest asks for.
+- Croft with Tend, Farmhand and Graft on: Graft is in the floating menu as a sprout; focusing it shows Graft's own layout.
+- The companion beside Tend shows the changed files with three buttons (Stash, Shelve, Changelists) and the commit box; **Commit and Push** still pushes, and a failed push says why.
+- Changes: click a changed file. Its diff shows in the History panel under "History ›". 0.1.0 is expected to show nothing here; this was found only in the fake shell.
+- From that diff, use "History ›" or `Escape`: the graph comes back with the same commit selected and the same scroll position.
+- Update from 0.1.0 with Graft already open in a project: the History panel appears where the graph was (the view was renamed from `graph` to `workbench`, so a saved layout may still name the old one).
+- With two projects: each keeps its own page when you switch between them.
+
 ## v0.2.0 (S1c to S5)
 
 - Croft shows the new permissions on update: `~/.gitconfig`, `~/.config/graft`, `~/.ssh`, and running `ssh`, `ssh-keygen`, `ssh-add`, `ssh-keyscan`.

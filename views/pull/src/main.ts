@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { hostSidecar, isMarkdownPath, type PullTarget, parsePullUri, ViewHost } from "@srctool/graft-shared";
+import { hostSidecar, type PullTarget, parsePullUri, ViewHost } from "@srctool/graft-shared";
 import { PullPanel } from "./panel.ts";
 import type { FileView, Tab } from "./store.ts";
 import "@srctool/graft-shared/diff.css";
@@ -61,15 +61,6 @@ host.handle("lifecycle.restoreState", async (params) => {
   ).state;
   if (saved?.target) show(saved.target, saved.tab, saved.fileView);
   return null;
-});
-
-document.addEventListener("keydown", (event) => {
-  const store = panel?.store;
-  if (!store || !(event.metaKey || event.ctrlKey) || !event.altKey || event.key.toLowerCase() !== "m") return;
-  if (store.state.tab !== "files" || !isMarkdownPath(store.selectedFile?.path ?? "")) return;
-  event.preventDefault();
-  const next = { diff: "preview", preview: "changes", changes: "diff" } as const;
-  void store.setFileView(next[store.state.fileView]);
 });
 
 app.textContent = "Open a pull request from the Pull requests view.";

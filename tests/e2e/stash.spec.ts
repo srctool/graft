@@ -24,8 +24,11 @@ test("changes are stashed, looked at, dropped, restored and popped", async ({ pa
 
     await dialog.getByRole("button", { name: "Drop…" }).click();
     await dialog.getByRole("button", { name: "Drop the stash" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Dropped. It can be restored for 30 days.");
     await expect.poll(() => repo.git("stash", "list")).toBe("");
     await dialog.getByRole("button", { name: "Restore the dropped stash" }).click();
+    // Not before git has finished: a `stash list` run while the stash ref is being written fails.
+    await expect(dialog.getByRole("status")).toHaveText("Restored.");
     await expect.poll(() => repo.git("stash", "list")).toContain("half a fix");
 
     await dialog.getByRole("button", { name: "Pop" }).click();

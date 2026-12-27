@@ -43,18 +43,18 @@ body {
   min-height: 0;
 }
 /* A tall question scrolls in its own space instead of sliding under the commit box. */
-.confirm-slot {
+.changes .confirm-slot {
   min-height: 0;
   overflow: auto;
 }
-.toolbar {
+.changes .toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-bottom: 1px solid var(--g-line);
 }
-.list {
+.changes .list {
   flex: 1;
   overflow: auto;
 }
@@ -72,25 +72,25 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-.list:focus-visible {
+.changes .list:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: -2px;
 }
-.list[aria-busy="true"] {
+.changes .list[aria-busy="true"] {
   cursor: progress;
 }
-.group-head {
+.changes .group-head {
   padding: 6px 8px 2px;
   font-weight: 600;
 }
-.section-head {
+.changes .section-head {
   padding: 6px 8px 2px;
   color: var(--g-dim);
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.04em;
 }
-.row {
+.changes .row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -99,90 +99,90 @@ button:focus-visible,
   cursor: default;
   white-space: nowrap;
 }
-.row.active {
+.changes .row.active {
   background: var(--g-active);
 }
-.list:focus .row.active {
+.changes .list:focus .row.active {
   outline: 1px solid var(--g-focus);
   outline-offset: -1px;
 }
-.row .name {
+.changes .row .name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.row .dir {
+.changes .row .dir {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--g-dim);
   flex: 1;
   min-width: 0;
 }
-.row .act {
+.changes .row .act {
   visibility: hidden;
   padding: 0 6px;
   line-height: 18px;
 }
-.row:hover .act,
-.row.active .act {
+.changes .row:hover .act,
+.changes .row.active .act {
   visibility: visible;
 }
 /* Text buttons, kept small: the row itself must stay the easy thing to click. */
-.row .act.resolve {
+.changes .row .act.resolve {
   padding: 0 2px;
   border: none;
   background: none;
   font-size: 11px;
   text-decoration: underline;
 }
-.letter {
+.changes .letter {
   width: 14px;
   text-align: center;
   font:
     600 11px / 1 ui-monospace,
     monospace;
 }
-.letter-M,
-.letter-T {
+.changes .letter-M,
+.changes .letter-T {
   color: var(--g-mod);
 }
-.letter-A,
-.letter-C {
+.changes .letter-A,
+.changes .letter-C {
   color: var(--g-add);
 }
-.letter-D {
+.changes .letter-D {
   color: var(--g-del);
 }
-.letter-R,
-.letter-q {
+.changes .letter-R,
+.changes .letter-q {
   color: var(--g-new);
 }
-.letter-U {
+.changes .letter-U {
   color: var(--g-conflict);
 }
-.empty,
-.problem {
+.changes .empty,
+.changes .problem {
   margin: 12px 8px;
   color: var(--g-dim);
 }
-.problem {
+.changes .problem {
   color: var(--g-fg);
   border: 1px solid var(--g-del);
   border-radius: 4px;
   padding: 6px 8px;
   margin: 6px 8px;
 }
-.problem p {
+.changes .problem p {
   margin: 0 0 4px;
 }
-.problem .code {
+.changes .problem .code {
   font-family: ui-monospace, monospace;
   color: var(--g-dim);
 }
-.problem .actions {
+.changes .problem .actions {
   display: flex;
   gap: 4px;
 }
-.problem .output {
+.changes .problem .output {
   white-space: pre-wrap;
   overflow: auto;
   max-height: 160px;
@@ -190,17 +190,17 @@ button:focus-visible,
   padding: 6px;
   border-radius: 4px;
 }
-.status {
+.changes .status {
   padding: 2px 8px;
   color: var(--g-dim);
   min-height: 18px;
 }
 /* No spinner for under 300 ms: the skeleton fades in only if loading takes longer. */
-.skeleton {
+.changes .skeleton {
   opacity: 0;
   animation: appear 120ms 300ms forwards;
 }
-.skeleton .bar {
+.changes .skeleton .bar {
   display: block;
   height: 10px;
   width: 60%;
@@ -213,19 +213,19 @@ button:focus-visible,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .changes .skeleton {
     animation-duration: 1ms;
   }
 }
 
 /* The commit box */
-.pane {
+.changes .pane {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.commit-box {
+.changes .commit-box {
   border-top: 1px solid var(--g-line);
   padding: 6px 8px;
   display: flex;
@@ -234,8 +234,8 @@ button:focus-visible,
   max-height: 55vh;
   overflow: auto;
 }
-.commit-box input[type="text"],
-.commit-box textarea {
+.changes .commit-box input[type="text"],
+.changes .commit-box textarea {
   font: inherit;
   color: inherit;
   background: transparent;
@@ -245,137 +245,137 @@ button:focus-visible,
   width: 100%;
   box-sizing: border-box;
 }
-.commit-box textarea {
+.changes .commit-box textarea {
   resize: vertical;
 }
-.commit-box input:focus-visible,
-.commit-box textarea:focus-visible {
+.changes .commit-box input:focus-visible,
+.changes .commit-box textarea:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: -1px;
 }
-.fields {
+.changes .fields {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.hint {
+.changes .hint {
   color: var(--g-dim);
   min-height: 0;
 }
-.hint.long {
+.changes .hint.long {
   color: var(--g-mod);
 }
-.options {
+.changes .options {
   display: flex;
   gap: 12px;
   color: var(--g-dim);
 }
-.guard {
+.changes .guard {
   border: 1px solid var(--g-del);
   border-radius: 4px;
   padding: 4px 8px;
 }
-.findings {
+.changes .findings {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.finding {
+.changes .finding {
   padding: 4px 0;
   border-bottom: 1px solid var(--g-line);
 }
-.finding:last-child {
+.changes .finding:last-child {
   border-bottom: 0;
 }
-.finding-head {
+.changes .finding-head {
   display: flex;
   gap: 6px;
   align-items: baseline;
   flex-wrap: wrap;
 }
-.badge {
+.changes .badge {
   font-size: 11px;
   padding: 0 6px;
   border-radius: 8px;
   border: 1px solid currentColor;
 }
-.badge.block {
+.changes .badge.block {
   color: var(--g-del);
 }
-.badge.warn {
+.changes .badge.warn {
   color: var(--g-mod);
 }
-.finding .message {
+.changes .finding .message {
   margin: 2px 0;
 }
-.finding .masked {
+.changes .finding .masked {
   display: inline-block;
   background: var(--g-active);
   padding: 0 4px;
   border-radius: 3px;
 }
-.finding .where {
+.changes .finding .where {
   color: var(--g-dim);
   font-family: ui-monospace, monospace;
 }
-.finding .actions {
+.changes .finding .actions {
   display: flex;
   gap: 4px;
   margin-top: 4px;
 }
-.allowed {
+.changes .allowed {
   color: var(--g-dim);
   padding-top: 2px;
 }
-.commit-row {
+.changes .commit-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.commit-row .commit {
+.changes .commit-row .commit {
   background: var(--g-focus);
   color: #fff;
   border-color: transparent;
   padding: 3px 12px;
 }
-.commit-row .commit:disabled {
+.changes .commit-row .commit:disabled {
   background: transparent;
   color: var(--g-dim);
   border-color: var(--g-line);
 }
-.commit-row .why {
+.changes .commit-row .why {
   color: var(--g-dim);
 }
 
 /* The toolbar */
-.syncbar {
+.changes .syncbar {
   border-bottom: 1px solid var(--g-line);
   padding: 4px 8px;
   position: relative;
 }
-.syncbar-row {
+.changes .syncbar-row {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.syncbar-row .grow {
+.changes .syncbar-row .grow {
   flex: 1;
 }
-.branch-button {
+.changes .branch-button {
   font-weight: 600;
   max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.counts {
+.changes .counts {
   color: var(--g-dim);
 }
-.syncbar button.more {
+.changes .syncbar button.more {
   padding: 0 4px;
   margin-left: -4px;
 }
-.syncbar .menu {
+.changes .syncbar .menu {
   position: absolute;
   right: 8px;
   z-index: 2;
@@ -386,11 +386,11 @@ button:focus-visible,
   border-radius: 4px;
   padding: 2px;
 }
-.syncbar .menu[hidden],
-.syncbar .popup[hidden] {
+.changes .syncbar .menu[hidden],
+.changes .syncbar .popup[hidden] {
   display: none;
 }
-.syncbar .popup {
+.changes .syncbar .popup {
   position: absolute;
   left: 8px;
   right: 8px;
@@ -402,7 +402,7 @@ button:focus-visible,
   margin-top: 2px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 }
-.syncbar .filter {
+.changes .syncbar .filter {
   width: 100%;
   box-sizing: border-box;
   font: inherit;
@@ -412,18 +412,18 @@ button:focus-visible,
   border-radius: 4px;
   padding: 3px 6px;
 }
-.syncbar .filter:focus-visible {
+.changes .syncbar .filter:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: -1px;
 }
-.branch-list {
+.changes .branch-list {
   list-style: none;
   margin: 4px 0 0;
   padding: 0;
   max-height: 40vh;
   overflow: auto;
 }
-.branch-list .option {
+.changes .branch-list .option {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -431,35 +431,35 @@ button:focus-visible,
   border-radius: 3px;
   cursor: default;
 }
-.branch-list .option.active {
+.changes .branch-list .option.active {
   background: var(--g-active);
 }
-.branch-list .option.disabled {
+.changes .branch-list .option.disabled {
   color: var(--g-dim);
 }
-.branch-list .option.current .name {
+.changes .branch-list .option.current .name {
   font-weight: 600;
 }
-.branch-list .detail,
-.branch-list .empty {
+.changes .branch-list .detail,
+.changes .branch-list .empty {
   color: var(--g-dim);
 }
-.syncbar-status {
+.changes .syncbar-status {
   color: var(--g-dim);
   min-height: 0;
 }
-.syncbar-problem .problem {
+.changes .syncbar-problem .problem {
   border: 1px solid var(--g-del);
   border-radius: 4px;
   padding: 4px 8px;
   margin-top: 4px;
 }
-.syncbar-problem pre {
+.changes .syncbar-problem pre {
   white-space: pre-wrap;
   margin: 4px 0;
 }
 
-.review {
+.changes .review {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -468,7 +468,7 @@ button:focus-visible,
   border-bottom: 1px solid var(--croft-border, #3a3f4b);
   background: var(--croft-surface-2, #2c313a);
 }
-.branch-pull {
+.changes .branch-pull {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -479,19 +479,19 @@ button:focus-visible,
   padding: 4px 8px;
   text-align: left;
 }
-.branch-pull .number,
-.branch-pull .words {
+.changes .branch-pull .number,
+.changes .branch-pull .words {
   color: var(--g-dim);
   white-space: nowrap;
 }
-.branch-pull .title {
+.changes .branch-pull .title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.branch-pull .dot {
+.changes .branch-pull .dot {
   flex: none;
   width: 9px;
   height: 9px;
@@ -499,47 +499,47 @@ button:focus-visible,
   border: 2px solid var(--g-dim);
   box-sizing: border-box;
 }
-.branch-pull .dot.pass {
+.changes .branch-pull .dot.pass {
   background: var(--g-add);
   border-color: var(--g-add);
 }
-.branch-pull .dot.fail {
+.changes .branch-pull .dot.fail {
   background: var(--g-del);
   border-color: var(--g-del);
 }
-.branch-pull .dot.wait {
+.changes .branch-pull .dot.wait {
   background: var(--g-mod);
   border-color: var(--g-mod);
 }
-.toolbar button[aria-pressed="true"] {
+.changes .toolbar button[aria-pressed="true"] {
   background: var(--g-active);
 }
-.toolbar button[hidden],
-.list-pick[hidden] {
+.changes .toolbar button[hidden],
+.changes .list-pick[hidden] {
   display: none;
 }
-.list-head {
+.changes .list-head {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.list-head .list-name {
+.changes .list-head .list-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.row .include {
+.changes .row .include {
   margin: 0;
   flex: none;
 }
-.commit-push[hidden] {
+.changes .commit-push[hidden] {
   display: none;
 }
-.toolbar button {
+.changes .toolbar button {
   white-space: nowrap;
 }
-.dialog {
+.changes .dialog {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -548,43 +548,43 @@ button:focus-visible,
   max-height: 60vh;
   overflow: auto;
 }
-.dialog .fields,
-.dialog .actions {
+.changes .dialog .fields,
+.changes .dialog .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.dialog .fields input {
+.changes .dialog .fields input {
   flex: 1;
   min-width: 10em;
 }
-.dialog p {
+.changes .dialog p {
   margin: 0;
 }
-.removable {
+.changes .removable {
   list-style: none;
   margin: 0;
   padding: 0;
   overflow: auto;
   min-height: 3em;
 }
-.removable li {
+.changes .removable li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-height: 24px;
 }
-.removable label {
+.changes .removable label {
   flex: 1;
   min-width: 10em;
   overflow-wrap: anywhere;
 }
-.editor {
+.changes .editor {
   display: grid;
   min-height: 12em;
 }
-.editor > * {
+.changes .editor > * {
   grid-area: 1 / 1;
   margin: 0;
   padding: 6px 8px;
@@ -598,43 +598,43 @@ button:focus-visible,
   box-sizing: border-box;
   min-width: 0;
 }
-.editor textarea {
+.changes .editor textarea {
   color: transparent;
   background: transparent;
   caret-color: var(--g-fg);
   resize: none;
 }
-.editor .colors {
+.changes .editor .colors {
   color: var(--g-fg);
 }
-.editor .comment {
+.changes .editor .comment {
   color: var(--g-dim);
 }
-.editor .negation {
+.changes .editor .negation {
   color: var(--croft-warning, #e5c07b);
 }
 
-.operation {
+.changes .operation {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--croft-border, #3a3f4b);
 }
-.operation p {
+.changes .operation p {
   margin: 0;
 }
-.operation .actions {
+.changes .operation .actions {
   display: flex;
   gap: 6px;
 }
-.stash-picks {
+.changes .stash-picks {
   display: flex;
   flex-direction: column;
   max-height: 120px;
   overflow: auto;
 }
-.stash-files {
+.changes .stash-files {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -643,29 +643,34 @@ button:focus-visible,
 }
 
 /* The lines a profile change writes to the git config. */
-.dialog pre.gitconfig {
+.changes .dialog pre.gitconfig {
   overflow: auto;
   font-family: var(--croft-font-mono, ui-monospace, monospace);
 }
 
 /* The companion's stashes and shelves: folded until asked for, and never taller than a third. */
-.saved {
+.changes .saved {
   max-height: 33vh;
   overflow: auto;
   border-top: 1px solid var(--g-line);
   padding: 4px 8px;
 }
-.saved ul {
+.changes .saved ul {
   list-style: none;
   margin: 0;
   padding: 0 0 0 8px;
 }
-.saved .saved-name {
+.changes .saved .saved-name {
   border: none;
   flex: 1;
   text-align: left;
 }
-.saved .actions {
+.changes .saved .actions {
   display: flex;
   gap: 4px;
+}
+
+/* The companion keeps the bar for a push's errors and notices only (#330). */
+[data-companion] .syncbar .toolbar-row {
+  display: none;
 }
