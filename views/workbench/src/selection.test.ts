@@ -14,3 +14,8 @@ test("the right panel follows the selection, a diff leaves it, a page hides it",
     assert.equal(rightPanel(page, null), null);
   }
 });
+
+test("a pull request's summary takes the right panel over any page", () => {
+  assert.equal(rightPanel("graph", 0, true), "summary");
+  assert.equal(rightPanel("pull", null, true), "summary");
+});

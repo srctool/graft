@@ -2,23 +2,30 @@
 // Copyright (C) 2026 Graft contributors
 
 /**
- * The left panel's branches and tags (S2b-4): which rows there are for a filter and the open sections, and the
- * checkout of one, with the branch popup's refusals and words.
+ * The left panel (S2b-4 and 5): which rows there are for a filter and the open sections, and the checkout of a
+ * branch or tag, with the branch popup's refusals and words. Pull requests and issues are the hosted lists, read
+ * only once their section is open, first page only.
  */
 
-import type { BranchesResult, TagsResult } from "@srctool/graft-protocol";
-import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
+import type { BranchesResult, ChangeRequest, Issue, Submodule, TagsResult, Worktree } from "@srctool/graft-protocol";
+import { checksLabel, checksTone, type ListState, ListStore, RpcFailure, type Sidecar } from "@srctool/graft-shared";
 
-export type Section = "local" | "remote" | "tags";
+export type RefSection = "local" | "remote" | "tags";
+export type HostedSection = "pulls" | "issues";
+export type Section = RefSection | HostedSection | "worktrees" | "submodules";
 
 export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["local", "Local"],
   ["remote", "Remote"],
   ["tags", "Tags"],
+  ["worktrees", "Worktrees"],
+  ["pulls", "Pull Requests"],
+  ["issues", "Issues"],
+  ["submodules", "Submodules"],
 ];
 
 export interface Ref {
-  section: Section;
+  section: RefSection;
   name: string;
   fullRef: string;
   /** The commit it names. */
@@ -28,8 +35,28 @@ export interface Ref {
   detail: string;
 }
 
+/** What a row that is not a ref does when it is picked. */
+export type Action =
+  | { kind: "reveal"; ref: string; hash: string }
+  | { kind: "pull" | "issue"; number: number }
+  | { kind: "list"; list: HostedSection }
+  | { kind: "retry"; list: HostedSection }
+  | { kind: "none" };
+
+export interface Item {
+  section: Section;
+  name: string;
+  detail: string;
+  title: string;
+  /** The dot before a pull request: its checks. */
+  tone?: "pass" | "fail" | "wait" | "none";
+  action: Action;
+}
+
 export type Row =
-  { kind: "section"; id: Section; label: string; count: number; open: boolean } | { kind: "ref"; id: string; ref: Ref };
+  | { kind: "section"; id: Section; label: string; count: number | null; open: boolean }
+  | { kind: "ref"; id: string; ref: Ref }
+  | { kind: "item"; id: string; item: Item };
 
 export interface Problem {
   message: string;
@@ -42,6 +69,13 @@ export type Open = Record<Section, boolean>;
 export interface State {
   phase: "loading" | "ready" | "failed";
   refs: Ref[];
+  worktrees: Worktree[];
+  submodules: Submodule[];
+  /** A remote is on github.com, so there are Pull Requests and Issues sections. */
+  hosted: boolean;
+  /** `null` until the section was opened. */
+  pulls: ListState<ChangeRequest> | null;
+  issues: ListState<Issue> | null;
   filter: string;
   open: Open;
   /** The section or full ref the cursor is on. */
@@ -101,15 +135,108 @@ export function refsOf(branches: BranchesResult, tags: TagsResult): Ref[] {
   ];
 }
 
-/** The rows on screen. A filter opens every section and counts its matches. */
-export function rowsOf(refs: Ref[], filter: string, open: Open): Row[] {
-  const needle = filter.trim().toLowerCase();
+const folderName = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? path;
+
+function worktreeItems(worktrees: Worktree[]): Item[] {
+  return worktrees
+    .filter((w) => !w.bare)
+    .map((w) => ({
+      section: "worktrees",
+      name: w.branch ?? folderName(w.path),
+      detail: w.current ? "current" : w.locked !== null ? "locked" : w.prunable !== null ? "missing" : "",
+      title: w.path,
+      action: w.head ? { kind: "reveal", ref: w.branch ?? w.head, hash: w.head } : { kind: "none" },
+    }));
+}
+
+function submoduleItems(submodules: Submodule[]): Item[] {
+  return submodules.map((m) => ({
+    section: "submodules",
+    name: m.path,
+    detail: !m.initialized ? "not initialized" : m.conflict ? "conflict" : m.dirty ? "modified" : "",
+    title: m.path,
+    action: { kind: "none" },
+  }));
+}
+
+/** The rows of a hosted section: what was read, or why there is nothing, and "Show all". */
+function hostedItems(section: HostedSection, list: State["pulls"] | State["issues"]): Item[] {
+  const note = (name: string, action: Action = { kind: "none" }): Item => ({
+    section,
+    name,
+    detail: "",
+    title: name,
+    action,
+  });
+  const what = section === "pulls" ? "pull requests" : "issues";
+  if (!list || list.phase === "loading") return [note("Reading…")];
+  if (list.phase === "signedOut") return [note("Sign in to GitHub…", { kind: "list", list: section })];
+  if (list.phase === "failed") {
+    return [note(`Could not be read (${list.problem?.code ?? "unknown"}). Retry`, { kind: "retry", list: section })];
+  }
+  if (list.phase === "noRemote") return [];
+  const items: Item[] =
+    section === "pulls"
+      ? (list.items as ChangeRequest[]).map((p) => ({
+          section,
+          name: `#${p.number} ${p.title}`,
+          detail: p.draft ? "draft" : "",
+          title: `#${p.number} ${p.title}, ${p.headRef} into ${p.baseRef}, ${checksLabel(p.checks?.state ?? null)}`,
+          tone: checksTone(p.checks?.state ?? null),
+          action: { kind: "pull", number: p.number },
+        }))
+      : (list.items as Issue[]).map((i) => ({
+          section,
+          name: `#${i.number} ${i.title}`,
+          detail: "",
+          title: `#${i.number} ${i.title}`,
+          action: { kind: "issue", number: i.number },
+        }));
+  if (items.length === 0) items.push(note(`No open ${what}`));
+  items.push(note("Show all", { kind: "list", list: section }));
+  return items;
+}
+
+export type Shown = Pick<
+  State,
+  "refs" | "worktrees" | "submodules" | "hosted" | "pulls" | "issues" | "filter" | "open"
+>;
+
+/** The rows on screen. A filter opens every section with a match and counts its matches. */
+export function rowsOf(state: Shown): Row[] {
+  const needle = state.filter.trim().toLowerCase();
+  const matches = (name: string) => needle === "" || name.toLowerCase().includes(needle);
   const rows: Row[] = [];
   for (const [id, label] of SECTIONS) {
-    const found = refs.filter((r) => r.section === id && (needle === "" || r.name.toLowerCase().includes(needle)));
-    const shown = needle === "" ? open[id] : found.length > 0;
-    rows.push({ kind: "section", id, label, count: found.length, open: shown });
-    if (shown) for (const ref of found) rows.push({ kind: "ref", id: ref.fullRef, ref });
+    if (id === "submodules" && state.submodules.length === 0) continue;
+    if ((id === "pulls" || id === "issues") && !state.hosted) continue;
+    let found: Row[] = [];
+    let count: number | null = null;
+    if (id === "local" || id === "remote" || id === "tags") {
+      found = state.refs
+        .filter((r) => r.section === id && matches(r.name))
+        .map((ref) => ({ kind: "ref", id: ref.fullRef, ref }));
+      count = found.length;
+    } else {
+      const all =
+        id === "worktrees"
+          ? worktreeItems(state.worktrees)
+          : id === "submodules"
+            ? submoduleItems(state.submodules)
+            : hostedItems(id, state[id]);
+      const items = all.filter((item) => matches(item.name));
+      // Two working trees can be on folders of one name, so a folder is told apart by its path.
+      found = items.map((item) => ({
+        kind: "item",
+        id: `${id}:${id === "worktrees" || id === "submodules" ? item.title : item.name}`,
+        item,
+      }));
+      if (id === "worktrees" || id === "submodules") count = items.length;
+      else if (state[id]?.phase === "ready") count = needle === "" ? (state[id].total ?? null) : null;
+    }
+    const shown = needle === "" ? state.open[id] : found.length > 0;
+    rows.push({ kind: "section", id, label, count, open: shown });
+    if (shown) rows.push(...found);
   }
   return rows;
 }
@@ -119,11 +246,26 @@ export class RefsStore {
   readonly #root: string;
   readonly #listeners = new Set<(state: State) => void>();
   #loads = 0;
+  #pulls: ListStore<ChangeRequest> | null = null;
+  #issues: ListStore<Issue> | null = null;
   #state: State = {
     phase: "loading",
     refs: [],
+    worktrees: [],
+    submodules: [],
+    hosted: false,
+    pulls: null,
+    issues: null,
     filter: "",
-    open: { local: true, remote: true, tags: false },
+    open: {
+      local: true,
+      remote: true,
+      tags: false,
+      worktrees: false,
+      pulls: false,
+      issues: false,
+      submodules: false,
+    },
     selected: "local",
     busy: false,
     notice: null,
@@ -153,18 +295,75 @@ export class RefsStore {
   async load(): Promise<void> {
     const mine = ++this.#loads;
     try {
-      const [branches, tags] = await Promise.all([
-        this.#sidecar.call("graft.branches", { root: this.#root }),
-        this.#sidecar.call("graft.tags", { root: this.#root }),
+      const root = this.#root;
+      const [branches, tags, worktrees, submodules] = await Promise.all([
+        this.#sidecar.call("graft.branches", { root }),
+        this.#sidecar.call("graft.tags", { root }),
+        // These two are extras: the branches are shown without them.
+        this.#sidecar.call("graft.worktree.list", { root }).then(
+          (r) => r.worktrees,
+          () => this.#state.worktrees,
+        ),
+        this.#sidecar.call("graft.submodule.list", { root }).then(
+          (r) => r.submodules,
+          () => this.#state.submodules,
+        ),
       ]);
       if (mine !== this.#loads) return;
-      const refs = refsOf(branches, tags);
+      const next = { refs: refsOf(branches, tags), worktrees, submodules };
+      const { refs, phase } = this.#state;
       // What did not change is not drawn again: a list of thousands would lose its place for nothing.
-      if (this.#state.phase === "ready" && JSON.stringify(refs) === JSON.stringify(this.#state.refs)) return;
-      this.#set({ phase: "ready", refs, problem: this.#state.phase === "failed" ? null : this.#state.problem });
+      const same =
+        phase === "ready" &&
+        JSON.stringify(next) ===
+          JSON.stringify({ refs, worktrees: this.#state.worktrees, submodules: this.#state.submodules });
+      if (!same) {
+        this.#set({ phase: "ready", ...next, problem: phase === "failed" ? null : this.#state.problem });
+      }
     } catch (error) {
       if (mine === this.#loads) this.#set({ phase: "failed", problem: problemOf(error) });
+      return;
     }
+    await this.#findRemote();
+  }
+
+  /** Asked until a github.com remote is there: with none it costs no request, with one GitHub is asked about it. */
+  async #findRemote(): Promise<void> {
+    if (this.#state.hosted) return;
+    const found = await this.#sidecar.call("graft.hosting.repo", { root: this.#root }).catch(() => null);
+    if (!found?.remote || this.#state.hosted) return;
+    this.#set({ hosted: true });
+    this.#readOpened();
+  }
+
+  #readOpened(): void {
+    if (!this.#state.hosted) return;
+    if (this.#state.open.pulls && !this.#pulls) {
+      this.#pulls = new ListStore<ChangeRequest>(this.#sidecar, this.#root, "graft.pulls.list");
+      this.#pulls.subscribe((pulls) => this.#set({ pulls }));
+      void this.#pulls.load();
+    }
+    if (this.#state.open.issues && !this.#issues) {
+      this.#issues = new ListStore<Issue>(this.#sidecar, this.#root, "graft.issues.list");
+      this.#issues.subscribe((issues) => this.#set({ issues }));
+      void this.#issues.load();
+    }
+  }
+
+  /** The open hosted sections read again (the minute's tick). */
+  refreshHosted(): void {
+    if (this.#state.open.pulls) void this.#pulls?.refresh();
+    if (this.#state.open.issues) void this.#issues?.refresh();
+  }
+
+  /** Signed in or out. */
+  accountChanged(): void {
+    this.#pulls?.accountChanged();
+    this.#issues?.accountChanged();
+  }
+
+  retry(section: HostedSection): void {
+    void (section === "pulls" ? this.#pulls : this.#issues)?.load();
   }
 
   setFilter(filter: string): void {
@@ -177,10 +376,13 @@ export class RefsStore {
 
   toggle(section: Section, open = !this.#state.open[section]): void {
     this.#set({ open: { ...this.#state.open, [section]: open } });
+    this.#readOpened();
   }
 
   restoreOpen(open: Partial<Open> | undefined): void {
-    if (open) this.#set({ open: { ...this.#state.open, ...open } });
+    if (!open) return;
+    this.#set({ open: { ...this.#state.open, ...open } });
+    this.#readOpened();
   }
 
   /** Double click or `Enter`. A tag detaches `HEAD`, so it is asked about first. */

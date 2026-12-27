@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BranchesResult, TagsResult } from "@srctool/graft-protocol";
 import type { Sidecar } from "@srctool/graft-shared";
-import { RefsStore, refsOf, rowsOf } from "./store.ts";
+import { RefsStore, refsOf, rowsOf, type Shown } from "./store.ts";
 
 const branch = (name: string, extra: Partial<BranchesResult["local"][number]> = {}) => ({
   name,
@@ -30,15 +30,29 @@ const branches: BranchesResult = {
 const tags: TagsResult = { tags: [{ name: "v1.0.0", commit: "c1" }], remotes: ["origin"] };
 const all = { local: true, remote: true, tags: true };
 
+const open = { ...all, worktrees: false, pulls: false, issues: false, submodules: false };
+const shown = (refs: ReturnType<typeof refsOf>, filter: string, sections: Partial<Shown["open"]> = {}) =>
+  rowsOf({
+    refs,
+    filter,
+    open: { ...open, ...sections },
+    worktrees: [],
+    submodules: [],
+    hosted: false,
+    pulls: null,
+    issues: null,
+  });
+
 const counts = (rows: ReturnType<typeof rowsOf>) =>
   rows.flatMap((r) => (r.kind === "section" ? [[r.id, r.count, r.open]] : []));
 
 test("headers count their refs, and a closed section keeps its count but shows no row", () => {
-  const rows = rowsOf(refsOf(branches, tags), "", { local: true, remote: false, tags: false });
+  const rows = shown(refsOf(branches, tags), "", { remote: false, tags: false });
   assert.deepEqual(counts(rows), [
     ["local", 2, true],
     ["remote", 2, false],
     ["tags", 1, false],
+    ["worktrees", 0, false],
   ]);
   assert.deepEqual(
     rows.flatMap((r) => (r.kind === "ref" ? [r.ref.name] : [])),
@@ -48,27 +62,28 @@ test("headers count their refs, and a closed section keeps its count but shows n
 });
 
 test("typing filters every section, opens the ones with a match and counts the matches", () => {
-  const rows = rowsOf(refsOf(branches, tags), "MAIN", { local: false, remote: false, tags: true });
+  const rows = shown(refsOf(branches, tags), "MAIN", { local: false, remote: false });
   assert.deepEqual(counts(rows), [
     ["local", 1, true],
     ["remote", 1, true],
     ["tags", 0, false],
+    ["worktrees", 0, false],
   ]);
 });
 
-test("an empty repository has three empty sections", () => {
-  const rows = rowsOf(refsOf({ recent: [], local: [], remote: [] }, { tags: [], remotes: [] }), "", all);
+test("an empty repository has its sections empty, and none for submodules or GitHub", () => {
+  const rows = shown(refsOf({ recent: [], local: [], remote: [] }, { tags: [], remotes: [] }), "");
   assert.deepEqual(
     rows.map((r) => r.kind === "section" && r.count),
-    [0, 0, 0],
+    [0, 0, 0, 0],
   );
 });
 
 test("5,000 refs are filtered at once", () => {
   const many = Array.from({ length: 5000 }, (_, i) => branch(`topic/${i}`));
   const refs = refsOf({ recent: [], local: many, remote: [] }, { tags: [], remotes: [] });
-  assert.equal(rowsOf(refs, "", all).length, 5003);
-  assert.equal(rowsOf(refs, "topic/4999", all).length, 4);
+  assert.equal(shown(refs, "").length, 5004);
+  assert.equal(shown(refs, "topic/4999").length, 5);
 });
 
 function fake(calls: Array<[string, unknown]>): Sidecar {
@@ -77,6 +92,9 @@ function fake(calls: Array<[string, unknown]>): Sidecar {
       calls.push([method, params]);
       if (method === "graft.branches") return branches;
       if (method === "graft.tags") return tags;
+      if (method === "graft.worktree.list") return { worktrees: [] };
+      if (method === "graft.submodule.list") return { submodules: [] };
+      if (method === "graft.hosting.repo") return { remote: null, target: null };
       return { snapshot: { branch: "main" } };
     },
   } as unknown as Sidecar;

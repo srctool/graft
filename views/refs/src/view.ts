@@ -2,19 +2,29 @@
 // Copyright (C) 2026 Graft contributors
 
 /**
- * The tree of branches and tags, made for the side area's narrowest width (160 px). A click reveals the ref in the
- * history, double click or `Enter` checks it out, and typing filters.
+ * The left panel's tree, made for the side area's narrowest width (160 px). A click reveals a ref in the history,
+ * double click or `Enter` checks it out, and typing filters. A pull request's click shows its summary; `Enter` opens
+ * its page.
  */
 
 import { button, el } from "@srctool/graft-shared";
-import { type Ref, type RefsStore, type Row, rowsOf, type State } from "./store.ts";
+import { type Item, type RefsStore, type Row, rowsOf, type State } from "./store.ts";
 
-export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref) => void): () => void {
+export interface Hooks {
+  /** Show a commit in the history. */
+  reveal(ref: string, hash: string): void;
+  /** A pull request's summary in the right panel. */
+  summary(pull: number): void;
+  /** A page: `?pull=3`, `?issue=4`, `?pulls=open`. */
+  page(query: string): void;
+}
+
+export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () => void {
   const filter = el("input", {
     class: "filter",
-    attrs: { type: "text", "aria-label": "Filter branches and tags", placeholder: "Filter", spellcheck: "false" },
+    attrs: { type: "text", "aria-label": "Filter the left panel", placeholder: "Filter", spellcheck: "false" },
   });
-  const tree = el("div", { class: "tree", attrs: { role: "tree", "aria-label": "Branches and tags" } });
+  const tree = el("div", { class: "tree", attrs: { role: "tree", "aria-label": "Repository" } });
   const note = el("p", { class: "note" });
   const confirm = el("div", { class: "confirm" });
   const problem = el("div", {});
@@ -33,11 +43,33 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
     nodeOf(row.id)?.focus();
   };
 
+  /** `open` is `Enter` or a double click; a plain click only differs for a pull request. */
+  const pick = ({ action }: Item, open: boolean) => {
+    switch (action.kind) {
+      case "reveal":
+        hooks.reveal(action.ref, action.hash);
+        break;
+      case "pull":
+        if (open) hooks.page(`?pull=${action.number}`);
+        else hooks.summary(action.number);
+        break;
+      case "issue":
+        hooks.page(`?issue=${action.number}`);
+        break;
+      case "list":
+        hooks.page(`?${action.list}=open`);
+        break;
+      case "retry":
+        store.retry(action.list);
+        break;
+    }
+  };
+
   const item = (row: Row): HTMLElement => {
     if (row.kind === "section") {
       const node = el("div", {
         class: "section",
-        text: `${row.open ? "▾" : "▸"} ${row.label} (${row.count})`,
+        text: `${row.open ? "▾" : "▸"} ${row.label}${row.count === null ? "" : ` (${row.count})`}`,
         attrs: { role: "treeitem", "aria-level": "1", "aria-expanded": String(row.open) },
       });
       node.dataset.id = row.id;
@@ -45,6 +77,22 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
         store.select(row.id);
         store.toggle(row.id);
       });
+      return node;
+    }
+    if (row.kind === "item") {
+      const { item: entry } = row;
+      const node = el("div", { class: "ref", attrs: { role: "treeitem", "aria-level": "2", title: entry.title } }, [
+        ...(entry.tone ? [el("span", { class: `dot ${entry.tone}`, attrs: { "aria-hidden": "true" } })] : []),
+        el("span", { class: "name", text: entry.name }),
+        el("span", { class: "detail", text: entry.detail }),
+      ]);
+      node.dataset.id = row.id;
+      node.addEventListener("click", () => {
+        focusRow(row);
+        pick(entry, false);
+      });
+      // A pull request's page; the others did their work at the first click.
+      if (entry.action.kind === "pull") node.addEventListener("dblclick", () => pick(entry, true));
       return node;
     }
     const { ref } = row;
@@ -60,20 +108,20 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
     node.dataset.id = row.id;
     node.addEventListener("click", () => {
       focusRow(row);
-      reveal(ref);
+      hooks.reveal(ref.fullRef, ref.hash);
     });
     node.addEventListener("dblclick", () => void store.choose(ref));
     return node;
   };
 
   function render(state: State): void {
-    rows = rowsOf(state.refs, state.filter, state.open);
+    rows = rowsOf(state);
     if (filter.value !== state.filter) filter.value = state.filter;
-    const key = JSON.stringify([state.phase, state.filter, state.open]);
+    // Drawn again only when a row differs: a click must not lose the row it started on.
+    const key = JSON.stringify([state.phase, state.filter, version(state.refs), rows.filter((r) => r.kind !== "ref")]);
     const hadFocus = tree.contains(document.activeElement);
-    if (drawn !== key + state.refs.length || tree.dataset.version !== String(version(state.refs))) {
-      drawn = key + state.refs.length;
-      tree.dataset.version = String(version(state.refs));
+    if (drawn !== key) {
+      drawn = key;
       tree.replaceChildren(...(state.phase === "ready" ? rows.map(item) : []));
     }
     const current = rows.some((r) => r.id === state.selected) ? state.selected : rows[0]?.id;
@@ -111,9 +159,9 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
   }
 
   /** A number that changes when the list of refs does. */
-  const versions = new WeakMap<Ref[], number>();
+  const versions = new WeakMap<State["refs"], number>();
   let lists = 0;
-  function version(refs: Ref[]): number {
+  function version(refs: State["refs"]): number {
     let v = versions.get(refs);
     if (v === undefined) {
       v = ++lists;
@@ -172,11 +220,13 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
         break;
       case "Enter":
         if (row.kind === "section") store.toggle(row.id);
+        else if (row.kind === "item") pick(row.item, true);
         else void store.choose(row.ref);
         break;
       case " ":
         if (row.kind === "section") store.toggle(row.id);
-        else reveal(row.ref);
+        else if (row.kind === "item") pick(row.item, false);
+        else hooks.reveal(row.ref.fullRef, row.ref.hash);
         break;
       default:
         // Speed search: what is typed on the tree goes to the filter.
@@ -195,7 +245,7 @@ export function mountRefs(app: HTMLElement, store: RefsStore, reveal: (ref: Ref)
     if (event.key === "Escape") store.setFilter("");
     else if (event.key === "ArrowDown" || event.key === "Enter") {
       // To the first match, or the first header when nothing matches.
-      const first = rows.find((r) => r.kind === "ref") ?? rows[0];
+      const first = rows.find((r) => r.kind !== "section") ?? rows[0];
       if (first) focusRow(first);
     } else return;
     event.preventDefault();

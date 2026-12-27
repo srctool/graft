@@ -59,9 +59,6 @@ body {
   padding: 0 6px;
   white-space: nowrap;
   cursor: default;
-  /* Thousands of refs: only the rows on screen are laid out. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 24px;
 }
 .section {
   color: var(--g-dim);
@@ -69,6 +66,9 @@ body {
 }
 .ref {
   padding-left: 18px;
+  /* Thousands of refs: only the rows on screen are laid out. Not on the headers, where WebKit left one unpainted. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
 }
 .ref.current .name {
   font-weight: 600;
@@ -77,6 +77,22 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--g-line);
+}
+.dot.pass {
+  background: #50a14f;
+}
+.dot.fail {
+  background: var(--g-del);
+}
+.dot.wait {
+  background: #c18401;
 }
 .detail {
   margin-left: auto;

@@ -33,6 +33,7 @@ import {
   type ViewHost,
 } from "@srctool/graft-shared";
 import { WorkPanel } from "@srctool/graft-work/page";
+import { PullSummary } from "./pull-summary.ts";
 import { type Page, routeOf } from "./route.ts";
 import { rightPanel } from "./selection.ts";
 import { divider } from "./split.ts";
@@ -81,6 +82,10 @@ export class Shell {
   readonly #top = el("div", { class: "changes top" });
   readonly #changesPage = el("aside", { class: "changes right", attrs: { "aria-label": "Changes" } });
   readonly #area = el("div", { class: "area" });
+  readonly #summaryPage = el("aside", { class: "summary", attrs: { "aria-label": "Pull request summary" } });
+  readonly #summary: PullSummary;
+  /** The pull request picked in the left panel, and the commit that was selected then: picking another ends it. */
+  #summarized: { number: number; selected: string | null } | null = null;
   readonly #split = divider(this.#area);
   readonly #toggle = button("Changes", "Show or hide the right panel", () => {
     this.#area.classList.toggle("open");
@@ -109,7 +114,21 @@ export class Shell {
     ]);
     this.#over = el("div", { class: "over", attrs: { hidden: "" } }, [crumbs, this.#diffPage, this.#otherPage]);
     this.#toggle.classList.add("toggle");
-    this.#area.append(this.#graphPage, this.#changesPage, this.#split.node, this.#over, this.#toggle);
+    this.#summary = new PullSummary(this.#summaryPage, sidecar, {
+      open: (root, number) => void this.open([`${root}?pull=${number}`]),
+      close: () => {
+        this.#summarized = null;
+        this.#layout();
+      },
+    });
+    this.#area.append(
+      this.#graphPage,
+      this.#changesPage,
+      this.#summaryPage,
+      this.#split.node,
+      this.#over,
+      this.#toggle,
+    );
     app.replaceChildren(this.#top, this.#area, this.#empty);
     new ResizeObserver(() => this.#area.classList.toggle("narrow", this.#area.clientWidth < NARROW)).observe(
       this.#area,
@@ -159,6 +178,7 @@ export class Shell {
     this.#keepCursor();
     this.#root = root;
     this.#peek = null;
+    this.#summarized = null;
     this.#shown?.detach();
     this.#shown = null;
     this.#shownChanges?.detach();
@@ -232,10 +252,20 @@ export class Shell {
   /** A ref picked in the left panel: the graph comes back, with the ref's commit selected. */
   async reveal(root: string, hash: string): Promise<void> {
     if (root !== this.#root) return;
+    this.#summarized = null;
     this.#pages.delete(root);
     this.#peek = null;
     await this.#render();
     if (this.#shown) await this.#select(this.#shown, hash);
+  }
+
+  /** A pull request picked in the left panel: its summary in the right panel, the centre as it was. */
+  summarize(root: string, number: number): void {
+    if (root !== this.#root) return;
+    this.#summarized = { number, selected: this.#shown?.store.selectedRow()?.hash ?? null };
+    this.#area.classList.add("open");
+    void this.#summary.show(root, number);
+    this.#layout();
   }
 
   /** Back to the graph of the project on screen. */
@@ -253,6 +283,7 @@ export class Shell {
     this.#shownChanges?.look();
     this.#other?.look(500);
     this.#reloadDiff();
+    if (this.#summarized) this.#summary.look();
   }
 
   save(): SavedState {
@@ -288,10 +319,16 @@ export class Shell {
   /** Which parts show, from the page on screen and the selected commit. */
   #layout(open: Open | null = this.#drawn): void {
     const kind = !open ? "graph" : "target" in open ? "diff" : open.page.kind;
-    const right = this.#root === null ? null : rightPanel(kind, this.#shown?.store.state.selected ?? null);
+    if (this.#summarized && this.#summarized.selected !== (this.#shown?.store.selectedRow()?.hash ?? null)) {
+      this.#summarized = null;
+    }
+    const right =
+      this.#root === null
+        ? null
+        : rightPanel(kind, this.#shown?.store.state.selected ?? null, this.#summarized !== null);
     this.#area.dataset.page = kind;
     this.#area.dataset.right = right ?? "none";
-    this.#toggle.textContent = right === "commit" ? "Details" : "Changes";
+    this.#toggle.textContent = right === "changes" ? "Changes" : "Details";
   }
 
   get #drawnDiff(): OpenDiff | null {
