@@ -67,7 +67,9 @@ export function makeRepo(files: Record<string, string>): Repo {
   mkdirSync(home);
   mkdirSync(dir);
   const env = sandboxEnv(home);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" });
+  // A test watches the repository while Graft works in it: its `git status` must not take `index.lock` from Graft.
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: dir, env: { ...env, GIT_OPTIONAL_LOCKS: "0" }, encoding: "utf8" });
   const write = (path: string, content: string) => {
     const full = join(dir, path);
     mkdirSync(dirname(full), { recursive: true });
