@@ -175,7 +175,13 @@ pub struct StatusParams {
 #[serde(untagged)]
 pub enum Side {
     Name(String),
-    Commit { commit: String },
+    Commit {
+        commit: String,
+    },
+    /// What was committed after `since`, up to `HEAD`.
+    Since {
+        since: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -801,6 +807,43 @@ pub struct SshHostParams {
 pub struct SshTrustParams {
     pub host: String,
     pub line: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HunkRevertParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    pub hunk: String,
+    /// The hunk is of what was committed after this commit; without it, of what is not staged.
+    #[serde(default)]
+    pub since: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewAddParams {
+    pub root: String,
+    pub branch: String,
+    pub path: String,
+    pub line: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewResolveParams {
+    pub root: String,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNewParams {
+    pub root: String,
+    pub base: String,
+    pub branch: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -101,6 +101,7 @@ const shellPage = ({ views, openers }: Manifest) => {
   const pending = new Map();
   let next = 1;
   window.opened = [];
+  window.asked = [];
 
   const send = (frame, message) => frame.element.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (frame, method, params) => new Promise((resolve) => {
@@ -174,6 +175,10 @@ const shellPage = ({ views, openers }: Manifest) => {
       window.opened.push(params);
       if (params.target !== "system") void window.openUri(params.uri);
       return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } });
+    }
+    if (method === "projects.open" || method === "clipboard.write") {
+      window.asked.push({ method, params });
+      return send(frame, { id, result: null });
     }
     if (method === "events.publish") {
       if (!String(params.topic).startsWith("srctool.graft.")) return send(frame, { id, error: { code: -32000, message: "Not Graft's topic" } });

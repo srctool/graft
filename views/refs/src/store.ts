@@ -8,18 +8,27 @@
  * what is set; pins are this panel's own, and a pinned ref is first in its section.
  */
 
-import type { BranchesResult, ChangeRequest, Issue, Submodule, TagsResult, Worktree } from "@srctool/graft-protocol";
+import type {
+  AgentWorktree,
+  BranchesResult,
+  ChangeRequest,
+  Issue,
+  Submodule,
+  TagsResult,
+  Worktree,
+} from "@srctool/graft-protocol";
 import { checksLabel, checksTone, type ListState, ListStore, RpcFailure, type Sidecar } from "@srctool/graft-shared";
 
 export type RefSection = "local" | "remote" | "tags";
 export type HostedSection = "pulls" | "issues";
-export type Section = RefSection | HostedSection | "worktrees" | "submodules";
+export type Section = RefSection | HostedSection | "worktrees" | "agents" | "submodules";
 
 export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["local", "Local"],
   ["remote", "Remote"],
   ["tags", "Tags"],
   ["worktrees", "Worktrees"],
+  ["agents", "Agents"],
   ["pulls", "Pull Requests"],
   ["issues", "Issues"],
   ["submodules", "Submodules"],
@@ -40,6 +49,8 @@ export interface Ref {
 export type Action =
   | { kind: "reveal"; ref: string; hash: string }
   | { kind: "pull" | "issue"; number: number }
+  /** The agents page, on one worktree or on the new task form. */
+  | { kind: "agent"; path: string | null }
   | { kind: "list"; list: HostedSection }
   | { kind: "retry"; list: HostedSection }
   | { kind: "none" };
@@ -72,6 +83,8 @@ export interface State {
   refs: Ref[];
   worktrees: Worktree[];
   submodules: Submodule[];
+  /** `null` until the section was opened. */
+  agents: AgentWorktree[] | null;
   /** A remote is on github.com, so there are Pull Requests and Issues sections. */
   hosted: boolean;
   /** `null` until the section was opened. */
@@ -154,6 +167,24 @@ function worktreeItems(worktrees: Worktree[]): Item[] {
     }));
 }
 
+function agentItems(agents: AgentWorktree[] | null): Item[] {
+  const items: Item[] = (agents ?? []).map((a) => {
+    const name = a.branch ?? folderName(a.path);
+    const overlaps = a.files.some((f) => f.overlaps);
+    return {
+      section: "agents",
+      name,
+      detail: overlaps ? "overlap" : `${a.files.length} ${a.files.length === 1 ? "file" : "files"}`,
+      title: a.path,
+      action: { kind: "agent", path: a.path },
+    };
+  });
+  const note = (name: string, action: Action): Item => ({ section: "agents", name, detail: "", title: name, action });
+  return agents === null
+    ? [note("Reading…", { kind: "none" })]
+    : [...items, note("New agent task…", { kind: "agent", path: null })];
+}
+
 function submoduleItems(submodules: Submodule[]): Item[] {
   return submodules.map((m) => ({
     section: "submodules",
@@ -204,7 +235,7 @@ function hostedItems(section: HostedSection, list: State["pulls"] | State["issue
 
 export type Shown = Pick<
   State,
-  "refs" | "worktrees" | "submodules" | "hosted" | "pulls" | "issues" | "filter" | "open" | "pinned"
+  "refs" | "worktrees" | "submodules" | "agents" | "hosted" | "pulls" | "issues" | "filter" | "open" | "pinned"
 >;
 
 /** The rows on screen. A filter opens every section with a match and counts its matches. */
@@ -229,17 +260,20 @@ export function rowsOf(state: Shown): Row[] {
       const all =
         id === "worktrees"
           ? worktreeItems(state.worktrees)
-          : id === "submodules"
-            ? submoduleItems(state.submodules)
-            : hostedItems(id, state[id]);
+          : id === "agents"
+            ? agentItems(state.agents)
+            : id === "submodules"
+              ? submoduleItems(state.submodules)
+              : hostedItems(id, state[id]);
       const items = all.filter((item) => matches(item.name));
       // Two working trees can be on folders of one name, so a folder is told apart by its path.
       found = items.map((item) => ({
         kind: "item",
-        id: `${id}:${id === "worktrees" || id === "submodules" ? item.title : item.name}`,
+        id: `${id}:${id === "pulls" || id === "issues" ? item.name : item.title}`,
         item,
       }));
       if (id === "worktrees" || id === "submodules") count = items.length;
+      else if (id === "agents") count = state.agents?.length ?? null;
       else if (state[id]?.phase === "ready") count = needle === "" ? (state[id].total ?? null) : null;
     }
     const shown = needle === "" ? state.open[id] : found.length > 0;
@@ -263,6 +297,7 @@ export class RefsStore {
     refs: [],
     worktrees: [],
     submodules: [],
+    agents: null,
     hosted: false,
     pulls: null,
     issues: null,
@@ -275,6 +310,7 @@ export class RefsStore {
       remote: true,
       tags: false,
       worktrees: false,
+      agents: false,
       pulls: false,
       issues: false,
       submodules: false,
@@ -337,7 +373,15 @@ export class RefsStore {
       if (mine === this.#loads) this.#set({ phase: "failed", problem: problemOf(error) });
       return;
     }
-    await this.#findRemote();
+    await Promise.all([this.#readAgents(), this.#findRemote()]);
+  }
+
+  /** Several git commands for every worktree, so only for an open section. */
+  async #readAgents(): Promise<void> {
+    if (!this.#state.open.agents) return;
+    const found = await this.#sidecar.call("graft.agents.list", { root: this.#root }).catch(() => null);
+    if (!found || JSON.stringify(found.agents) === JSON.stringify(this.#state.agents)) return;
+    this.#set({ agents: found.agents });
   }
 
   /** Asked until a github.com remote is there: with none it costs no request, with one GitHub is asked about it. */
@@ -410,12 +454,14 @@ export class RefsStore {
   toggle(section: Section, open = !this.#state.open[section]): void {
     this.#set({ open: { ...this.#state.open, [section]: open } });
     this.#readOpened();
+    if (section === "agents") void this.#readAgents();
   }
 
   restoreOpen(open: Partial<Open> | undefined): void {
     if (!open) return;
     this.#set({ open: { ...this.#state.open, ...open } });
     this.#readOpened();
+    if (this.#state.phase === "ready") void this.#readAgents();
   }
 
   /** Double click or `Enter`. A tag detaches `HEAD`, so it is asked about first. */

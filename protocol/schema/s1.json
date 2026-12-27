@@ -329,6 +329,30 @@
       "params": "WorktreeRepairParams",
       "result": "WorktreeDetails"
     },
+    "graft.agents.list": {
+      "params": "RootParams",
+      "result": "AgentList"
+    },
+    "graft.agents.new": {
+      "params": "AgentNewParams",
+      "result": "AgentMade"
+    },
+    "graft.hunk.revert": {
+      "params": "HunkRevertParams",
+      "result": "EmptyResult"
+    },
+    "graft.review.list": {
+      "params": "RootParams",
+      "result": "ReviewComments"
+    },
+    "graft.review.add": {
+      "params": "ReviewAddParams",
+      "result": "ReviewComments"
+    },
+    "graft.review.resolve": {
+      "params": "ReviewResolveParams",
+      "result": "ReviewComments"
+    },
     "graft.submodule.list": {
       "params": "RootParams",
       "result": "SubmoduleList"
@@ -2246,6 +2270,61 @@
       "required": [],
       "additionalProperties": false
     },
+    "HunkRevertParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "pathB64": { "type": "string" }, "hunk": { "type": "string" }, "since": { "type": "string" } },
+      "required": ["root", "hunk"],
+      "additionalProperties": false
+    },
+    "ReviewComment": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" }, "branch": { "type": "string" }, "path": { "type": "string" }, "line": { "type": "integer" }, "text": { "type": "string" }, "resolved": { "type": "boolean" } },
+      "required": ["id", "branch", "path", "line", "text", "resolved"],
+      "additionalProperties": false
+    },
+    "ReviewComments": {
+      "type": "object",
+      "properties": { "comments": { "type": "array", "items": { "$ref": "#/$defs/ReviewComment" } } },
+      "required": ["comments"],
+      "additionalProperties": false
+    },
+    "ReviewAddParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "branch": { "type": "string" }, "path": { "type": "string" }, "line": { "type": "integer" }, "text": { "type": "string" } },
+      "required": ["root", "branch", "path", "line", "text"],
+      "additionalProperties": false
+    },
+    "ReviewResolveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "id": { "type": "integer" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "AgentNewParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "base": { "type": "string" }, "branch": { "type": "string" } },
+      "required": ["root", "base", "branch"],
+      "additionalProperties": false
+    },
+    "AgentFile": { "type": "object", "properties": { "path": { "type": "string" }, "additions": { "type": ["integer", "null"] }, "deletions": { "type": ["integer", "null"] }, "untracked": { "type": "boolean" }, "overlaps": { "type": "boolean" } }, "required": ["path", "additions", "deletions", "untracked", "overlaps"], "additionalProperties": false },
+    "AgentWorktree": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "branch": { "type": ["string", "null"] }, "base": { "type": "string" }, "mergeBase": { "type": "string" }, "commits": { "type": "integer" }, "files": { "type": "array", "items": { "$ref": "#/$defs/AgentFile" } }, "changedAt": { "type": ["integer", "null"] } },
+      "required": ["path", "branch", "base", "mergeBase", "commits", "files", "changedAt"],
+      "additionalProperties": false
+    },
+    "AgentList": {
+      "type": "object",
+      "properties": { "agents": { "type": "array", "items": { "$ref": "#/$defs/AgentWorktree" } } },
+      "required": ["agents"],
+      "additionalProperties": false
+    },
+    "AgentMade": {
+      "type": "object",
+      "properties": { "agents": { "type": "array", "items": { "$ref": "#/$defs/AgentWorktree" } }, "path": { "type": "string" } },
+      "required": ["agents", "path"],
+      "additionalProperties": false
+    },
     "WorktreeAddParams": {
       "type": "object",
       "properties": { "root": { "type": "string" }, "mode": { "type": "string", "enum": ["new", "existing", "detached"] }, "name": { "type": "string" }, "start": { "type": "string" }, "path": { "type": "string" } },
@@ -2585,7 +2664,8 @@
                 "commit"
               ],
               "additionalProperties": false
-            }
+            },
+            { "type": "object", "properties": { "since": { "type": "string" } }, "required": ["since"], "additionalProperties": false }
           ]
         },
         "context": {

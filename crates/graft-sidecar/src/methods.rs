@@ -27,7 +27,7 @@ use graft_core::log::{
 };
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::shelf::Shelves;
-use graft_core::stage::{apply_selection, Direction, Selection};
+use graft_core::stage::{apply_selection, revert_selection, Direction, Selection, StageError};
 use graft_core::stash::Stashes;
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
@@ -130,6 +130,9 @@ fn file_source(side: Side) -> Result<FileSource, RpcError> {
         Side::Name(name) if name == "worktree" => FileSource::Worktree,
         Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
         Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
+        Side::Since { .. } => {
+            return Err(RpcError::params("side is index, worktree or { commit }"))
+        }
     })
 }
 
@@ -292,6 +295,12 @@ impl Server {
             "graft.ssh.test" => self.ssh_test(parse(params)?).await,
             "graft.ssh.scan" => self.ssh_scan(parse(params)?).await,
             "graft.ssh.trust" => self.ssh_trust(parse(params)?).await,
+            "graft.agents.list" => self.agents_list(parse(params)?, &ctx).await,
+            "graft.hunk.revert" => self.hunk_revert(parse(params)?, &ctx).await,
+            "graft.review.list" => self.review_list(parse(params)?, &ctx).await,
+            "graft.review.add" => self.review_add(parse(params)?, &ctx).await,
+            "graft.review.resolve" => self.review_resolve(parse(params)?, &ctx).await,
+            "graft.agents.new" => self.agents_new(parse(params)?, &ctx).await,
             "graft.worktree.details" => self.worktree_details(parse(params)?, &ctx).await,
             "graft.worktree.add" => self.worktree_add(parse(params)?, &ctx).await,
             "graft.worktree.move" => self.worktree_move(parse(params)?, &ctx).await,
@@ -500,6 +509,10 @@ impl Server {
             Side::Name(name) if name == "worktree" => DiffTarget::Unstaged,
             Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
             Side::Commit { commit } => DiffTarget::Commit(plain_name(&commit)?),
+            Side::Since { since } => DiffTarget::Between {
+                from: plain_name(&since)?,
+                to: "HEAD".to_owned(),
+            },
         };
         let options = DiffOptions {
             context_lines: p.context,
@@ -958,6 +971,50 @@ impl Server {
             let history = history(w, &paths);
             history.take("before restore", None)?;
             history.restore(&id, &files)?;
+            Ok(json!({}))
+        })
+        .await
+    }
+
+    /// Rejects one hunk of a review: it leaves the files, after a snapshot.
+    async fn hunk_revert(
+        self: &Arc<Self>,
+        p: HunkRevertParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let path = p.path.resolve()?;
+        let hunk = DiffId::from_hex(&p.hunk).ok_or_else(|| RpcError::params("not a hunk id"))?;
+        let target = match p.since {
+            Some(since) => DiffTarget::Between {
+                from: plain_name(&since)?,
+                to: "HEAD".to_owned(),
+            },
+            None => DiffTarget::Unstaged,
+        };
+        write(session, ctx, move |w| {
+            let diff = read_diff(
+                w.runner(),
+                w.cwd(),
+                &target,
+                DiffOptions::default(),
+                std::slice::from_ref(&path),
+                w.cancel_token(),
+            )?;
+            let file = diff
+                .files
+                .iter()
+                .find(|f| f.file.path == path)
+                .ok_or(StageError::UnknownId(hunk))?;
+            history(w, &paths).take("before reject", None)?;
+            revert_selection(
+                w.runner(),
+                w.cwd(),
+                file,
+                &Selection::hunks([hunk]),
+                w.cancel_token(),
+            )?;
             Ok(json!({}))
         })
         .await

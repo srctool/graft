@@ -3439,3 +3439,112 @@ async fn each_profile_has_its_own_account_and_loses_it_when_deleted() {
     assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
     assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
 }
+
+#[tokio::test]
+async fn an_agent_worktree_is_made_and_listed_with_its_work() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("agents");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let made = client
+        .ok(
+            "graft.agents.new",
+            json!({ "root": r, "base": "main", "branch": "agent/one" }),
+        )
+        .await;
+    let folder = std::path::PathBuf::from(made["path"].as_str().unwrap());
+    std::fs::write(folder.join("a.txt"), "one\ntwo\n").unwrap();
+
+    let list = client.ok("graft.agents.list", json!({ "root": r })).await;
+    let agent = &list["agents"][0];
+    assert_eq!(agent["branch"], "agent/one");
+    assert_eq!(agent["base"], "main");
+    assert_eq!(agent["commits"], 0);
+    assert_eq!(agent["files"][0]["path"], "a.txt");
+    assert_eq!(agent["files"][0]["additions"], 1);
+    assert_eq!(agent["files"][0]["overlaps"], false);
+}
+
+#[tokio::test]
+async fn a_review_rejects_hunks_and_keeps_comments() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("review");
+    let base: String = (1..=30).map(|i| format!("line {i}\n")).collect();
+    repo.commit("init", |t| t.file("a.txt", &base));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let made = client
+        .ok(
+            "graft.agents.new",
+            json!({ "root": r, "base": "main", "branch": "agent/one" }),
+        )
+        .await;
+    let tree = made["path"].as_str().unwrap().to_owned();
+    let folder = std::path::PathBuf::from(&tree);
+    client.ok("graft.open", json!({ "root": tree })).await;
+
+    // One hunk committed by the agent, another not.
+    std::fs::write(folder.join("a.txt"), base.replace("line 2\n", "two\n")).unwrap();
+    sandbox.git(&folder, &["commit", "-qam", "two"]);
+    let both = base
+        .replace("line 2\n", "two\n")
+        .replace("line 28\n", "twenty-eight\n");
+    std::fs::write(folder.join("a.txt"), &both).unwrap();
+
+    let since = made["agents"][0]["mergeBase"].as_str().unwrap();
+    let committed = client
+        .ok(
+            "graft.diff",
+            json!({ "root": tree, "path": "a.txt", "side": { "since": since } }),
+        )
+        .await;
+    let hunk = committed["hunks"][0]["id"].as_str().unwrap();
+    client
+        .ok(
+            "graft.hunk.revert",
+            json!({ "root": tree, "path": "a.txt", "hunk": hunk, "since": since }),
+        )
+        .await;
+    let now = std::fs::read_to_string(folder.join("a.txt")).unwrap();
+    assert!(
+        now.contains("line 2\n") && now.contains("twenty-eight\n"),
+        "{now}"
+    );
+
+    let loose = client
+        .ok(
+            "graft.diff",
+            json!({ "root": tree, "path": "a.txt", "side": "worktree" }),
+        )
+        .await;
+    let second = loose["hunks"][1]["id"].as_str().unwrap();
+    client
+        .ok(
+            "graft.hunk.revert",
+            json!({ "root": tree, "path": "a.txt", "hunk": second }),
+        )
+        .await;
+    let now = std::fs::read_to_string(folder.join("a.txt")).unwrap();
+    assert_eq!(now, base);
+
+    let added = client
+        .ok(
+            "graft.review.add",
+            json!({ "root": r, "branch": "agent/one", "path": "a.txt", "line": 2, "text": "why?" }),
+        )
+        .await;
+    assert_eq!(added["comments"][0]["text"], "why?");
+    // The worktree reads the same list: it is in the common git folder.
+    let seen = client
+        .ok("graft.review.list", json!({ "root": tree }))
+        .await;
+    assert_eq!(seen["comments"][0]["id"], 1);
+    let done = client
+        .ok("graft.review.resolve", json!({ "root": r, "id": 1 }))
+        .await;
+    assert_eq!(done["comments"][0]["resolved"], true);
+}

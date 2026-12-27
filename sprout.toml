@@ -17,7 +17,7 @@ memory = { views = "40MB", sidecar = "30MB" }
 # `~/.config/graft` keeps the profiles, one set for the whole machine; in `~/.gitconfig` Graft writes only the block
 # between its two marker lines, after showing the change (Profiles).
 # `~/.ssh` and the OpenSSH programs are for SSH setup: making a key, adding it to the agent, trusting a host.
-permissions = { fs = { read = ["project", "~/.gitconfig", "~/.config/graft", "~/.ssh"], write = ["~/.gitconfig", "~/.config/graft", "~/.ssh"], direct = ["project"] }, process = ["git", "gh", "ssh", "ssh-keygen", "ssh-add", "ssh-keyscan"], network = ["api.github.com"], secrets = ["github-token"] }
+permissions = { fs = { read = ["project", "~/.gitconfig", "~/.config/graft", "~/.ssh"], write = ["~/.gitconfig", "~/.config/graft", "~/.ssh"], direct = ["project"] }, process = ["git", "gh", "ssh", "ssh-keygen", "ssh-add", "ssh-keyscan"], network = ["api.github.com"], secrets = ["github-token"], clipboard = ["write"] }
 
 [interfaces]
 provides = ["scm"]
@@ -99,6 +99,11 @@ title = "Graft: Reflog"
 id = "srctool.graft.compare"
 part = "graft"
 title = "Graft: Compare branches"
+
+[[contributes.commands]]
+id = "srctool.graft.agents"
+part = "graft"
+title = "Graft: Agents"
 
 # Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
 [workbench]
