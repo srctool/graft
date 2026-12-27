@@ -108,7 +108,8 @@ export interface StatusResult {
 export interface DiffParams extends PathRef {
   root: Root;
   /** `index`: what is staged (HEAD against the index). `worktree`: what is not (index against files). */
-  side: "index" | "worktree" | { commit: string };
+  /** `{ since }`: what was committed after that commit, up to `HEAD`. */
+  side: "index" | "worktree" | { commit: string } | { since: string };
   /** Context lines, default 3. Pass the same value to `graft.stage` so hunk and line ids match. */
   context?: number;
 }
@@ -929,6 +930,75 @@ export interface WorktreeDetail extends Worktree {
 
 export interface WorktreeDetails {
   worktrees: WorktreeDetail[];
+}
+
+export interface AgentFile {
+  path: string;
+  /** Null for a binary file. */
+  additions: number | null;
+  deletions: number | null;
+  untracked: boolean;
+  /** Another agent's worktree changes this file too. */
+  overlaps: boolean;
+}
+
+/** A linked working tree and what it has done against its base branch. */
+export interface AgentWorktree {
+  path: string;
+  branch: string | null;
+  base: string;
+  mergeBase: string;
+  commits: number;
+  files: AgentFile[];
+  /** Unix seconds of the last write to a changed file. */
+  changedAt: number | null;
+}
+
+export interface AgentList {
+  agents: AgentWorktree[];
+}
+
+export interface AgentNewParams {
+  root: string;
+  base: string;
+  branch: string;
+}
+
+export type HunkRevertParams = PathRef & {
+  root: string;
+  hunk: string;
+  /** The hunk is of what was committed after this commit; without it, of what is not staged. */
+  since?: string;
+};
+
+export interface ReviewComment {
+  id: number;
+  branch: string;
+  path: string;
+  line: number;
+  text: string;
+  resolved: boolean;
+}
+
+export interface ReviewComments {
+  comments: ReviewComment[];
+}
+
+export interface ReviewAddParams {
+  root: string;
+  branch: string;
+  path: string;
+  line: number;
+  text: string;
+}
+
+export interface ReviewResolveParams {
+  root: string;
+  id: number;
+}
+
+export interface AgentMade extends AgentList {
+  path: string;
 }
 
 export interface WorktreeAddParams {
@@ -1825,6 +1895,12 @@ export interface GraftMethods {
   "graft.ssh.test": { params: SshTestParams; result: SshTestResult };
   "graft.ssh.scan": { params: SshHostParams; result: SshHostKey };
   "graft.ssh.trust": { params: SshTrustParams; result: EmptyResult };
+  "graft.agents.list": { params: RootParams; result: AgentList };
+  "graft.agents.new": { params: AgentNewParams; result: AgentMade };
+  "graft.hunk.revert": { params: HunkRevertParams; result: EmptyResult };
+  "graft.review.list": { params: RootParams; result: ReviewComments };
+  "graft.review.add": { params: ReviewAddParams; result: ReviewComments };
+  "graft.review.resolve": { params: ReviewResolveParams; result: ReviewComments };
   "graft.worktree.details": { params: RootParams; result: WorktreeDetails };
   "graft.worktree.add": { params: WorktreeAddParams; result: WorktreeDetails };
   "graft.worktree.move": { params: WorktreeMoveParams; result: WorktreeDetails };
@@ -1955,6 +2031,12 @@ export const METHODS = [
   "graft.worktree.remove",
   "graft.worktree.prune",
   "graft.worktree.repair",
+  "graft.agents.list",
+  "graft.agents.new",
+  "graft.hunk.revert",
+  "graft.review.list",
+  "graft.review.add",
+  "graft.review.resolve",
   "graft.submodule.list",
   "graft.submodule.update",
   "graft.submodule.sync",

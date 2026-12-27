@@ -4,6 +4,7 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod agents;
 mod changelists;
 mod compare;
 mod conflict;
@@ -71,6 +72,12 @@ pub const METHODS: &[&str] = &[
     "graft.worktree.remove",
     "graft.worktree.prune",
     "graft.worktree.repair",
+    "graft.agents.list",
+    "graft.agents.new",
+    "graft.hunk.revert",
+    "graft.review.list",
+    "graft.review.add",
+    "graft.review.resolve",
     "graft.submodule.list",
     "graft.submodule.update",
     "graft.submodule.sync",

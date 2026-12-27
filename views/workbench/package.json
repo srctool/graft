@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@srctool/graft-changes": "workspace:*",
+    "@srctool/graft-agents": "workspace:*",
     "@srctool/graft-compare": "workspace:*",
     "@srctool/graft-diff": "workspace:*",
     "@srctool/graft-graph": "workspace:*",

@@ -3,6 +3,7 @@
 
 //! Graft's Git engine. Git is only ever reached through [`git::GitRunner`] (ADR-2).
 
+pub mod agents;
 pub mod branch;
 pub mod changelists;
 pub mod commit;
@@ -22,6 +23,7 @@ pub mod profile;
 pub mod queue;
 pub mod reflog;
 pub mod refs;
+pub mod review;
 pub mod session;
 pub mod shelf;
 pub mod ssh;

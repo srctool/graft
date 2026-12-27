@@ -8,6 +8,7 @@ import "@srctool/graft-shared/markdown.css";
 import "@srctool/graft-shared/conversation.css";
 import "@srctool/graft-shared/hosting.css";
 import "@srctool/graft-shared/list.css";
+import "@srctool/graft-agents/styles.css";
 import "@srctool/graft-compare/styles.css";
 import "@srctool/graft-history/styles.css";
 import "@srctool/graft-pull/styles.css";

@@ -31,3 +31,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - On a real test repository, with a token that can write: open a pull request from Graft, check it out, approve someone else's, and merge one with **Delete the branch after**.
 - Issues on a test repository: open one, comment, close and reopen it, then **Start work** and check the branch and assignee.
 - **Graft: My Work** with your real account: the four lists, **Mark read** (the inbox needs a classic token with `notifications`), and a desktop notification arriving while the view is open.
+- Agents (S6): in a real Croft, **New agent task**, copy the launch command and run it in a terminal; **Open as project** (Croft asks first); paste **Copy feedback** to the agent; review, commit and **Merge into base**, then **Discard**.

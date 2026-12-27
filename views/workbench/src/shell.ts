@@ -9,6 +9,7 @@
  * resource of a project that is not on screen is shown over the current one until the user goes back or switches.
  */
 
+import { agentsPage } from "@srctool/graft-agents/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
@@ -247,6 +248,11 @@ export class Shell {
       else this.#pages.set(route.root, page.kind === "diff" ? { target: page.target, cursor: 0 } : { page });
       this.#peek = route.root === this.#root ? null : route.root;
       await this.#render();
+      if (page.kind === "agents") {
+        const { store } = this.#panel(route.root, page) as ReturnType<typeof agentsPage>;
+        if (page.add) store.add(true);
+        else store.pick(page.pick);
+      }
       return true;
     }
     return false;
@@ -401,6 +407,7 @@ export class Shell {
           history: historyPage,
           reflog: reflogPage,
           compare: comparePage,
+          agents: agentsPage,
         }[page.kind](host, sidecar, root);
     }
     this.#others.set(key, panel);
