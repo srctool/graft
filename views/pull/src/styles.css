@@ -168,3 +168,15 @@
 .required-left {
   color: var(--g-fail);
 }
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block: 8px;
+}
+.status-box textarea {
+  box-sizing: border-box;
+  width: 100%;
+}

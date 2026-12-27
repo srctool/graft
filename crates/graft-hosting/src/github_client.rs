@@ -512,6 +512,207 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             .ok_or(HostError::Unexpected)
     }
 
+    /// A change on the host. It is never retried or answered from the cache.
+    async fn write(&self, method: &str, route: &str, body: &Value) -> Result<Value, HostError> {
+        let mut request = HttpRequest::post_json(&format!("{API}{route}"), body);
+        request.method = method.to_owned();
+        let request = self.authorised(request, "application/vnd.github+json")?;
+        let response = self.http.send(request).await?;
+        self.note_rate_limit(&response);
+        check_status(&response)?;
+        // What was read before may no longer be so.
+        self.state.cache.lock().unwrap().clear();
+        Ok(response.json().unwrap_or(Value::Null))
+    }
+
+    /// Approves, asks for changes or comments: `event` is `APPROVE`, `REQUEST_CHANGES` or `COMMENT`.
+    pub async fn submit_review(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        event: &str,
+        text: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}/reviews",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "event": event, "body": text }))
+            .await?;
+        Ok(())
+    }
+
+    /// Merges, only if the head is still `sha`: what was not looked at is not merged.
+    pub async fn merge_pull(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        method: &str,
+        sha: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}/merge",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write(
+            "PUT",
+            &route,
+            &json!({ "merge_method": method, "sha": sha }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Deletes a branch on the host, after its pull request was merged.
+    pub async fn delete_branch(&self, repo: &HostedRepo, branch: &str) -> Result<(), HostError> {
+        let name: Vec<String> = branch.split('/').map(seg).collect();
+        let route = format!(
+            "/repos/{}/{}/git/refs/heads/{}",
+            seg(&repo.owner),
+            seg(&repo.name),
+            name.join("/")
+        );
+        self.write("DELETE", &route, &json!({})).await?;
+        Ok(())
+    }
+
+    /// Opens a pull request and returns its number. `head` is a branch, or `owner:branch` from a fork.
+    pub async fn create_pull(
+        &self,
+        repo: &HostedRepo,
+        title: &str,
+        head: &str,
+        base: &str,
+        text: &str,
+        draft: bool,
+    ) -> Result<u64, HostError> {
+        let route = format!("/repos/{}/{}/pulls", seg(&repo.owner), seg(&repo.name));
+        let answer = self
+            .write(
+                "POST",
+                &route,
+                &json!({ "title": title, "head": head, "base": base, "body": text, "draft": draft }),
+            )
+            .await?;
+        answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
+    /// Opens an issue and returns its number.
+    pub async fn create_issue(
+        &self,
+        repo: &HostedRepo,
+        title: &str,
+        text: &str,
+    ) -> Result<u64, HostError> {
+        let route = format!("/repos/{}/{}/issues", seg(&repo.owner), seg(&repo.name));
+        let answer = self
+            .write("POST", &route, &json!({ "title": title, "body": text }))
+            .await?;
+        answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
+    /// A comment on an issue or a pull request.
+    pub async fn comment(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        text: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}/comments",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "body": text })).await?;
+        Ok(())
+    }
+
+    /// Changes what is given: title, body, `open` or `closed`.
+    pub async fn update_issue(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        changes: &Value,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("PATCH", &route, changes).await?;
+        Ok(())
+    }
+
+    pub async fn assign(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        login: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/issues/{number}/assignees",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("POST", &route, &json!({ "assignees": [login] }))
+            .await?;
+        Ok(())
+    }
+
+    /// What needs the user, across every repository: one GraphQL request with a search per section.
+    pub async fn my_work(&self) -> Result<Value, HostError> {
+        const FIELDS: &str = "__typename ... on PullRequest { number title url updatedAt isDraft reviewDecision \
+            repository { nameWithOwner } author { login } \
+            commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } \
+            ... on Issue { number title url updatedAt repository { nameWithOwner } author { login } }";
+        const SECTIONS: [(&str, &str); 4] = [
+            ("review", "is:open is:pr review-requested:@me"),
+            ("mine", "is:open is:pr author:@me"),
+            ("assigned", "is:open is:issue assignee:@me"),
+            ("mentioned", "is:open mentions:@me"),
+        ];
+        let searches: Vec<String> = SECTIONS
+            .iter()
+            .map(|(name, words)| {
+                format!(
+                    "{name}: search(query: \"{words} archived:false sort:updated-desc\", type: ISSUE, first: 30) \
+                     {{ nodes {{ {FIELDS} }} }}"
+                )
+            })
+            .collect();
+        let data = self
+            .graphql(&format!("query {{ {} }}", searches.join(" ")), json!({}))
+            .await?;
+        let mut out = serde_json::Map::new();
+        for (name, _) in SECTIONS {
+            let items: Vec<Value> = data[name]["nodes"]
+                .as_array()
+                .map(|nodes| nodes.iter().filter_map(work_item).collect())
+                .unwrap_or_default();
+            out.insert(name.to_owned(), Value::Array(items));
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// The unread notifications, newest first.
+    pub async fn notifications(&self) -> Result<Vec<Value>, HostError> {
+        let answer = self
+            .rest("/notifications?per_page=50", "application/vnd.github+json")
+            .await?;
+        let body: Value =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        let list = body.as_array().ok_or(HostError::Unexpected)?;
+        Ok(list.iter().filter_map(notification).collect())
+    }
+
+    pub async fn mark_read(&self, id: u64) -> Result<(), HostError> {
+        self.write("PATCH", &format!("/notifications/threads/{id}"), &json!({}))
+            .await?;
+        Ok(())
+    }
+
     /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
     /// `304` gives the kept body.
     async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
@@ -583,6 +784,45 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
 struct RestAnswer {
     body: Vec<u8>,
     headers: Vec<(String, String)>,
+}
+
+/// One search result as the neutral work item; `None` for a node that lacks what a row needs.
+fn work_item(node: &Value) -> Option<Value> {
+    let pull = node["__typename"] == "PullRequest";
+    Some(json!({
+        "kind": if pull { "pull" } else { "issue" },
+        "repo": node["repository"]["nameWithOwner"].as_str()?,
+        "number": node["number"].as_u64()?,
+        "title": node["title"].as_str()?,
+        "url": node["url"].as_str()?,
+        "author": node["author"]["login"].as_str(),
+        "updatedAt": node["updatedAt"].as_str()?,
+        "draft": node["isDraft"].as_bool().unwrap_or(false),
+        "checks": node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"].as_str(),
+        "review": node["reviewDecision"].as_str(),
+    }))
+}
+
+/// One notification. The page it points to is worked out from the API address of its subject.
+fn notification(node: &Value) -> Option<Value> {
+    let repo = node["repository"]["full_name"].as_str()?;
+    let number = node["subject"]["url"]
+        .as_str()
+        .and_then(|url| url.rsplit('/').next())
+        .and_then(|last| last.parse::<u64>().ok());
+    let url = match (node["subject"]["type"].as_str(), number) {
+        (Some("PullRequest"), Some(n)) => format!("https://github.com/{repo}/pull/{n}"),
+        (Some("Issue"), Some(n)) => format!("https://github.com/{repo}/issues/{n}"),
+        _ => format!("https://github.com/{repo}"),
+    };
+    Some(json!({
+        "id": node["id"].as_str()?,
+        "reason": node["reason"].as_str()?,
+        "title": node["subject"]["title"].as_str()?,
+        "repo": repo,
+        "url": url,
+        "updatedAt": node["updated_at"].as_str()?,
+    }))
 }
 
 fn cache_key(url: &str, accept: &str) -> String {

@@ -69,6 +69,338 @@
       "params": "RootParams",
       "result": "BranchesResult"
     },
+    "graft.tags": {
+      "params": "RootParams",
+      "result": "TagsResult"
+    },
+    "graft.branch.create": {
+      "params": "BranchCreateParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.rename": {
+      "params": "BranchRenameParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.delete": {
+      "params": "BranchDeleteParams",
+      "result": "BranchDeleteResult"
+    },
+    "graft.branch.upstream": {
+      "params": "BranchUpstreamParams",
+      "result": "EmptyResult"
+    },
+    "graft.branch.deleteRemote": {
+      "params": "RemoteBranchParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.create": {
+      "params": "TagCreateParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.delete": {
+      "params": "TagParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.checkout": {
+      "params": "TagParams",
+      "result": "CheckoutResult"
+    },
+    "graft.tag.push": {
+      "params": "TagPushParams",
+      "result": "EmptyResult"
+    },
+    "graft.tag.deleteRemote": {
+      "params": "TagRemoteParams",
+      "result": "EmptyResult"
+    },
+    "graft.merge": {
+      "params": "MergeParams",
+      "result": "IntegrateResult"
+    },
+    "graft.rebase": {
+      "params": "RebaseParams",
+      "result": "IntegrateResult"
+    },
+    "graft.cherryPick": {
+      "params": "CommitsParams",
+      "result": "IntegrateResult"
+    },
+    "graft.revert": {
+      "params": "CommitsParams",
+      "result": "IntegrateResult"
+    },
+    "graft.reset": {
+      "params": "ResetParams",
+      "result": "EmptyResult"
+    },
+    "graft.reset.preview": {
+      "params": "ResetPreviewParams",
+      "result": "ResetPreviewResult"
+    },
+    "graft.operation.status": {
+      "params": "RootParams",
+      "result": "OperationStatusResult"
+    },
+    "graft.operation.resume": {
+      "params": "OperationParams",
+      "result": "IntegrateResult"
+    },
+    "graft.rebase.plan": {
+      "params": "RebasePlanParams",
+      "result": "RebasePlanResult"
+    },
+    "graft.rebase.interactive": {
+      "params": "RebaseInteractiveParams",
+      "result": "IntegrateResult"
+    },
+    "graft.conflict.read": {
+      "params": "ConflictParams",
+      "result": "ConflictResult"
+    },
+    "graft.conflict.take": {
+      "params": "ConflictTakeParams",
+      "result": "EmptyResult"
+    },
+    "graft.conflict.resolve": {
+      "params": "ConflictResolveParams",
+      "result": "EmptyResult"
+    },
+    "graft.conflict.mergetool": {
+      "params": "ConflictParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.list": {
+      "params": "RootParams",
+      "result": "StashListResult"
+    },
+    "graft.stash.files": {
+      "params": "StashParams",
+      "result": "StashFilesResult"
+    },
+    "graft.stash.push": {
+      "params": "StashPushParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.pushSelection": {
+      "params": "StashSelectionParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.apply": {
+      "params": "StashApplyParams",
+      "result": "StashApplyResult"
+    },
+    "graft.stash.drop": {
+      "params": "StashParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.clear": {
+      "params": "RootParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.restore": {
+      "params": "StashParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.branch": {
+      "params": "StashBranchParams",
+      "result": "EmptyResult"
+    },
+    "graft.stash.rename": {
+      "params": "StashRenameParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.list": {
+      "params": "RootParams",
+      "result": "ShelfListResult"
+    },
+    "graft.shelf.files": {
+      "params": "ShelfParams",
+      "result": "ShelfFilesResult"
+    },
+    "graft.shelf.shelve": {
+      "params": "ShelveParams",
+      "result": "ShelfIdResult"
+    },
+    "graft.shelf.restore": {
+      "params": "ShelfRestoreParams",
+      "result": "ShelfRestoreResult"
+    },
+    "graft.shelf.toBranch": {
+      "params": "ShelfNameParams",
+      "result": "ShelfRestoreResult"
+    },
+    "graft.shelf.rename": {
+      "params": "ShelfRenameParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.merge": {
+      "params": "ShelfMergeParams",
+      "result": "ShelfIdResult"
+    },
+    "graft.shelf.delete": {
+      "params": "ShelfParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.undelete": {
+      "params": "ShelfParams",
+      "result": "EmptyResult"
+    },
+    "graft.shelf.export": {
+      "params": "ShelfParams",
+      "result": "ShelfExportResult"
+    },
+    "graft.shelf.import": {
+      "params": "ShelfImportParams",
+      "result": "ShelfIdResult"
+    },
+    "graft.profile.list": {
+      "params": "RootParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.save": {
+      "params": "ProfileSaveParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.delete": {
+      "params": "ProfileParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.apply": {
+      "params": "ProfileApplyParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.pin": {
+      "params": "ProfilePinParams",
+      "result": "ProfileState"
+    },
+    "graft.profile.dropLocal": {
+      "params": "RootParams",
+      "result": "ProfileState"
+    },
+    "graft.ssh.keys": {
+      "params": "EmptyParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.generate": {
+      "params": "SshGenerateParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.add": {
+      "params": "SshAddParams",
+      "result": "SshKeys"
+    },
+    "graft.ssh.test": {
+      "params": "SshTestParams",
+      "result": "SshTestResult"
+    },
+    "graft.ssh.scan": {
+      "params": "SshHostParams",
+      "result": "SshHostKey"
+    },
+    "graft.ssh.trust": {
+      "params": "SshTrustParams",
+      "result": "EmptyResult"
+    },
+    "graft.worktree.details": {
+      "params": "RootParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.add": {
+      "params": "WorktreeAddParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.move": {
+      "params": "WorktreeMoveParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.lock": {
+      "params": "WorktreeLockParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.remove": {
+      "params": "WorktreeRemoveParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.prune": {
+      "params": "RootParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.worktree.repair": {
+      "params": "WorktreeRepairParams",
+      "result": "WorktreeDetails"
+    },
+    "graft.submodule.list": {
+      "params": "RootParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.update": {
+      "params": "SubmoduleUpdateParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.sync": {
+      "params": "RootParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.add": {
+      "params": "SubmoduleAddParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.remove": {
+      "params": "SubmodulePathParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.set": {
+      "params": "SubmoduleSetParams",
+      "result": "SubmoduleList"
+    },
+    "graft.submodule.stage": {
+      "params": "SubmodulePathParams",
+      "result": "SubmoduleList"
+    },
+    "graft.pulls.review": {
+      "params": "PullReviewParams",
+      "result": "EmptyResult"
+    },
+    "graft.pulls.merge": {
+      "params": "PullMergeParams",
+      "result": "PullMergeResult"
+    },
+    "graft.pulls.create": {
+      "params": "PullCreateParams",
+      "result": "PullCreateResult"
+    },
+    "graft.pulls.checkout": {
+      "params": "PullCheckoutParams",
+      "result": "PullCheckoutResult"
+    },
+    "graft.issues.create": {
+      "params": "IssueCreateParams",
+      "result": "IssueCreateResult"
+    },
+    "graft.issues.comment": {
+      "params": "IssueCommentParams",
+      "result": "EmptyResult"
+    },
+    "graft.issues.update": {
+      "params": "IssueUpdateParams",
+      "result": "EmptyResult"
+    },
+    "graft.issues.startWork": {
+      "params": "IssueStartWorkParams",
+      "result": "IssueStartWorkResult"
+    },
+    "graft.work.list": {
+      "params": "WorkParams",
+      "result": "WorkListResult"
+    },
+    "graft.work.notifications": {
+      "params": "WorkParams",
+      "result": "WorkNotificationsResult"
+    },
+    "graft.work.markRead": {
+      "params": "WorkMarkReadParams",
+      "result": "EmptyResult"
+    },
     "graft.checkout": {
       "params": "CheckoutParams",
       "result": "CheckoutResult"
@@ -230,7 +562,7 @@
       "result": "EmptyResult"
     },
     "graft.hosting.account": {
-      "params": "EmptyResult",
+      "params": "AccountParams",
       "result": "HostingAccount"
     },
     "graft.hosting.signIn": {
@@ -238,7 +570,7 @@
       "result": "HostingAccount"
     },
     "graft.hosting.signOut": {
-      "params": "EmptyResult",
+      "params": "AccountParams",
       "result": "HostingAccount"
     },
     "graft.hosting.repo": {
@@ -470,6 +802,1547 @@
         "root"
       ]
     },
+    "BranchCreateParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "BranchRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "onRemote": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "to",
+        "onRemote"
+      ],
+      "additionalProperties": false
+    },
+    "BranchDeleteParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "force"
+      ],
+      "additionalProperties": false
+    },
+    "BranchUpstreamParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteBranchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote",
+        "name",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "TagCreateParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "sign": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "sign"
+      ],
+      "additionalProperties": false
+    },
+    "TagParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TagPushParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote"
+      ],
+      "additionalProperties": false
+    },
+    "TagRemoteParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "remote",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TagsResult": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "remotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "tags",
+        "remotes"
+      ],
+      "additionalProperties": false
+    },
+    "BranchDeleteResult": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        },
+        "unmerged": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "deleted",
+        "unmerged"
+      ],
+      "additionalProperties": false
+    },
+    "MergeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "noFf": {
+          "type": "boolean"
+        },
+        "squash": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "ref",
+        "noFf",
+        "squash"
+      ],
+      "additionalProperties": false
+    },
+    "RebaseParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "onto": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "onto"
+      ],
+      "additionalProperties": false
+    },
+    "CommitsParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "root",
+        "commits"
+      ],
+      "additionalProperties": false
+    },
+    "ResetParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "soft",
+            "mixed",
+            "hard"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "target",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "ResetPreviewParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "OperationParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "skip",
+            "abort"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "IntegrateResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "upToDate",
+            "staged",
+            "conflicts",
+            "stopped"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "ResetPreviewResult": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "pushed": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commits",
+        "total",
+        "pushed",
+        "changed"
+      ],
+      "additionalProperties": false
+    },
+    "OperationStatusResult": {
+      "type": "object",
+      "properties": {
+        "progress": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "rebase",
+                    "cherryPick",
+                    "revert",
+                    "bisect"
+                  ]
+                },
+                "step": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "conflicts": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "operation",
+                "step",
+                "steps",
+                "conflicts"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "progress"
+      ],
+      "additionalProperties": false
+    },
+    "RebasePlanParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "RebasePlanResult": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "subject",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pushed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "head",
+        "commits",
+        "pushed"
+      ],
+      "additionalProperties": false
+    },
+    "RebaseInteractiveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "pick",
+                  "reword",
+                  "edit",
+                  "squash",
+                  "fixup",
+                  "drop"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "root",
+        "from",
+        "head",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        }
+      },
+      "required": [
+        "root",
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictTakeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "ours",
+            "theirs"
+          ]
+        }
+      },
+      "required": [
+        "root",
+        "file",
+        "side"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictResolveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "file": {
+          "$ref": "#/$defs/PathRef"
+        },
+        "content": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "file",
+        "content",
+        "before"
+      ],
+      "additionalProperties": false
+    },
+    "ConflictVersion": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "absent",
+                "binary"
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ConflictResult": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "ours": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "theirs": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "result": {
+          "$ref": "#/$defs/ConflictVersion"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "base",
+        "ours",
+        "theirs",
+        "result",
+        "tool"
+      ],
+      "additionalProperties": false
+    },
+    "StashEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "base",
+        "time",
+        "message",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "StashListResult": {
+      "type": "object",
+      "properties": {
+        "stashes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StashEntry"
+          }
+        },
+        "dropped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StashEntry"
+          }
+        }
+      },
+      "required": [
+        "stashes",
+        "dropped"
+      ],
+      "additionalProperties": false
+    },
+    "StashParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "StashFilesResult": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "pathB64": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "status",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "StashPushParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "message": {
+          "type": "string"
+        },
+        "includeUntracked": {
+          "type": "boolean"
+        },
+        "keepIndex": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          }
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "additionalProperties": false
+    },
+    "StashSelectionParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
+    "StashApplyParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pop": {
+          "type": "boolean"
+        },
+        "index": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "StashApplyResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "StashBranchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "StashRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Shelf": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "changelist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "newer": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "commit",
+        "base",
+        "time",
+        "name",
+        "description",
+        "branch",
+        "changelist",
+        "files",
+        "newer"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfListResult": {
+      "type": "object",
+      "properties": {
+        "shelves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shelf"
+          }
+        },
+        "deleted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shelf"
+          }
+        }
+      },
+      "required": [
+        "shelves",
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfFilesResult": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "pathB64": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "ShelveParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "changelist": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "allowLarge": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "selection",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfIdResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRestoreParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectionItem"
+          }
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remove": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRestoreResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfNameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfRenameParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfMergeParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "id": {
+          "type": "string"
+        },
+        "other": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "id",
+        "other",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfExportResult": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "ShelfImportParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "name": {
+          "type": "string"
+        },
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "name",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "Profile": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
+        "signingKey": { "type": "string" },
+        "sshKey": { "type": "string" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
+      },
+      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "rules"],
+      "additionalProperties": false
+    },
+    "ProfileRule": {
+      "type": "object",
+      "properties": { "kind": { "type": "string", "enum": ["path", "remote"] }, "pattern": { "type": "string" } },
+      "required": ["kind", "pattern"],
+      "additionalProperties": false
+    },
+    "ProfileInput": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
+        "signingKey": { "type": "string" },
+        "sshKey": { "type": "string" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
+      },
+      "required": ["name", "userName", "userEmail"],
+      "additionalProperties": false
+    },
+    "ProfileSaveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "profile": { "$ref": "#/$defs/ProfileInput" } },
+      "required": ["root", "profile"],
+      "additionalProperties": false
+    },
+    "ProfileParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "id": { "type": "string" } },
+      "required": ["root", "id"],
+      "additionalProperties": false
+    },
+    "ProfileApplyParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "before": { "type": "string" } },
+      "required": ["root", "before"],
+      "additionalProperties": false
+    },
+    "ProfilePinParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "id": { "type": "string" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "ProfileIdentity": {
+      "type": "object",
+      "properties": {
+        "profile": { "type": ["string", "null"] },
+        "pinned": { "type": ["string", "null"] },
+        "userName": { "type": ["string", "null"] },
+        "userEmail": { "type": ["string", "null"] },
+        "overridden": { "type": "boolean" }
+      },
+      "required": ["profile", "pinned", "userName", "userEmail", "overridden"],
+      "additionalProperties": false
+    },
+    "ProfileChange": {
+      "type": "object",
+      "properties": { "before": { "type": "string" }, "after": { "type": "string" } },
+      "required": ["before", "after"],
+      "additionalProperties": false
+    },
+    "ProfileState": {
+      "type": "object",
+      "properties": {
+        "profiles": { "type": "array", "items": { "$ref": "#/$defs/Profile" } },
+        "identity": { "$ref": "#/$defs/ProfileIdentity" },
+        "pending": { "oneOf": [{ "$ref": "#/$defs/ProfileChange" }, { "type": "null" }] }
+      },
+      "required": ["profiles", "identity", "pending"],
+      "additionalProperties": false
+    },
+    "SshKey": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "public": { "type": "string" },
+        "kind": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "comment": { "type": "string" },
+        "inAgent": { "type": "boolean" }
+      },
+      "required": ["path", "public", "kind", "fingerprint", "comment", "inAgent"],
+      "additionalProperties": false
+    },
+    "SshKeys": {
+      "type": "object",
+      "properties": { "keys": { "type": "array", "items": { "$ref": "#/$defs/SshKey" } } },
+      "required": ["keys"],
+      "additionalProperties": false
+    },
+    "SshTestResult": {
+      "type": "object",
+      "properties": {
+        "result": { "type": "string", "enum": ["authenticated", "unknownHost", "denied", "failed"] },
+        "login": { "type": ["string", "null"] },
+        "detail": { "type": ["string", "null"] }
+      },
+      "required": ["result", "login", "detail"],
+      "additionalProperties": false
+    },
+    "SshHostKey": {
+      "type": "object",
+      "properties": {
+        "line": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "verified": { "type": ["boolean", "null"] }
+      },
+      "required": ["line", "fingerprint", "verified"],
+      "additionalProperties": false
+    },
+    "SshGenerateParams": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "comment": { "type": "string" }, "passphrase": { "type": "string" } },
+      "required": ["name", "comment", "passphrase"],
+      "additionalProperties": false
+    },
+    "SshAddParams": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "passphrase": { "type": "string" } },
+      "required": ["path", "passphrase"],
+      "additionalProperties": false
+    },
+    "SshTestParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" }, "key": { "type": "string" } },
+      "required": ["host"],
+      "additionalProperties": false
+    },
+    "SshHostParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" } },
+      "required": ["host"],
+      "additionalProperties": false
+    },
+    "SshTrustParams": {
+      "type": "object",
+      "properties": { "host": { "type": "string" }, "line": { "type": "string" } },
+      "required": ["host", "line"],
+      "additionalProperties": false
+    },
+    "EmptyParams": {
+      "type": "object",
+      "properties": {  },
+      "required": [],
+      "additionalProperties": false
+    },
+    "WorktreeAddParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "mode": { "type": "string", "enum": ["new", "existing", "detached"] }, "name": { "type": "string" }, "start": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root", "mode", "name"],
+      "additionalProperties": false
+    },
+    "WorktreeMoveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "to": { "type": "string" } },
+      "required": ["root", "path", "to"],
+      "additionalProperties": false
+    },
+    "WorktreeLockParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "reason": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "WorktreeRemoveParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "force": { "type": "boolean" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "WorktreeRepairParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "WorktreeDetail": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "head": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "current": { "type": "boolean" }, "main": { "type": "boolean" }, "bare": { "type": "boolean" }, "detached": { "type": "boolean" }, "locked": { "type": ["string", "null"] }, "prunable": { "type": ["string", "null"] }, "changes": { "type": ["integer", "null"] }, "ahead": { "type": ["integer", "null"] }, "behind": { "type": ["integer", "null"] } },
+      "required": ["path", "head", "branch", "current", "main", "bare", "detached", "locked", "prunable", "changes", "ahead", "behind"],
+      "additionalProperties": false
+    },
+    "WorktreeDetails": {
+      "type": "object",
+      "properties": { "worktrees": { "type": "array", "items": { "$ref": "#/$defs/WorktreeDetail" } } },
+      "required": ["worktrees"],
+      "additionalProperties": false
+    },
+    "SubmoduleUpdateParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "remote": { "type": "boolean" } },
+      "required": ["root"],
+      "additionalProperties": false
+    },
+    "SubmoduleAddParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "url": { "type": "string" }, "path": { "type": "string" }, "branch": { "type": "string" } },
+      "required": ["root", "url", "path"],
+      "additionalProperties": false
+    },
+    "SubmodulePathParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "SubmoduleSetParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" }, "path": { "type": "string" }, "url": { "type": "string" }, "branch": { "type": "string" } },
+      "required": ["root", "path"],
+      "additionalProperties": false
+    },
+    "Submodule": {
+      "type": "object",
+      "properties": { "path": { "type": "string" }, "url": { "type": "string" }, "branch": { "type": ["string", "null"] }, "depth": { "type": "integer" }, "initialized": { "type": "boolean" }, "recorded": { "type": ["string", "null"] }, "head": { "type": ["string", "null"] }, "ahead": { "type": ["integer", "null"] }, "behind": { "type": ["integer", "null"] }, "dirty": { "type": "boolean" }, "conflict": { "type": "boolean" }, "urlDiffers": { "type": "boolean" } },
+      "required": ["path", "url", "branch", "depth", "initialized", "recorded", "head", "ahead", "behind", "dirty", "conflict", "urlDiffers"],
+      "additionalProperties": false
+    },
+    "SubmoduleList": {
+      "type": "object",
+      "properties": { "submodules": { "type": "array", "items": { "$ref": "#/$defs/Submodule" } } },
+      "required": ["submodules"],
+      "additionalProperties": false
+    },
+    "PullReviewParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "event": {"type": "string", "enum": ["approve", "requestChanges", "comment"]}, "body": {"type": "string"}}, "required": ["repo", "number", "event"], "additionalProperties": false},
+    "PullMergeParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "method": {"type": "string", "enum": ["merge", "squash", "rebase"]}, "sha": {"type": "string"}, "deleteBranch": {"type": "string"}}, "required": ["repo", "number", "method", "sha"], "additionalProperties": false},
+    "PullMergeResult": {"type": "object", "properties": {"branchDeleted": {"type": "boolean"}}, "required": ["branchDeleted"], "additionalProperties": false},
+    "PullCreateParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "title": {"type": "string"}, "base": {"type": "string"}, "body": {"type": "string"}, "draft": {"type": "boolean"}}, "required": ["root", "repo", "title", "base"], "additionalProperties": false},
+    "PullCreateResult": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"], "additionalProperties": false},
+    "PullCheckoutParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}}, "required": ["root", "repo", "number"], "additionalProperties": false},
+    "PullCheckoutResult": {"type": "object", "properties": {"branch": {"type": "string"}}, "required": ["branch"], "additionalProperties": false},
+    "IssueCreateParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "title": {"type": "string"}, "body": {"type": "string"}}, "required": ["repo", "title"], "additionalProperties": false},
+    "IssueCreateResult": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"], "additionalProperties": false},
+    "IssueCommentParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "body": {"type": "string"}}, "required": ["repo", "number", "body"], "additionalProperties": false},
+    "IssueUpdateParams": {"type": "object", "properties": {"repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}, "body": {"type": "string"}, "state": {"type": "string", "enum": ["open", "closed"]}}, "required": ["repo", "number"], "additionalProperties": false},
+    "IssueStartWorkParams": {"type": "object", "properties": {"root": {"type": "string"}, "repo": {"$ref": "#/$defs/HostedRepo"}, "number": {"type": "integer"}, "title": {"type": "string"}}, "required": ["root", "repo", "number", "title"], "additionalProperties": false},
+    "IssueStartWorkResult": {"type": "object", "properties": {"branch": {"type": "string"}, "assigned": {"type": "boolean"}}, "required": ["branch", "assigned"], "additionalProperties": false},
+    "WorkParams": {"type": "object", "properties": {"root": {"type": "string"}}, "required": [], "additionalProperties": false},
+    "WorkItem": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["pull", "issue"]}, "repo": {"type": "string"}, "number": {"type": "integer"}, "title": {"type": "string"}, "url": {"type": "string"}, "author": {"type": ["string", "null"]}, "updatedAt": {"type": "string"}, "draft": {"type": "boolean"}, "checks": {"type": ["string", "null"]}, "review": {"type": ["string", "null"]}}, "required": ["kind", "repo", "number", "title", "url", "author", "updatedAt", "draft", "checks", "review"], "additionalProperties": false},
+    "WorkListResult": {"type": "object", "properties": {"review": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "mine": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "assigned": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}, "mentioned": {"type": "array", "items": {"$ref": "#/$defs/WorkItem"}}}, "required": ["review", "mine", "assigned", "mentioned"], "additionalProperties": false},
+    "WorkNotification": {"type": "object", "properties": {"id": {"type": "string"}, "reason": {"type": "string"}, "title": {"type": "string"}, "repo": {"type": "string"}, "url": {"type": "string"}, "updatedAt": {"type": "string"}}, "required": ["id", "reason", "title", "repo", "url", "updatedAt"], "additionalProperties": false},
+    "WorkNotificationsResult": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/WorkNotification"}}}, "required": ["items"], "additionalProperties": false},
+    "WorkMarkReadParams": {"type": "object", "properties": {"root": {"type": "string"}, "id": {"type": "string"}}, "required": ["id"], "additionalProperties": false},
     "EmptyResult": {
       "type": "object",
       "properties": {},
@@ -632,6 +2505,10 @@
         "rootB64": {
           "type": "string"
         },
+        "branch": { "type": ["string", "null"] },
+        "head": { "type": ["string", "null"] },
+        "ahead": { "type": ["integer", "null"] },
+        "behind": { "type": ["integer", "null"] },
         "files": {
           "type": "array",
           "items": {
@@ -1738,7 +3615,9 @@
           "enum": [
             "local",
             "remote",
-            "tag"
+            "tag",
+            "stash",
+            "shelf"
           ]
         },
         "current": {
@@ -2197,9 +4076,15 @@
       ],
       "additionalProperties": false
     },
+    "AccountParams": {
+      "type": "object",
+      "properties": { "root": { "type": "string" } },
+      "additionalProperties": false
+    },
     "SignInParams": {
       "type": "object",
       "properties": {
+        "root": { "type": "string" },
         "token": {
           "type": "string"
         },

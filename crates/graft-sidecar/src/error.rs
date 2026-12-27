@@ -43,7 +43,6 @@ use graft_core::session::SessionError;
 use graft_core::stage::StageError;
 use graft_core::status::StatusError;
 use graft_core::sync::{RejectionKind, SyncError};
-use graft_core::worktree::WorktreeError;
 use regex::Regex;
 use serde_json::{json, Value};
 
@@ -324,15 +323,6 @@ impl From<CommitError> for RpcError {
     }
 }
 
-impl From<WorktreeError> for RpcError {
-    fn from(error: WorktreeError) -> Self {
-        match error {
-            WorktreeError::Git(e) => e.into(),
-            WorktreeError::Parse(e) => e.into(),
-        }
-    }
-}
-
 impl From<HistoryError> for RpcError {
     fn from(error: HistoryError) -> Self {
         match error {
@@ -402,6 +392,11 @@ impl From<BranchError> for RpcError {
                 CONFLICT,
                 "GIT-R-BRANCH-EXISTS",
                 format!("A branch named {name} already exists."),
+            ),
+            BranchError::TagMessage => RpcError::new(
+                INVALID_NAME,
+                "GIT-R-TAG-NOMESSAGE",
+                "A signed tag needs a message.",
             ),
             BranchError::DirtyWorktree => RpcError::new(
                 DIRTY_WORKTREE,

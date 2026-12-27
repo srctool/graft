@@ -16,7 +16,7 @@ export type Page =
   | { kind: "graph" }
   | { kind: "diff"; target: Target }
   | { kind: "pull" | "issue"; number: number }
-  | { kind: "pulls" | "issues" | "history" | "reflog" | "compare" };
+  | { kind: "pulls" | "issues" | "history" | "reflog" | "compare" | "work" };
 
 /**
  * `root` is the project's root even for a file in a submodule, whose target has the submodule's folder: pages are

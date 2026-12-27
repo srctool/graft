@@ -26,7 +26,9 @@ use graft_core::log::{
     People, SearchKind,
 };
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
+use graft_core::shelf::Shelves;
 use graft_core::stage::{apply_selection, Direction, Selection};
+use graft_core::stash::Stashes;
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
     fetch, pull, push, FetchRequest, Progress, PullMode, PullRequest, PushRequest, PushTarget,
@@ -157,7 +159,7 @@ fn literal_pathspec(path: &GitPath) -> OsString {
     spec
 }
 
-fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
+pub(crate) fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
     list.iter()
         .map(|hex| DiffId::from_hex(hex).ok_or_else(|| RpcError::params("not a hunk or line id")))
         .collect()
@@ -243,6 +245,89 @@ impl Server {
             "graft.push" => self.push(parse(params)?, &ctx).await,
             "graft.branches" => self.branches(parse(params)?, &ctx).await,
             "graft.worktree.list" => self.worktrees(parse(params)?, &ctx).await,
+            "graft.tags" => self.tags(parse(params)?, &ctx).await,
+            "graft.branch.create" => self.branch_create(parse(params)?, &ctx).await,
+            "graft.branch.rename" => self.branch_rename(parse(params)?, &ctx).await,
+            "graft.branch.delete" => self.branch_delete(parse(params)?, &ctx).await,
+            "graft.branch.upstream" => self.branch_upstream(parse(params)?, &ctx).await,
+            "graft.branch.deleteRemote" => self.branch_delete_remote(parse(params)?, &ctx).await,
+            "graft.tag.create" => self.tag_create(parse(params)?, &ctx).await,
+            "graft.tag.delete" => self.tag_delete(parse(params)?, &ctx).await,
+            "graft.tag.checkout" => self.tag_checkout(parse(params)?, &ctx).await,
+            "graft.tag.push" => self.tag_push(parse(params)?, &ctx).await,
+            "graft.tag.deleteRemote" => self.tag_delete_remote(parse(params)?, &ctx).await,
+            "graft.merge" => self.merge(parse(params)?, &ctx).await,
+            "graft.rebase" => self.rebase(parse(params)?, &ctx).await,
+            "graft.cherryPick" => self.cherry_pick(parse(params)?, &ctx).await,
+            "graft.revert" => self.revert(parse(params)?, &ctx).await,
+            "graft.reset" => self.reset(parse(params)?, &ctx).await,
+            "graft.reset.preview" => self.reset_preview(parse(params)?, &ctx).await,
+            "graft.operation.status" => self.operation_status(parse(params)?, &ctx).await,
+            "graft.operation.resume" => self.operation_resume(parse(params)?, &ctx).await,
+            "graft.rebase.plan" => self.rebase_plan(parse(params)?, &ctx).await,
+            "graft.rebase.interactive" => self.rebase_interactive(parse(params)?, &ctx).await,
+            "graft.conflict.read" => self.conflict_read(parse(params)?, &ctx).await,
+            "graft.conflict.take" => self.conflict_take(parse(params)?, &ctx).await,
+            "graft.conflict.resolve" => self.conflict_resolve(parse(params)?, &ctx).await,
+            "graft.conflict.mergetool" => self.conflict_mergetool(parse(params)?, &ctx).await,
+            "graft.stash.list" => self.stash_list(parse(params)?, &ctx).await,
+            "graft.stash.files" => self.stash_files(parse(params)?, &ctx).await,
+            "graft.stash.push" => self.stash_push(parse(params)?, &ctx).await,
+            "graft.stash.pushSelection" => self.stash_push_selection(parse(params)?, &ctx).await,
+            "graft.stash.apply" => self.stash_apply(parse(params)?, &ctx).await,
+            "graft.stash.drop" => self.stash_drop(parse(params)?, &ctx).await,
+            "graft.stash.clear" => self.stash_clear(parse(params)?, &ctx).await,
+            "graft.stash.restore" => self.stash_restore(parse(params)?, &ctx).await,
+            "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
+            "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
+            "graft.profile.list" => self.profile_list(parse(params)?, &ctx).await,
+            "graft.profile.save" => self.profile_save(parse(params)?, &ctx).await,
+            "graft.profile.delete" => self.profile_delete(parse(params)?, &ctx).await,
+            "graft.profile.apply" => self.profile_apply(parse(params)?, &ctx).await,
+            "graft.profile.pin" => self.profile_pin(parse(params)?, &ctx).await,
+            "graft.profile.dropLocal" => self.profile_drop_local(parse(params)?, &ctx).await,
+            "graft.ssh.keys" => self.ssh_keys().await,
+            "graft.ssh.generate" => self.ssh_generate(parse(params)?).await,
+            "graft.ssh.add" => self.ssh_add(parse(params)?).await,
+            "graft.ssh.test" => self.ssh_test(parse(params)?).await,
+            "graft.ssh.scan" => self.ssh_scan(parse(params)?).await,
+            "graft.ssh.trust" => self.ssh_trust(parse(params)?).await,
+            "graft.worktree.details" => self.worktree_details(parse(params)?, &ctx).await,
+            "graft.worktree.add" => self.worktree_add(parse(params)?, &ctx).await,
+            "graft.worktree.move" => self.worktree_move(parse(params)?, &ctx).await,
+            "graft.worktree.lock" => self.worktree_lock(parse(params)?, &ctx).await,
+            "graft.worktree.remove" => self.worktree_remove(parse(params)?, &ctx).await,
+            "graft.worktree.prune" => self.worktree_prune(parse(params)?, &ctx).await,
+            "graft.worktree.repair" => self.worktree_repair(parse(params)?, &ctx).await,
+            "graft.submodule.list" => self.submodule_list(parse(params)?, &ctx).await,
+            "graft.submodule.update" => self.submodule_update(parse(params)?, &ctx).await,
+            "graft.submodule.sync" => self.submodule_sync(parse(params)?, &ctx).await,
+            "graft.submodule.add" => self.submodule_add(parse(params)?, &ctx).await,
+            "graft.submodule.remove" => self.submodule_remove(parse(params)?, &ctx).await,
+            "graft.submodule.set" => self.submodule_set(parse(params)?, &ctx).await,
+            "graft.submodule.stage" => self.submodule_stage(parse(params)?, &ctx).await,
+            "graft.pulls.review" => self.pulls_review(parse(params)?, &ctx).await,
+            "graft.pulls.merge" => self.pulls_merge(parse(params)?, &ctx).await,
+            "graft.pulls.create" => self.pulls_create(parse(params)?, &ctx).await,
+            "graft.pulls.checkout" => self.pulls_checkout(parse(params)?, &ctx).await,
+            "graft.issues.create" => self.issues_create(parse(params)?, &ctx).await,
+            "graft.issues.comment" => self.issues_comment(parse(params)?, &ctx).await,
+            "graft.issues.update" => self.issues_update(parse(params)?, &ctx).await,
+            "graft.issues.startWork" => self.issues_start_work(parse(params)?, &ctx).await,
+            "graft.work.list" => self.work_list(parse(params)?, &ctx).await,
+            "graft.work.notifications" => self.work_notifications(parse(params)?, &ctx).await,
+            "graft.work.markRead" => self.work_mark_read(parse(params)?, &ctx).await,
+            "graft.shelf.list" => self.shelf_list(parse(params)?, &ctx).await,
+            "graft.shelf.files" => self.shelf_files(parse(params)?, &ctx).await,
+            "graft.shelf.shelve" => self.shelf_shelve(parse(params)?, &ctx).await,
+            "graft.shelf.restore" => self.shelf_restore(parse(params)?, &ctx).await,
+            "graft.shelf.toBranch" => self.shelf_to_branch(parse(params)?, &ctx).await,
+            "graft.shelf.rename" => self.shelf_rename(parse(params)?, &ctx).await,
+            "graft.shelf.merge" => self.shelf_merge(parse(params)?, &ctx).await,
+            "graft.shelf.delete" => self.shelf_delete(parse(params)?, &ctx).await,
+            "graft.shelf.undelete" => self.shelf_undelete(parse(params)?, &ctx).await,
+            "graft.shelf.export" => self.shelf_export(parse(params)?, &ctx).await,
+            "graft.shelf.import" => self.shelf_import(parse(params)?, &ctx).await,
             "graft.checkout" => self.checkout(parse(params)?, &ctx).await,
             "graft.reflog.list" => self.reflog_list(parse(params)?, &ctx).await,
             "graft.reflog.lost" => self.reflog_lost(parse(params)?, &ctx).await,
@@ -286,7 +371,7 @@ impl Server {
             "graft.discard" => self.discard(parse(params)?, &ctx).await,
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
-            "graft.hosting.signOut" => self.hosting_sign_out(&ctx).await,
+            "graft.hosting.signOut" => self.hosting_sign_out(parse(params)?, &ctx).await,
             "graft.hosting.repo" => self.hosting_repo(parse(params)?, &ctx).await,
             "graft.pulls.list" => self.pulls_list(parse(params)?, &ctx).await,
             "graft.pulls.get" => self.pulls_get(parse(params)?, &ctx).await,
@@ -921,6 +1006,7 @@ impl Server {
             Some(data) => data,
             None => {
                 let built_key = key.clone();
+                let git_dir = session.paths().git_dir.clone();
                 let data = Arc::new(
                     read(Arc::clone(&session), ctx, move |r| {
                         let mut people = People::default();
@@ -959,6 +1045,29 @@ impl Server {
                                 .entry(t.commit)
                                 .or_default()
                                 .push(json!({ "name": t.name, "kind": "tag", "current": false }));
+                        }
+                        let stashes = Stashes {
+                            runner: r.runner(),
+                            cwd: r.cwd(),
+                            git_dir: &git_dir,
+                            cancel: r.cancel_token(),
+                        };
+                        // A stash shows on the commit it was made on.
+                        for (at, stash) in stashes.list()?.into_iter().enumerate() {
+                            labels.entry(stash.base).or_default().push(json!({
+                                "name": format!("stash@{{{at}}}"), "kind": "stash", "current": false
+                            }));
+                        }
+                        let shelves = Shelves {
+                            runner: r.runner(),
+                            cwd: r.cwd(),
+                            git_dir: &git_dir,
+                            cancel: r.cancel_token(),
+                        };
+                        for shelf in shelves.list()? {
+                            labels.entry(shelf.base).or_default().push(json!({
+                                "name": format!("shelf: {}", shelf.name), "kind": "shelf", "current": false
+                            }));
                         }
                         Ok(GraphData {
                             key: built_key,

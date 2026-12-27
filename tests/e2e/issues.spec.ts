@@ -109,7 +109,7 @@ test("the list shows open issues, filters them, and hands one to the host's open
   await host.close();
 });
 
-test("an issue shows its description, comments, events and sidebar, and nothing that writes", async ({ page }) => {
+test("an issue shows its description, comments, events and sidebar, and writes nothing by itself", async ({ page }) => {
   const { host, view } = await open(page, "issueUrl", (h) => h.github.routes.push(detail), uri);
   await expect(view.getByRole("heading", { level: 1 })).toContainText("Preview Markdown #5");
   await expect(view.locator(".sub")).toContainText("Open");
@@ -121,7 +121,7 @@ test("an issue shows its description, comments, events and sidebar, and nothing 
   const names = await view
     .locator("button, input, textarea, select")
     .evaluateAll((all) => all.filter((el) => (el as HTMLElement).offsetParent).map((el) => el.textContent ?? ""));
-  expect(names).toEqual(["Refresh", "Open on GitHub"]);
+  expect(names).toEqual(["Refresh", "Open on GitHub", "Start work", "Edit", "Close issue", "", "Comment"]);
   expect(host.github.requests.every((r) => !r.includes("mutation"))).toBe(true);
 
   await view.getByRole("link", { name: "the docs" }).click();
@@ -137,4 +137,56 @@ test("a URI that is not an issue is left to another opener", async ({ page }) =>
   await expect(view.locator("body")).toContainText("Open an issue from the Issues view.");
   expect(host.github.requests).toHaveLength(0);
   await host.close();
+});
+
+test("an issue is opened, commented on, closed, and work on it started", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "a\n" });
+  repo.git("remote", "add", "origin", "git@github.com:srctool/graft.git");
+  const host = await startHost(repo);
+  host.github.tokens.set(TOKEN, "octocat");
+  host.github.vault.set("github-token", TOKEN);
+  const ok = (needle: string, body: unknown) => ({ needle, status: 200, headers: {}, body });
+  host.github.routes.push(
+    ok("/issues/9/comments", { id: 1 }),
+    ok("/issues/9/assignees", {}),
+    ok("issue(number", {
+      data: {
+        repository: {
+          issue: {
+            number: 9,
+            title: "Lanes cross",
+            state: "OPEN",
+            url: "https://github.com/srctool/graft/issues/9",
+            createdAt: "2026-12-01T00:00:00Z",
+            updatedAt: "2026-12-01T00:00:00Z",
+            author: null,
+            comments: { totalCount: 0 },
+            labels: { nodes: [] },
+            assignees: { nodes: [] },
+            body: "They do.",
+            milestone: null,
+            timelineItems: { totalCount: 0, nodes: [] },
+          },
+        },
+      },
+    }),
+    ok("/issues/9", {}),
+  );
+  await page.exposeFunction("sidecarCall", host.sidecarCall);
+  await page.goto(`${host.issueUrl}?uri=${encodeURIComponent("croft://local/p/?issue=9")}`);
+  try {
+    const view = page.frameLocator("iframe[title=issue]");
+    const actions = view.getByRole("region", { name: "Actions" });
+    await actions.getByRole("textbox", { name: "New comment" }).fill("Seen.");
+    await actions.getByRole("button", { name: "Comment on this issue" }).click();
+    await expect(actions.getByRole("status")).toHaveText("Comment sent.");
+    await actions.getByRole("button", { name: "Close issue" }).click();
+    await expect(actions.getByRole("status")).toHaveText("Closed.");
+    expect(host.github.requests.some((r) => r.includes('"state":"closed"'))).toBe(true);
+    await actions.getByRole("button", { name: "Start work on this issue" }).click();
+    await expect(actions.getByRole("status")).toHaveText("On branch 9-lanes-cross.");
+    expect(repo.git("branch", "--show-current").trim()).toBe("9-lanes-cross");
+  } finally {
+    await host.close();
+  }
 });

@@ -11,6 +11,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REQUIRED_DIRS = [
+    "crates/graft-cli",
     "crates/graft-core",
     "crates/graft-hosting",
     "crates/graft-sidecar",

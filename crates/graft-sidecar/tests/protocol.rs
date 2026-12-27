@@ -865,7 +865,8 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
     for i in 0..8 {
         std::fs::write(repo.path().join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
     }
-    // Eight stages and then eight unstages, all in flight at once: git would fail on `index.lock` without the queue.
+    // Eight stages in flight at once, then four unstages: git would fail on `index.lock` without the queue.
+    // Requests in flight together run in no promised order, so an unstage is sent once its stage has answered.
     let mut ids = Vec::new();
     for i in 0..8 {
         ids.push(
@@ -876,6 +877,9 @@ async fn writes_sent_together_all_succeed_and_events_follow() {
                 )
                 .await,
         );
+    }
+    for id in ids.drain(..) {
+        client.wait(id).await.unwrap();
     }
     for i in 0..4 {
         ids.push(
@@ -1759,6 +1763,66 @@ async fn local_history_snapshots_restores_and_backs_up_a_discard() {
         .err("graft.discard", json!({ "root": CROFT_ROOT, "files": [] }))
         .await;
     assert_eq!(nothing["code"], -32602);
+}
+
+#[tokio::test]
+async fn a_profile_is_saved_written_to_the_git_config_and_pinned() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    let data = sandbox.work_dir().join("graft-config");
+    server.keep_profiles(data.clone(), sandbox.global_config().to_owned());
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("profiled");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    client.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    client.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+
+    let profile = json!({
+        "name": "Work",
+        "userName": "Ada",
+        "userEmail": "ada@acme.example",
+        "rules": [{ "kind": "remote", "pattern": "github.com/acme/*" }],
+    });
+    let saved = client
+        .ok(
+            "graft.profile.save",
+            json!({ "root": CROFT_ROOT, "profile": profile }),
+        )
+        .await;
+    assert_eq!(saved["profiles"][0]["id"], "work");
+    let before = saved["pending"]["before"].as_str().unwrap().to_owned();
+    assert!(data.join("profiles/work/profile.gitconfig").exists());
+
+    let stale = client
+        .err(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": "other" }),
+        )
+        .await;
+    assert_eq!(stale["data"]["code"], "GIT-R-PROFILE-CHANGED");
+    let written = client
+        .ok(
+            "graft.profile.apply",
+            json!({ "root": CROFT_ROOT, "before": before }),
+        )
+        .await;
+    assert_eq!(written["pending"], Value::Null);
+
+    let pinned = client
+        .ok(
+            "graft.profile.pin",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(pinned["identity"]["userEmail"], "ada@acme.example");
+    assert_eq!(pinned["identity"]["pinned"], "work");
+    let gone = client
+        .ok(
+            "graft.profile.delete",
+            json!({ "root": CROFT_ROOT, "id": "work" }),
+        )
+        .await;
+    assert_eq!(gone["identity"]["profile"], Value::Null);
 }
 
 #[tokio::test]
@@ -3206,4 +3270,172 @@ async fn an_ignore_file_is_edited_only_while_it_is_as_it_was_opened() {
     assert_eq!(code(&stale), "GRAFT-S-IGNORE-CHANGED");
     let kept = client.ok("graft.ignore.read", params("repository")).await;
     assert_eq!(kept["content"], "*.tmp\n");
+}
+
+#[tokio::test]
+async fn branches_and_tags_are_changed_and_a_deletion_can_be_undone() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("refs");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    client
+        .ok("graft.branch.create", json!({ "root": r, "name": "topic" }))
+        .await;
+    client
+        .ok(
+            "graft.branch.rename",
+            json!({ "root": r, "name": "topic", "to": "feature", "onRemote": false }),
+        )
+        .await;
+    client
+        .ok(
+            "graft.tag.create",
+            json!({ "root": r, "name": "v1", "message": "first", "sign": false }),
+        )
+        .await;
+    let tags = client.ok("graft.tags", json!({ "root": r })).await;
+    assert_eq!(tags["tags"][0]["name"], "v1");
+    assert_eq!(tags["remotes"], json!([]));
+
+    let gone = client
+        .ok(
+            "graft.branch.delete",
+            json!({ "root": r, "name": "feature", "force": false }),
+        )
+        .await;
+    assert_eq!(gone["deleted"], true);
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert!(repo
+        .git(&["branch", "--list", "feature"])
+        .contains("feature"));
+
+    client
+        .ok("graft.tag.checkout", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["branch", "--show-current"]), "");
+    client
+        .ok("graft.tag.delete", json!({ "root": r, "name": "v1" }))
+        .await;
+    assert_eq!(repo.git(&["tag"]), "");
+}
+
+#[tokio::test]
+async fn a_merge_that_conflicts_is_shown_and_aborted() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("integrate");
+    repo.commit("one", |t| t.file("a.txt", "a\n"));
+    repo.git(&["switch", "--quiet", "-c", "topic"]);
+    repo.commit("theirs", |t| t.file("a.txt", "theirs\n"));
+    repo.git(&["switch", "--quiet", "main"]);
+    repo.commit("ours", |t| t.file("a.txt", "ours\n"));
+    client.open(&repo).await;
+    let r = root(&repo);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+
+    let stopped = client
+        .ok(
+            "graft.merge",
+            json!({ "root": r, "ref": "refs/heads/topic", "noFf": false, "squash": false }),
+        )
+        .await;
+    assert_eq!(stopped["result"], "conflicts");
+    let status = client
+        .ok("graft.operation.status", json!({ "root": r }))
+        .await;
+    assert_eq!(status["progress"]["operation"], "merge");
+    assert_eq!(status["progress"]["conflicts"], 1);
+    client
+        .ok(
+            "graft.operation.resume",
+            json!({ "root": r, "action": "abort" }),
+        )
+        .await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+
+    let leaving = client
+        .ok(
+            "graft.reset.preview",
+            json!({ "root": r, "target": "HEAD~1" }),
+        )
+        .await;
+    assert_eq!(leaving["total"], 1);
+    client
+        .ok(
+            "graft.reset",
+            json!({ "root": r, "target": "HEAD~1", "mode": "hard" }),
+        )
+        .await;
+    client.ok("graft.undo", json!({ "root": r })).await;
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+}
+
+#[tokio::test]
+async fn each_profile_has_its_own_account_and_loses_it_when_deleted() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    server.keep_profiles(
+        sandbox.work_dir().join("graft-config"),
+        sandbox.global_config().to_owned(),
+    );
+    let mut c = Client::serving(server, None);
+    c.github_tokens
+        .insert(TOKEN.to_owned(), "octocat".to_owned());
+    c.github_tokens
+        .insert(OTHER_TOKEN.to_owned(), "ada".to_owned());
+    let repo = sandbox.repo("accounts");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    c.places.insert(CROFT_ROOT.to_owned(), root(&repo));
+    c.ok("graft.open", json!({ "root": CROFT_ROOT })).await;
+    let at = json!({ "root": CROFT_ROOT });
+
+    c.ok(
+        "graft.hosting.signIn",
+        json!({ "root": CROFT_ROOT, "token": TOKEN }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+
+    let profile = json!({
+        "name": "Work", "userName": "Ada", "userEmail": "ada@acme.example", "rules": [],
+    });
+    c.ok(
+        "graft.profile.save",
+        json!({ "root": CROFT_ROOT, "profile": profile }),
+    )
+    .await;
+    c.ok(
+        "graft.profile.pin",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    // The pinned profile has no account yet; the Default's is not lent to it.
+    let work = c.ok("graft.hosting.account", at.clone()).await;
+    assert_eq!(work["signedIn"], false);
+    let signed = c
+        .ok(
+            "graft.hosting.signIn",
+            json!({ "root": CROFT_ROOT, "token": OTHER_TOKEN }),
+        )
+        .await;
+    assert_eq!(signed["login"], "ada");
+    let stored: Value = serde_json::from_str(&c.vault["github-token"]).unwrap();
+    assert_eq!(stored, json!({ "default": TOKEN, "work": OTHER_TOKEN }));
+
+    c.ok("graft.profile.pin", json!({ "root": CROFT_ROOT }))
+        .await;
+    assert_eq!(
+        c.ok("graft.hosting.account", at.clone()).await["login"],
+        "octocat"
+    );
+    c.ok(
+        "graft.profile.delete",
+        json!({ "root": CROFT_ROOT, "id": "work" }),
+    )
+    .await;
+    assert_eq!(c.vault.get("github-token").map(String::as_str), Some(TOKEN));
+    assert_no_token(&c, &[TOKEN, OTHER_TOKEN]);
 }

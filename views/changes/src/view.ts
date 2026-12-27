@@ -65,6 +65,54 @@ export function mountChanges(
     tools?.edit(confirm, closeTool);
   });
   edit.hidden = !tools;
+  const manage = button("Branches and tags…", "Branches and tags", () => {
+    asking = null;
+    tools?.refs?.(confirm, closeTool);
+  });
+  manage.hidden = !tools?.refs;
+  const openStash = () => {
+    asking = null;
+    tools?.stash?.(confirm, closeTool);
+  };
+  const stash = button("Stash…", "Stash changes", openStash);
+  stash.hidden = !tools?.stash;
+  const openShelf = () => {
+    asking = null;
+    tools?.shelf?.(confirm, closeTool);
+  };
+  const shelve = button("Shelve…", "Shelve changes", openShelf);
+  shelve.hidden = !tools?.shelf;
+  const openProfile = () => {
+    asking = null;
+    tools?.profile?.(confirm, closeTool);
+  };
+  const profile = button("Profiles…", "Profiles", openProfile);
+  profile.hidden = !tools?.profile;
+  const ssh = button("SSH keys…", "SSH keys", () => {
+    asking = null;
+    tools?.ssh?.(confirm, closeTool);
+  });
+  ssh.hidden = !tools?.ssh;
+  const worktrees = button("Worktrees…", "Worktrees", () => {
+    asking = null;
+    tools?.worktrees?.(confirm, closeTool);
+  });
+  worktrees.hidden = !tools?.worktrees;
+  const submodules = button("Submodules…", "Submodules", () => {
+    asking = null;
+    tools?.submodules?.(confirm, closeTool);
+  });
+  submodules.hidden = !tools?.submodules;
+  // Mod+Alt+S, Mod+Alt+H and Mod+Alt+P, wherever the focus is in the view.
+  host.ownerDocument.addEventListener("keydown", (event) => {
+    if (!(event.metaKey || event.ctrlKey) || !event.altKey) return;
+    const keys: Record<string, () => void> = { KeyS: openStash, KeyH: openShelf, KeyP: openProfile };
+    const run = keys[event.code];
+    if (run && tools) {
+      event.preventDefault();
+      run();
+    }
+  });
   const undo = button("Undo", "Undo", () => void store.history("undo"));
   const redo = button("Redo", "Redo", () => void store.history("redo"));
   // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
@@ -80,6 +128,13 @@ export function mountChanges(
     undo,
     redo,
     edit,
+    manage,
+    stash,
+    shelve,
+    worktrees,
+    submodules,
+    profile,
+    ssh,
     clean,
     refresh,
     stageAll,
@@ -315,6 +370,24 @@ export function mountChanges(
       });
       node.append(move);
     }
+    if (row.letter === "U") {
+      // Enter on the row opens the merge editor, which has these two as well.
+      const act = (text: string, title: string, run: () => void) => {
+        const b = el("button", {
+          class: "act resolve",
+          text,
+          attrs: { type: "button", tabindex: "-1", "aria-label": `${title}: ${row.name}`, title },
+        });
+        b.addEventListener("click", (event) => {
+          event.stopPropagation();
+          run();
+        });
+        node.append(b);
+      };
+      act("Ours", "Resolve with ours", () => void store.resolve(row.key, "ours"));
+      act("Theirs", "Resolve with theirs", () => void store.resolve(row.key, "theirs"));
+      act("Merge…", "Open the merge editor", () => open(row));
+    }
     if (tools && row.letter === "?") {
       // Mouse only, like the buttons around it: I on the row is the keyboard path.
       const skip = el("button", {
@@ -404,10 +477,17 @@ export function mountChanges(
       nodes.push(
         el("div", {
           class: "group-head",
-          text: group.root === "" ? "Repository" : group.root,
+          text: group.root === "" ? "Repository" : [group.root, group.on].filter(Boolean).join(": "),
           attrs: { role: "presentation" },
         }),
       );
+    if (group.root !== "" && group.staged.length > 0 && tools?.commitCopy) {
+      const commit = button("Commit…", `Commit in ${group.root}`, () => {
+        asking = null;
+        tools?.commitCopy?.(confirm, closeTool, group);
+      });
+      nodes.push(commit);
+    }
     if (group.lists) return [...nodes, ...group.lists.map((s) => listNode(s, index, state))];
     if (group.staged.length > 0)
       nodes.push(section("Staged", `staged-${index}`, group.staged, state.rows, state.cursor));

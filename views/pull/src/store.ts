@@ -137,6 +137,38 @@ export class PullStore {
     return files.items.find((f) => f.path === selected) ?? files.items[0] ?? null;
   }
 
+  /** A review on the pull request; the page is read again. */
+  async review(event: "approve" | "requestChanges" | "comment", body: string): Promise<void> {
+    const { repo, number } = this.#state;
+    if (!repo) return;
+    await this.#sidecar.call("graft.pulls.review", { repo, number, event, body });
+    void this.refresh();
+  }
+
+  /** Merges the head that is on screen. Says whether the branch was deleted. */
+  async merge(method: "merge" | "squash" | "rebase", deleteBranch: boolean): Promise<boolean> {
+    const { repo, number, detail } = this.#state;
+    const sha = detail?.request.headSha;
+    if (!repo || !detail || !sha) return false;
+    const { headRef, headRepo } = detail.request;
+    const { branchDeleted } = await this.#sidecar.call("graft.pulls.merge", {
+      repo,
+      number,
+      method,
+      sha,
+      ...(deleteBranch && !headRepo ? { deleteBranch: headRef } : {}),
+    });
+    void this.refresh();
+    return branchDeleted;
+  }
+
+  /** Switches the working copy to the pull request's commits. Returns the branch. */
+  async checkout(): Promise<string> {
+    const { repo, number } = this.#state;
+    if (!repo) return "";
+    return (await this.#sidecar.call("graft.pulls.checkout", { root: this.#root, repo, number })).branch;
+  }
+
   async selectFile(path: string): Promise<void> {
     this.#set({ selected: path });
     await this.#readPreview();
@@ -195,7 +227,7 @@ export class PullStore {
       refreshing: false,
     });
     try {
-      const account: HostingAccount = await this.#sidecar.call("graft.hosting.account", {});
+      const account: HostingAccount = await this.#sidecar.call("graft.hosting.account", { root: this.#root });
       if (generation !== this.#generation) return;
       if (!account.signedIn) {
         this.#set({ phase: "signedOut", ghAvailable: account.ghAvailable });
@@ -350,7 +382,7 @@ export class PullStore {
     if (this.#state.signingIn) return;
     this.#set({ signingIn: true, signInProblem: null });
     try {
-      await this.#sidecar.call("graft.hosting.signIn", params);
+      await this.#sidecar.call("graft.hosting.signIn", { ...params, root: this.#root });
     } catch (error) {
       this.#set({ signingIn: false, signInProblem: problemOf(error) });
       return;

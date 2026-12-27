@@ -3,7 +3,7 @@
 
 /**
  * The pull request's page, laid out like github.com's in Graft's style: header, the tabs Conversation, Commits,
- * Checks and Files changed, and a sidebar. Read only: nothing here writes to GitHub. Every GitHub string is set as
+ * Checks and Files changed, and a sidebar. What can be done with it is in actions.ts. Every GitHub string is set as
  * `textContent`; Markdown goes through the shared renderer, which makes no markup from text and loads no image.
  */
 
@@ -25,6 +25,7 @@ import {
   stateLabel,
   timelineItem,
 } from "@srctool/graft-shared";
+import { mountActions } from "./actions.ts";
 import { fileRow, filesPanel } from "./files.ts";
 import { headline, isGithubUrl, mergeText, plural } from "./format.ts";
 import type { PageState, PullStore, State, Tab } from "./store.ts";
@@ -74,6 +75,7 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
   }
 
   const openLink = linkAsker(linkAsk, hooks.openExternal);
+  const actions = mountActions(store);
 
   const openButton = (text: string, url: string) => {
     const b = action(text, "Open on github.com", () => hooks.openExternal(url));
@@ -310,7 +312,7 @@ export function mountPull(app: HTMLElement, store: PullStore, hooks: PullHooks):
     header.replaceChildren(...headerNodes(detail));
     switch (s.tab) {
       case "conversation":
-        panel.replaceChildren(...conversation(s, detail));
+        panel.replaceChildren(...conversation(s, detail), actions(detail));
         break;
       case "commits":
         panel.replaceChildren(...paged(s.commits, "commits", "commits", commitRow));
