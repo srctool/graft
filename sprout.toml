@@ -36,6 +36,19 @@ part = "graft"
 title = "Source control"
 entry = "views/changes/dist/companion.html"
 
+# The left panel (S2b): branches and tags. It tells the main view what to show through `srctool.graft.*` events.
+[[contributes.views]]
+id = "refs"
+part = "graft"
+area = "side"
+entry = "views/refs/dist/index.html"
+
+[[contributes.viewTypes]]
+id = "refs"
+part = "graft"
+view = "refs"
+title = "Branches"
+
 # The main view (S2b): the commit graph with the selected commit's details beside it (S1-14), and what opens over it.
 # Croft doesn't show a view the layout leaves out, so what Graft opens is a page of this one view.
 [[contributes.views]]
@@ -89,7 +102,7 @@ title = "Graft: Compare branches"
 
 # Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
 [workbench]
-layout = ["main:workbench"]
+layout = ["side:refs", "main:workbench"]
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; a diff opens over the history, in the same view.
@@ -97,7 +110,7 @@ layout = ["main:workbench"]
 id = "graft"
 part = "graft"
 title = "Graft"
-views = ["main:workbench"]
+views = ["side:refs", "main:workbench"]
 
 # The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
 # Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.

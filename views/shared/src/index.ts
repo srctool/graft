@@ -10,6 +10,7 @@ export * from "./events.ts";
 export * from "./host.ts";
 export * from "./hosting.ts";
 export * from "./hosting-format.ts";
+export * from "./link.ts";
 export * from "./list-panel.ts";
 export * from "./list-store.ts";
 export * from "./list-view.ts";

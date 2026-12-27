@@ -229,6 +229,15 @@ export class Shell {
     return false;
   }
 
+  /** A ref picked in the left panel: the graph comes back, with the ref's commit selected. */
+  async reveal(root: string, hash: string): Promise<void> {
+    if (root !== this.#root) return;
+    this.#pages.delete(root);
+    this.#peek = null;
+    await this.#render();
+    if (this.#shown) await this.#select(this.#shown, hash);
+  }
+
   /** Back to the graph of the project on screen. */
   back(): void {
     const focused = document.hasFocus();
@@ -273,7 +282,7 @@ export class Shell {
   /** The first window may not be loaded yet, so this waits for it. */
   async #select(panel: GraphPanel, hash: string): Promise<void> {
     for (let i = 0; i < 50 && panel.store.state.phase === "loading"; i++) await new Promise((r) => setTimeout(r, 20));
-    await panel.store.selectHash(hash);
+    await panel.store.reveal(hash);
   }
 
   /** Which parts show, from the page on screen and the selected commit. */

@@ -471,6 +471,25 @@ export class GraphStore {
     await this.select(Math.max(0, Math.min(total - 1, target)));
   }
 
+  /**
+   * Selects a commit wherever it is in the history, reading the rows around it when they are not held. False when the
+   * history on screen doesn't have it (solo or hidden refs).
+   */
+  async reveal(hash: string): Promise<boolean> {
+    if (await this.selectHash(hash)) return true;
+    const filter = filterOf(this.#state.filters);
+    const found = await this.#sidecar.call("graft.graph.find", {
+      root: this.#root,
+      kind: "hash",
+      query: hash,
+      ...(filter ? { filter } : {}),
+    });
+    const at = found.indices[0];
+    if (at === undefined) return false;
+    await this.select(at);
+    return true;
+  }
+
   /** Selects a commit by its hash when it is in a loaded window. */
   async selectHash(hash: string): Promise<boolean> {
     for (const [c, { rows }] of this.#chunks) {
