@@ -41,6 +41,7 @@ const shown = (refs: ReturnType<typeof refsOf>, filter: string, sections: Partia
     hosted: false,
     pulls: null,
     issues: null,
+    pinned: [],
   });
 
 const counts = (rows: ReturnType<typeof rowsOf>) =>
@@ -128,4 +129,15 @@ test("a tag is checked out only after it is confirmed", async () => {
   assert.deepEqual(calls, []);
   await store.checkoutTag();
   assert.deepEqual(calls[0], ["graft.tag.checkout", { root: "root", name: "v1.0.0" }]);
+});
+
+test("a pinned ref is first in its section, and solo and hide are the lists the history is asked for", async () => {
+  const store = new RefsStore(fake([]), "root");
+  await store.load();
+  const names = () => rowsOf(store.state).flatMap((r) => (r.kind === "ref" ? [r.ref.name] : []));
+  assert.deepEqual(names().slice(0, 2), ["main", "fix/login"]);
+  store.togglePin("refs/heads/fix/login");
+  assert.deepEqual(names().slice(0, 2), ["fix/login", "main"]);
+  assert.deepEqual(store.toggleRefFilter("solo", "refs/heads/main"), { solo: ["refs/heads/main"], hidden: [] });
+  assert.deepEqual(store.toggleRefFilter("solo", "refs/heads/main"), { solo: [], hidden: [] });
 });

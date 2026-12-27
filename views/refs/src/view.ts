@@ -4,11 +4,11 @@
 /**
  * The left panel's tree, made for the side area's narrowest width (160 px). A click reveals a ref in the history,
  * double click or `Enter` checks it out, and typing filters. A pull request's click shows its summary; `Enter` opens
- * its page.
+ * its page. A ref's menu (right click, `Shift+F10`, or its `⋯`) has Solo, Hide and Pin.
  */
 
 import { button, el } from "@srctool/graft-shared";
-import { type Item, type RefsStore, type Row, rowsOf, type State } from "./store.ts";
+import { type Item, type Ref, type RefsStore, type Row, rowsOf, type State } from "./store.ts";
 
 export interface Hooks {
   /** Show a commit in the history. */
@@ -17,6 +17,8 @@ export interface Hooks {
   summary(pull: number): void;
   /** A page: `?pull=3`, `?issue=4`, `?pulls=open`. */
   page(query: string): void;
+  /** The refs the history shows alone, and leaves out. */
+  filter(solo: string[], hidden: string[]): void;
 }
 
 export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () => void {
@@ -29,7 +31,9 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
   const confirm = el("div", { class: "confirm" });
   const problem = el("div", {});
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
-  app.replaceChildren(filter, problem, confirm, note, tree, status);
+  const menu = el("div", { class: "menu", attrs: { role: "menu" } });
+  menu.hidden = true;
+  app.replaceChildren(filter, problem, confirm, note, tree, status, menu);
 
   let rows: Row[] = [];
   let drawn = "";
@@ -65,6 +69,72 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
     }
   };
 
+  const closeMenu = () => {
+    menu.hidden = true;
+    menu.replaceChildren();
+  };
+
+  const openMenu = (ref: Ref, x: number, y: number) => {
+    const { solo, hidden, pinned } = store.state;
+    const entry = (text: string, on: boolean | null, run: () => void) => {
+      const node = el("button", {
+        text: `${on ? "✓ " : ""}${text}`,
+        attrs: { type: "button", role: on === null ? "menuitem" : "menuitemcheckbox" },
+      });
+      if (on !== null) node.setAttribute("aria-checked", String(on));
+      node.addEventListener("click", () => {
+        closeMenu();
+        run();
+        nodeOf(ref.fullRef)?.focus();
+      });
+      return node;
+    };
+    const toggle = (list: "solo" | "hidden") => () => {
+      const next = store.toggleRefFilter(list, ref.fullRef);
+      hooks.filter(next.solo, next.hidden);
+    };
+    menu.setAttribute("aria-label", ref.name);
+    menu.replaceChildren(
+      entry("Solo", solo.includes(ref.fullRef), toggle("solo")),
+      entry("Hide", hidden.includes(ref.fullRef), toggle("hidden")),
+      entry("Pin", pinned.includes(ref.fullRef), () => store.togglePin(ref.fullRef)),
+      ...(solo.length + hidden.length > 0
+        ? [
+            entry("Show every branch", null, () => {
+              store.setRefFilters([], []);
+              hooks.filter([], []);
+            }),
+          ]
+        : []),
+    );
+    menu.hidden = false;
+    menu.style.left = `${Math.max(0, Math.min(x, app.clientWidth - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight))}px`;
+    (menu.firstElementChild as HTMLElement).focus();
+  };
+
+  const menuBelow = (ref: Ref) => {
+    const at = nodeOf(ref.fullRef).getBoundingClientRect();
+    openMenu(ref, at.left + 18, at.bottom);
+  };
+
+  menu.addEventListener("keydown", (event) => {
+    const entries = [...menu.children] as HTMLElement[];
+    const at = entries.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "ArrowDown") entries[(at + 1) % entries.length]?.focus();
+    else if (event.key === "ArrowUp") entries[(at + entries.length - 1) % entries.length]?.focus();
+    else if (event.key === "Escape") {
+      closeMenu();
+      (tree.querySelector('[tabindex="0"]') as HTMLElement | null)?.focus();
+    } else return;
+    event.preventDefault();
+  });
+  menu.addEventListener("focusout", (event) => {
+    if (!menu.contains(event.relatedTarget as Node | null)) closeMenu();
+  });
+  // WebKit gives a clicked button no focus, so a press in the menu must not take it from the menu either.
+  menu.addEventListener("mousedown", (event) => event.preventDefault());
+
   const item = (row: Row): HTMLElement => {
     if (row.kind === "section") {
       const node = el("div", {
@@ -96,14 +166,41 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
       return node;
     }
     const { ref } = row;
+    const { solo, hidden, pinned } = store.state;
+    const marks = [
+      solo.includes(ref.fullRef) ? "solo" : "",
+      hidden.includes(ref.fullRef) ? "hidden" : "",
+      pinned.includes(ref.fullRef) ? "pinned" : "",
+    ].filter(Boolean);
+    const more = el("button", {
+      class: "more",
+      text: "⋯",
+      // The keyboard has `Shift+F10`; a button inside a tree item is for the pointer.
+      attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: "Solo, hide or pin" },
+    });
+    more.addEventListener("click", (event) => {
+      event.stopPropagation();
+      store.select(ref.fullRef);
+      menuBelow(ref);
+    });
+    more.addEventListener("dblclick", (event) => event.stopPropagation());
     const node = el(
       "div",
       {
-        class: ref.current ? "ref current" : "ref",
+        class: `ref${ref.current ? " current" : ""}${hidden.includes(ref.fullRef) ? " left-out" : ""}`,
         attrs: { role: "treeitem", "aria-level": "2", title: ref.name },
       },
-      [el("span", { class: "name", text: ref.name }), el("span", { class: "detail", text: ref.detail })],
+      [
+        el("span", { class: "name", text: ref.name }),
+        el("span", { class: "detail", text: [...marks, ref.detail].filter(Boolean).join(" ") }),
+        more,
+      ],
     );
+    node.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      store.select(ref.fullRef);
+      openMenu(ref, event.clientX, event.clientY);
+    });
     if (ref.current) node.setAttribute("aria-current", "true");
     node.dataset.id = row.id;
     node.addEventListener("click", () => {
@@ -118,7 +215,15 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
     rows = rowsOf(state);
     if (filter.value !== state.filter) filter.value = state.filter;
     // Drawn again only when a row differs: a click must not lose the row it started on.
-    const key = JSON.stringify([state.phase, state.filter, version(state.refs), rows.filter((r) => r.kind !== "ref")]);
+    const key = JSON.stringify([
+      state.phase,
+      state.filter,
+      version(state.refs),
+      state.solo,
+      state.hidden,
+      state.pinned,
+      rows.filter((r) => r.kind !== "ref"),
+    ]);
     const hadFocus = tree.contains(document.activeElement);
     if (drawn !== key) {
       drawn = key;
@@ -184,6 +289,13 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
 
   tree.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      const on = rows.find((r) => nodeOf(r.id) === event.target);
+      if (on?.kind !== "ref") return;
+      event.preventDefault();
+      menuBelow(on.ref);
+      return;
+    }
     const at = rows.findIndex((r) => nodeOf(r.id) === event.target);
     const row = rows[at];
     if (!row) return;

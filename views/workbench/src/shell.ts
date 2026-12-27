@@ -24,8 +24,10 @@ import {
   button,
   diffUri,
   el,
+  type Filter,
   type Mode,
   onHostEvent,
+  publishRefsState,
   rootOf,
   type Sidecar,
   STATUS_CHANGED,
@@ -200,6 +202,7 @@ export class Shell {
       if (!panel) {
         panel = new GraphPanel(this.#host, this.#sidecar, root);
         this.#panels.set(root, panel);
+        this.#tellFilters(panel);
       }
       const { store } = changes;
       panel.attach(this.#graphPage, {
@@ -266,6 +269,31 @@ export class Shell {
     this.#area.classList.add("open");
     void this.#summary.show(root, number);
     this.#layout();
+  }
+
+  /** The left panel soloed or hid refs, or asks what is set. */
+  filter(filter: Filter): void {
+    const panel = this.#panels.get(filter.root);
+    if (!panel) return;
+    if ("solo" in filter) void panel.store.setFilters({ solo: filter.solo, hidden: filter.hidden });
+    else this.#publishFilters(panel);
+  }
+
+  #publishFilters(panel: GraphPanel): void {
+    const { solo, hidden } = panel.store.state.filters;
+    publishRefsState(this.#host, { root: panel.root, solo: [...solo], hidden: [...hidden] });
+  }
+
+  /** Now, and whenever its solo or hidden refs change, from the left panel or from the graph's own list. */
+  #tellFilters(panel: GraphPanel): void {
+    let told = panel.store.state.filters;
+    panel.store.subscribe(({ filters }) => {
+      if (filters === told) return;
+      const changed = filters.solo !== told.solo || filters.hidden !== told.hidden;
+      told = filters;
+      if (changed) this.#publishFilters(panel);
+    });
+    this.#publishFilters(panel);
   }
 
   /** Back to the graph of the project on screen. */

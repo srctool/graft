@@ -72,3 +72,57 @@ test("typing on the tree filters it, and it works at 160 px", async ({ page }) =
     await host.close();
   }
 });
+
+test("solo and hide from the panel narrow the history, its list agrees, and either clears both", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "one\n" });
+  repo.git("checkout", "-q", "-b", "side");
+  repo.git("commit", "-q", "--allow-empty", "-m", "only on side");
+  repo.git("checkout", "-q", "main");
+  repo.git("commit", "-q", "--allow-empty", "-m", "only on main");
+  const host = await startShell(page, repo);
+  try {
+    const { refs, tree, commits, workbench } = views(page);
+    const onSide = commits.getByRole("option", { name: /^only on side,/ });
+    await expect(onSide).toBeVisible();
+    const side = tree.getByRole("treeitem", { name: /^side/ });
+
+    await side.click({ button: "right" });
+    await refs.getByRole("menuitemcheckbox", { name: "Hide" }).click();
+    await expect(onSide).toHaveCount(0);
+    await expect(side).toContainText("hidden");
+
+    await workbench.getByRole("button", { name: "Solo or hide branches" }).click();
+    await expect(workbench.getByRole("button", { name: "Hide side" })).toHaveAttribute("aria-pressed", "true");
+    await workbench.getByRole("button", { name: "Show every branch" }).click();
+    await expect(onSide).toBeVisible();
+    await expect(side).not.toContainText("hidden");
+
+    await side.press("Shift+F10");
+    await refs.getByRole("menuitemcheckbox", { name: "Solo" }).press("Enter");
+    await expect(commits.getByRole("option", { name: /^only on main,/ })).toHaveCount(0);
+    await expect(workbench.getByRole("button", { name: "Solo side" })).toHaveAttribute("aria-pressed", "true");
+    await side.click({ button: "right" });
+    await refs.getByRole("menuitem", { name: "Show every branch" }).click();
+    await expect(commits.getByRole("option", { name: /^only on main,/ })).toBeVisible();
+    await expect(workbench.getByRole("button", { name: "Solo side" })).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    await host.close();
+  }
+});
+
+test("a pinned branch stays first after the panel is loaded again", async ({ page }) => {
+  const host = await startShell(page, repoWithRefs());
+  try {
+    const { refs, tree } = views(page);
+    const first = tree.getByRole("treeitem").nth(1);
+    await expect(first).toContainText("main");
+    await tree.getByRole("treeitem", { name: /^old/ }).click({ button: "right" });
+    await refs.getByRole("menuitemcheckbox", { name: "Pin" }).click();
+    await expect(first).toContainText("old");
+    await host.restartView("refs");
+    await expect(first).toContainText("old");
+    await expect(first).toContainText("pinned");
+  } finally {
+    await host.close();
+  }
+});

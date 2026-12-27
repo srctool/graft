@@ -5,9 +5,11 @@ import {
   HOSTING_CHANGED,
   hostSidecar,
   onHostEvent,
+  onRefsState,
   opening,
   POLL_MS,
   ProjectContext,
+  publishFilter,
   publishReveal,
   publishShow,
   rootOf,
@@ -26,8 +28,9 @@ const context = new ProjectContext(host);
 
 /** A store for every project shown, by root: switching back finds the filter and the cursor where they were. */
 const stores = new Map<string, RefsStore>();
-/** The open sections the host gave back, for stores made later. */
+/** The open sections and pins the host gave back, for stores made later. */
 let restored: Record<string, Open> = {};
+let pins: Record<string, string[]> = {};
 let shown: { root: string; store: RefsStore; dispose: () => void } | null = null;
 
 function show(root: string | null): void {
@@ -42,15 +45,18 @@ function show(root: string | null): void {
   if (!store) {
     store = new RefsStore(opening(sidecar, root), root);
     store.restoreOpen(restored[root]);
+    store.restorePinned(pins[root]);
     stores.set(root, store);
   }
   const dispose = mountRefs(app, store, {
     reveal: (ref, hash) => publishReveal(host, { root, ref, hash }),
     summary: (pull) => publishShow(host, { root, pull }),
     page: (query) => publishShow(host, { root, uri: `${root}${query}` }),
+    filter: (solo, hidden) => publishFilter(host, { root, solo, hidden }),
   });
   shown = { root, store, dispose };
   void store.load();
+  publishFilter(host, { root });
 }
 
 const look = () => void shown?.store.load();
@@ -66,12 +72,21 @@ setInterval(() => {
 }, POLL_MS);
 window.addEventListener("focus", look);
 host.handle("lifecycle.shown", look);
+onRefsState(host, ({ root, solo, hidden }) => stores.get(root)?.setRefFilters(solo, hidden));
 host.handle("lifecycle.saveState", () => ({
-  state: { open: { ...restored, ...Object.fromEntries([...stores].map(([root, s]) => [root, s.state.open])) } },
+  state: {
+    open: { ...restored, ...Object.fromEntries([...stores].map(([root, s]) => [root, s.state.open])) },
+    pinned: { ...pins, ...Object.fromEntries([...stores].map(([root, s]) => [root, s.state.pinned])) },
+  },
 }));
 host.handle("lifecycle.restoreState", (params) => {
-  restored = (params as { state?: { open?: Record<string, Open> } }).state?.open ?? {};
-  for (const [root, store] of stores) store.restoreOpen(restored[root]);
+  const { state } = params as { state?: { open?: Record<string, Open>; pinned?: Record<string, string[]> } };
+  restored = state?.open ?? {};
+  pins = state?.pinned ?? {};
+  for (const [root, store] of stores) {
+    store.restoreOpen(restored[root]);
+    store.restorePinned(pins[root]);
+  }
   return null;
 });
 
