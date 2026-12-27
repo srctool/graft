@@ -93,8 +93,11 @@ export class ProjectPanel {
     return this.#stop.length > 0;
   }
 
-  /** Draws the panel into `app` and starts listening. Drawing it again first puts it away. */
-  attach(app: HTMLElement): void {
+  /**
+   * Draws the panel into `app` and starts listening. Drawing it again first puts it away. With `top`, the sync bar,
+   * the stopped operation and the pull request line go there instead (the workbench's first row).
+   */
+  attach(app: HTMLElement, top?: HTMLElement): void {
     this.detach();
     const bar = document.createElement("section");
     bar.className = "syncbar";
@@ -107,7 +110,10 @@ export class ProjectPanel {
     box.className = "commit-box";
     box.setAttribute("aria-label", "Commit");
     const operation = document.createElement("section");
-    app.replaceChildren(bar, operation, pull, pane, box);
+    if (top) {
+      top.replaceChildren(bar, operation, pull);
+      app.replaceChildren(pane, box);
+    } else app.replaceChildren(bar, operation, pull, pane, box);
     if (this.#companion) this.#mountSaved(pane);
     this.#stop.push(
       mountCommitBox(box, this.commitStore, async () => {

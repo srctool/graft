@@ -28,13 +28,6 @@ command = "bin/graft-sidecar"     # per platform inside the .sprout
 # Kept running: an idle-stopped sidecar takes no local history snapshots and watches no files.
 keepAlive = true
 
-# The changes view: files grouped by working copy, staged and unstaged (S1-10). The build writes views/changes/dist.
-[[contributes.views]]
-id = "changes"
-part = "graft"
-area = "side"
-entry = "views/changes/dist/index.html"
-
 # The same changes panel beside another sprout (ADR-52 to ADR-54): Croft opens it next to a sprout that asks for
 # `scm`, such as Tend. It names an `entry` of its own, not a view, so the workbench makes no second frame for it.
 [[contributes.companions]]
@@ -96,7 +89,7 @@ title = "Graft: Compare branches"
 
 # Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
 [workbench]
-layout = ["side:changes", "main:workbench"]
+layout = ["main:workbench"]
 
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; a diff opens over the history, in the same view.
@@ -104,7 +97,7 @@ layout = ["side:changes", "main:workbench"]
 id = "graft"
 part = "graft"
 title = "Graft"
-views = ["side:changes", "main:workbench"]
+views = ["main:workbench"]
 
 # The `scm` interface (Graft provides it; Tend's git-gutter and Farmhand's diffs call it through `providers.call`).
 # Croft has no schema for it yet, so the methods (`status`, `diff`, `branch`) are Graft's own for now.
@@ -224,7 +217,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "review"
-view = "changes"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"

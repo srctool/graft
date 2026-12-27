@@ -9,6 +9,7 @@
  * resource of a project that is not on screen is shown over the current one until the user goes back or switches.
  */
 
+import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
 import { mountDiff } from "@srctool/graft-diff/view";
@@ -21,6 +22,7 @@ import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
 import {
   button,
+  diffUri,
   el,
   type Mode,
   onHostEvent,
@@ -32,6 +34,11 @@ import {
 } from "@srctool/graft-shared";
 import { WorkPanel } from "@srctool/graft-work/page";
 import { type Page, routeOf } from "./route.ts";
+import { rightPanel } from "./selection.ts";
+import { divider } from "./split.ts";
+
+/** Below this width of the main view the right panel waits behind a button. */
+const NARROW = 720;
 
 /** A diff that is open over the graph, and where its cursor was when it was last on screen. */
 interface OpenDiff {
@@ -53,6 +60,7 @@ export interface SavedState {
   selected?: string | null;
   mode?: Mode;
   views?: Record<string, FileView>;
+  right?: number;
   /** The projects with a page open, by root. */
   pages?: Array<[string, Open]>;
 }
@@ -69,6 +77,17 @@ export class Shell {
   /** Pages already read, by root and page: going back to one shows it as it was. */
   readonly #others = new Map<string, Panel>();
   #other: Panel | null = null;
+  /** The sync bar, the stopped operation and the branch's pull request. */
+  readonly #top = el("div", { class: "changes top" });
+  readonly #changesPage = el("aside", { class: "changes right", attrs: { "aria-label": "Changes" } });
+  readonly #area = el("div", { class: "area" });
+  readonly #split = divider(this.#area);
+  readonly #toggle = button("Changes", "Show or hide the right panel", () => {
+    this.#area.classList.toggle("open");
+  });
+  readonly #changes = new Map<string, ProjectPanel>();
+  #shownChanges: ProjectPanel | null = null;
+  #stopSelection: (() => void) | null = null;
   readonly #empty = el("p", { class: "no-project", text: "No project is open. Open a folder to see its history." });
   /** A panel for every project shown, by root: switching back finds the selection where it was left. */
   readonly #panels = new Map<string, GraphPanel>();
@@ -89,7 +108,12 @@ export class Shell {
       button("History ›", "History ›", () => this.back()),
     ]);
     this.#over = el("div", { class: "over", attrs: { hidden: "" } }, [crumbs, this.#diffPage, this.#otherPage]);
-    app.replaceChildren(this.#graphPage, this.#over, this.#empty);
+    this.#toggle.classList.add("toggle");
+    this.#area.append(this.#graphPage, this.#changesPage, this.#split.node, this.#over, this.#toggle);
+    app.replaceChildren(this.#top, this.#area, this.#empty);
+    new ResizeObserver(() => this.#area.classList.toggle("narrow", this.#area.clientWidth < NARROW)).observe(
+      this.#area,
+    );
     mountDiff(this.#diffPage, this.#diff, {
       // A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
       openExternal: async (url) => {
@@ -137,14 +161,39 @@ export class Shell {
     this.#peek = null;
     this.#shown?.detach();
     this.#shown = null;
+    this.#shownChanges?.detach();
+    this.#shownChanges = null;
+    this.#stopSelection?.();
+    this.#stopSelection = null;
+    this.#top.replaceChildren();
     if (root) {
+      // The status item and the dock badge speak for the active project; the sidecar can't ask which one it is.
+      void this.#sidecar.call("graft.activate", { root }).catch(() => {});
+      let changes = this.#changes.get(root);
+      if (!changes) {
+        changes = new ProjectPanel(this.#host, this.#sidecar, root);
+        this.#changes.set(root, changes);
+      }
+      changes.attach(this.#changesPage, this.#top);
+      this.#shownChanges = changes;
       let panel = this.#panels.get(root);
       if (!panel) {
         panel = new GraphPanel(this.#host, this.#sidecar, root);
         this.#panels.set(root, panel);
       }
-      panel.attach(this.#graphPage);
+      const { store } = changes;
+      panel.attach(this.#graphPage, {
+        wip: {
+          files: () => new Set(store.state.rows.map((r) => `${r.groupKey}/${r.file.path}`)).size,
+          subscribe: (listener) => store.subscribe(listener),
+        },
+        openFile: (file, commit) => {
+          const uri = diffUri(root, file, { commit });
+          void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+        },
+      });
       this.#shown = panel;
+      this.#stopSelection = panel.store.subscribe(() => this.#layout());
       if (this.#restoredSelection) {
         const hash = this.#restoredSelection;
         this.#restoredSelection = null;
@@ -158,7 +207,17 @@ export class Shell {
   async open(uris: string[]): Promise<boolean> {
     for (const uri of uris) {
       const route = routeOf(uri);
-      if (!route || !("page" in route)) continue;
+      if (!route) continue;
+      if ("review" in route) {
+        const changes = this.#shownChanges;
+        if (!changes || route.root !== this.#root) continue;
+        this.#pages.delete(route.root);
+        void this.#shown?.store.select(null);
+        await this.#render();
+        const first = await changes.store.review(route.review);
+        if (first) changes.openDiff(first);
+        return true;
+      }
       this.#keepCursor();
       const { page } = route;
       if (page.kind === "graph") this.#pages.delete(route.root);
@@ -182,6 +241,7 @@ export class Shell {
 
   look(): void {
     this.#shown?.look();
+    this.#shownChanges?.look();
     this.#other?.look(500);
     this.#reloadDiff();
   }
@@ -192,6 +252,7 @@ export class Shell {
       selected: this.#shown?.store.selectedRow()?.hash ?? null,
       mode: this.#diff.state.mode,
       views: this.#diff.views,
+      right: this.#split.width(),
       pages: [...this.#pages],
     };
   }
@@ -199,6 +260,7 @@ export class Shell {
   async restore(state: SavedState): Promise<void> {
     if (state.mode) this.#diff.setMode(state.mode);
     this.#diff.restoreViews(state.views);
+    if (state.right) this.#split.set(state.right);
     // What was opened since the frame loaded is newer than what was saved.
     for (const [root, open] of state.pages ?? []) if (!this.#pages.has(root)) this.#pages.set(root, open);
     if (state.selected) {
@@ -212,6 +274,15 @@ export class Shell {
   async #select(panel: GraphPanel, hash: string): Promise<void> {
     for (let i = 0; i < 50 && panel.store.state.phase === "loading"; i++) await new Promise((r) => setTimeout(r, 20));
     await panel.store.selectHash(hash);
+  }
+
+  /** Which parts show, from the page on screen and the selected commit. */
+  #layout(open: Open | null = this.#drawn): void {
+    const kind = !open ? "graph" : "target" in open ? "diff" : open.page.kind;
+    const right = this.#root === null ? null : rightPanel(kind, this.#shown?.store.state.selected ?? null);
+    this.#area.dataset.page = kind;
+    this.#area.dataset.right = right ?? "none";
+    this.#toggle.textContent = right === "commit" ? "Details" : "Changes";
   }
 
   get #drawnDiff(): OpenDiff | null {
@@ -266,8 +337,9 @@ export class Shell {
     const root = this.#peek ?? this.#root;
     const open = (root && this.#pages.get(root)) || null;
     this.#over.hidden = !open;
-    this.#graphPage.classList.toggle("behind", open !== null || this.#root === null);
     this.#empty.hidden = open !== null || this.#root !== null;
+    this.#area.hidden = open === null && this.#root === null;
+    this.#layout(open);
     this.#diffPage.hidden = !!open && !("target" in open);
     this.#otherPage.hidden = !open || "target" in open;
     if (open === this.#drawn) return;
