@@ -309,6 +309,9 @@ importers:
 
   views/workbench:
     dependencies:
+      '@srctool/graft-changes':
+        specifier: workspace:*
+        version: link:../changes
       '@srctool/graft-compare':
         specifier: workspace:*
         version: link:../compare

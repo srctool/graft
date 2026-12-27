@@ -11,6 +11,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@srctool/graft-changes": "workspace:*",
     "@srctool/graft-compare": "workspace:*",
     "@srctool/graft-diff": "workspace:*",
     "@srctool/graft-graph": "workspace:*",

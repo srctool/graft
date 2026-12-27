@@ -15,7 +15,7 @@ function repoWithHistory(count: number): Repo {
 
 function views(page: Page) {
   const workbench = page.frameLocator("iframe[title=workbench]");
-  const changes = page.frameLocator("iframe[title=changes]");
+  const changes = workbench.getByRole("complementary", { name: "Changes" });
   return {
     changes,
     commits: workbench.getByRole("listbox", { name: "Commits" }),
@@ -58,7 +58,7 @@ test("History › and Escape go back to the graph as it was left: same commit, s
     expect(scroll).toBeGreaterThan(0);
 
     for (const leave of ["button", "Escape"]) {
-      await openFromChanges();
+      await host.openUri("croft://local/p/a.txt?side=worktree");
       await expect(diff).toBeVisible();
       await expect(commits).toBeHidden();
       if (leave === "button") await back.click();
