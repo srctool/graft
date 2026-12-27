@@ -212,6 +212,10 @@ id = "srctool.graft.compare"
 part = "graft"
 title = "Graft: Compare branches"
 
+# Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
+[workbench]
+layout = ["side:changes", "main:workbench"]
+
 # Graft's own workbench layout (S1-15): the changes view on the side, the history in the main area. Focusing Graft in
 # the dock shows it; a diff opens over the history, in the same view.
 [[contributes.workbench.layouts]]

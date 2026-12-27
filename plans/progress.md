@@ -333,3 +333,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S2b-1): the fake shell makes a frame for every declared view and shows only those of the layout, as Croft does, rather than making the layout's alone. Cost if wrong: less to mount.
 - Ruling (S2b-1): the `diff` view stays declared, though nothing opens it now, until task 2 removes the views that became pages. Cost if wrong: one idle frame.
 - Ruling (S2b-1): a diff of a project that is not on screen shows over the current one; "History ›" goes to the graph on screen and drops it, and switching projects shows that project's own page. Cost if wrong: keep it for the other project.
+
+- Menu and companion fixes (2026-12-27, asked by the author): `sprout.toml` gains `[workbench]` (Croft's `has_workbench` lists a companion-only sprout without it, ADR-54); the companion drops the sync bar and the tools beyond Stash, Shelve and Changelists (#330, "changed files only"). Not checked on a real Croft.
+- Ruling (#330): Stage all, Unstage all, Refresh and the other dialogs leave the companion; ticks, polling and Graft's own window cover them. Cost if wrong: put a button back.

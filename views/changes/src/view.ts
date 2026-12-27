@@ -23,6 +23,8 @@ export function mountChanges(
   history: () => void = () => {},
   reflog: () => void = () => {},
   tools?: Tools,
+  /** Beside another sprout: the list's own actions only (#330). */
+  companion = false,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -125,24 +127,28 @@ export function mountChanges(
   };
   host.ownerDocument.addEventListener("keydown", shortcuts);
   toolbar.append(
-    undo,
-    redo,
-    edit,
-    manage,
-    stash,
-    shelve,
-    worktrees,
-    submodules,
-    profile,
-    ssh,
-    clean,
-    refresh,
-    stageAll,
-    unstageAll,
-    mode,
-    newList,
-    button("Local history", "Local history", history),
-    button("Reflog", "Reflog", reflog),
+    ...(companion
+      ? [stash, shelve, mode, newList]
+      : [
+          undo,
+          redo,
+          edit,
+          manage,
+          stash,
+          shelve,
+          worktrees,
+          submodules,
+          profile,
+          ssh,
+          clean,
+          refresh,
+          stageAll,
+          unstageAll,
+          mode,
+          newList,
+          button("Local history", "Local history", history),
+          button("Reflog", "Reflog", reflog),
+        ]),
   );
   /** The row "Discard" asks about. */
   let asking: string | null = null;

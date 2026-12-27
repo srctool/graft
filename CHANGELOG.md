@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: Graft shows in Croft's floating menu as a sprout again, not only as a companion.
+- The source control companion keeps to the changed files: **Stash…**, **Shelve…**, **Changelists**, the commit box and the saved stashes and shelves. The sync bar and the other tools stay in Graft's own window.
+
 ## 0.2.0 (2026-12-26)
 
 - An editor for `.gitignore`, `.git/info/exclude` and the global ignore file: it shows what the line under the cursor matches and warns about a negation that cannot work.
