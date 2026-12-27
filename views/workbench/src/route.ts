@@ -4,6 +4,7 @@
 /** What a resource URI handed to the workbench (`openers.handle`) asks for. The URI forms are in `target.ts`. */
 
 import {
+  type ListName,
   parseDiffUri,
   parseIssueUri,
   parseListUri,
@@ -16,7 +17,7 @@ export type Page =
   | { kind: "graph" }
   | { kind: "diff"; target: Target }
   | { kind: "pull" | "issue"; number: number }
-  | { kind: "pulls" | "issues" | "history" | "reflog" | "compare" | "work" };
+  | { kind: ListName };
 
 /**
  * `root` is the project's root even for a file in a submodule, whose target has the submodule's folder: pages are

@@ -9,9 +9,16 @@
  * resource of a project that is not on screen is shown over the current one until the user goes back or switches.
  */
 
+import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
 import { mountDiff } from "@srctool/graft-diff/view";
 import { GraphPanel } from "@srctool/graft-graph/panel";
+import { historyPage } from "@srctool/graft-history/page";
+import { IssuePanel } from "@srctool/graft-issue/page";
+import { issuesPage } from "@srctool/graft-issues/page";
+import { PullPanel } from "@srctool/graft-pull/page";
+import { pullsPage } from "@srctool/graft-pulls/page";
+import { reflogPage } from "@srctool/graft-reflog/page";
 import {
   button,
   el,
@@ -23,19 +30,30 @@ import {
   type Target,
   type ViewHost,
 } from "@srctool/graft-shared";
-import { routeOf } from "./route.ts";
+import { WorkPanel } from "@srctool/graft-work/page";
+import { type Page, routeOf } from "./route.ts";
 
 /** A diff that is open over the graph, and where its cursor was when it was last on screen. */
-interface Open {
+interface OpenDiff {
   target: Target;
   cursor: number;
+}
+
+/** What is open over the graph. */
+type Open = OpenDiff | { page: Exclude<Page, { kind: "graph" } | { kind: "diff" }> };
+
+/** A page that is not a diff: it listens only while it is drawn, and keeps what it has read while it is not. */
+interface Panel {
+  attach(element: HTMLElement): void;
+  detach(): void;
+  look(minAge?: number): void;
 }
 
 export interface SavedState {
   selected?: string | null;
   mode?: Mode;
   views?: Record<string, FileView>;
-  /** The projects with a diff open, by root. */
+  /** The projects with a page open, by root. */
   pages?: Array<[string, Open]>;
 }
 
@@ -47,6 +65,10 @@ export class Shell {
   readonly #over: HTMLElement;
   readonly #graphPage = el("div", { class: "graph" });
   readonly #diffPage = el("div", { class: "diff" });
+  readonly #otherPage = el("div", { class: "page" });
+  /** Pages already read, by root and page: going back to one shows it as it was. */
+  readonly #others = new Map<string, Panel>();
+  #other: Panel | null = null;
   readonly #empty = el("p", { class: "no-project", text: "No project is open. Open a folder to see its history." });
   /** A panel for every project shown, by root: switching back finds the selection where it was left. */
   readonly #panels = new Map<string, GraphPanel>();
@@ -66,7 +88,7 @@ export class Shell {
     const crumbs = el("nav", { class: "crumbs", attrs: { "aria-label": "Breadcrumb" } }, [
       button("History ›", "History ›", () => this.back()),
     ]);
-    this.#over = el("div", { class: "over", attrs: { hidden: "" } }, [crumbs, this.#diffPage]);
+    this.#over = el("div", { class: "over", attrs: { hidden: "" } }, [crumbs, this.#diffPage, this.#otherPage]);
     app.replaceChildren(this.#graphPage, this.#over, this.#empty);
     mountDiff(this.#diffPage, this.#diff, {
       // A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
@@ -78,7 +100,7 @@ export class Shell {
     // moved, which an edit inside an already changed file doesn't do, so this also listens to the host's `fs.changed`.
     for (const topic of [STATUS_CHANGED, "fs.changed"]) {
       onHostEvent(host, topic, (payload) => {
-        if (rootOf(payload) === this.#drawn?.target.root) this.#reloadDiff();
+        if (rootOf(payload) === this.#drawnDiff?.target.root) this.#reloadDiff();
       });
     }
     window.addEventListener("focus", () => this.#reloadDiff());
@@ -86,7 +108,7 @@ export class Shell {
     window.addEventListener(
       "keydown",
       (event) => {
-        if (event.key !== "Escape" || !this.#drawn || this.#diff.state.selected.size > 0) return;
+        if (event.key !== "Escape" || !this.#drawnDiff || this.#diff.state.selected.size > 0) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         event.preventDefault();
         event.stopPropagation();
@@ -94,6 +116,17 @@ export class Shell {
       },
       { capture: true },
     );
+    // Other pages: after their own handlers, and never out of a field or a dialog being filled in.
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !this.#other || event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, dialog")) return;
+      this.back();
+    });
+  }
+
+  /** The project on screen. */
+  get root(): string | null {
+    return this.#root;
   }
 
   /** The active project changed, or was found. */
@@ -125,9 +158,11 @@ export class Shell {
   async open(uris: string[]): Promise<boolean> {
     for (const uri of uris) {
       const route = routeOf(uri);
-      if (!route || !("page" in route) || route.page.kind !== "diff") continue;
+      if (!route || !("page" in route)) continue;
       this.#keepCursor();
-      this.#pages.set(route.root, { target: route.page.target, cursor: 0 });
+      const { page } = route;
+      if (page.kind === "graph") this.#pages.delete(route.root);
+      else this.#pages.set(route.root, page.kind === "diff" ? { target: page.target, cursor: 0 } : { page });
       this.#peek = route.root === this.#root ? null : route.root;
       await this.#render();
       return true;
@@ -147,6 +182,7 @@ export class Shell {
 
   look(): void {
     this.#shown?.look();
+    this.#other?.look(500);
     this.#reloadDiff();
   }
 
@@ -178,12 +214,52 @@ export class Shell {
     await panel.store.selectHash(hash);
   }
 
+  get #drawnDiff(): OpenDiff | null {
+    return this.#drawn && "target" in this.#drawn ? this.#drawn : null;
+  }
+
   #keepCursor(): void {
-    if (this.#drawn) this.#drawn.cursor = this.#diff.state.cursor;
+    const diff = this.#drawnDiff;
+    if (diff) diff.cursor = this.#diff.state.cursor;
   }
 
   #reloadDiff(): void {
-    if (this.#drawn && this.#diff.state.phase === "ready") void this.#diff.reload();
+    if (this.#drawnDiff && this.#diff.state.phase === "ready") void this.#diff.reload();
+  }
+
+  #panel(root: string, page: Exclude<Page, { kind: "graph" } | { kind: "diff" }>): Panel {
+    const key = `${root}|${page.kind}|${"number" in page ? page.number : ""}`;
+    let panel = this.#others.get(key);
+    if (panel) return panel;
+    const host = this.#host;
+    const sidecar = this.#sidecar;
+    const openExternal = (url: string) => {
+      host.request("openers.open", { uri: url, target: "system" }).catch(() => {});
+    };
+    switch (page.kind) {
+      case "pull":
+        panel = new PullPanel(host, sidecar, root, page.number, {
+          openExternal,
+          openIssue: (number) => void this.open([`${root}?issue=${number}`]),
+        });
+        break;
+      case "issue":
+        panel = new IssuePanel(host, sidecar, root, page.number, { openExternal });
+        break;
+      case "work":
+        panel = new WorkPanel(host, sidecar, () => root);
+        break;
+      default:
+        panel = {
+          pulls: pullsPage,
+          issues: issuesPage,
+          history: historyPage,
+          reflog: reflogPage,
+          compare: comparePage,
+        }[page.kind](host, sidecar, root);
+    }
+    this.#others.set(key, panel);
+    return panel;
   }
 
   async #render(): Promise<void> {
@@ -192,8 +268,19 @@ export class Shell {
     this.#over.hidden = !open;
     this.#graphPage.classList.toggle("behind", open !== null || this.#root === null);
     this.#empty.hidden = open !== null || this.#root !== null;
+    this.#diffPage.hidden = !!open && !("target" in open);
+    this.#otherPage.hidden = !open || "target" in open;
     if (open === this.#drawn) return;
     this.#drawn = open;
-    if (open) await this.#diff.show(open.target, open.cursor);
+    this.#other?.detach();
+    this.#other = null;
+    if (!open) return;
+    if ("target" in open) return this.#diff.show(open.target, open.cursor);
+    this.#other = this.#panel(root as string, open.page);
+    // A fresh element for each page: what one panel drew is never seen under another.
+    // The class the view's own page gives its root, which its styles go by.
+    const element = el("div", { class: open.page.kind === "issue" ? "pull issue" : open.page.kind });
+    this.#otherPage.replaceChildren(element);
+    this.#other.attach(element);
   }
 }

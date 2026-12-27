@@ -43,124 +43,6 @@ part = "graft"
 title = "Source control"
 entry = "views/changes/dist/companion.html"
 
-# The diff view: one file's changes, unified or side by side, with staging by hunk and by line (S1-11).
-[[contributes.views]]
-id = "diff"
-part = "graft"
-area = "main"
-entry = "views/diff/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "diff"
-part = "graft"
-view = "diff"
-title = "Diff"
-
-# The pull requests view: a repository's pull requests on GitHub, read only (S1b-11).
-[[contributes.views]]
-id = "pulls"
-part = "graft"
-area = "main"
-entry = "views/pulls/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "pulls"
-part = "graft"
-view = "pulls"
-title = "Pull requests"
-
-# The pull request view: one pull request, laid out like GitHub's page in Graft's style, read only (S1b-12). The
-# list opens it: `openers.open` with croft://local/<id>/?pull=<number>.
-[[contributes.views]]
-id = "pull"
-part = "graft"
-area = "main"
-entry = "views/pull/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "pull"
-part = "graft"
-view = "pull"
-title = "Pull request"
-
-# The issues view and the issue view: a repository's issues on GitHub, read only (S1b-14). The list opens an issue:
-# `openers.open` with croft://local/<id>/?issue=<number>.
-[[contributes.views]]
-id = "issues"
-part = "graft"
-area = "main"
-entry = "views/issues/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "issues"
-part = "graft"
-view = "issues"
-title = "Issues"
-
-[[contributes.views]]
-id = "issue"
-part = "graft"
-area = "main"
-entry = "views/issue/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "issue"
-part = "graft"
-view = "issue"
-title = "Issue"
-
-# My Work (S5): what needs the user across repositories, and the unread notifications.
-[[contributes.views]]
-id = "work"
-part = "graft"
-area = "main"
-entry = "views/work/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "work"
-part = "graft"
-view = "work"
-title = "My Work"
-
-# Local history (S2): the snapshots of the working tree, what differs from one, and restoring it.
-[[contributes.views]]
-id = "history"
-part = "graft"
-area = "main"
-entry = "views/history/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "history"
-part = "graft"
-view = "history"
-title = "Local history"
-
-# The reflog (S2): where HEAD and the branches have been, the commits nothing points to, and the ways back.
-[[contributes.views]]
-id = "reflog"
-part = "graft"
-area = "main"
-entry = "views/reflog/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "reflog"
-part = "graft"
-view = "reflog"
-title = "Reflog"
-
-# Compare branches (S2): what each side has that the other doesn't, and whether they would merge.
-[[contributes.views]]
-id = "compare"
-part = "graft"
-area = "main"
-entry = "views/compare/dist/index.html"
-
-[[contributes.viewTypes]]
-id = "compare"
-part = "graft"
-view = "compare"
-title = "Compare"
-
 # The main view (S2b): the commit graph with the selected commit's details beside it (S1-14), and what opens over it.
 # Croft doesn't show a view the layout leaves out, so what Graft opens is a page of this one view.
 [[contributes.views]]
@@ -286,7 +168,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "pull"
-view = "pull"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -294,7 +176,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "issue"
-view = "issue"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -302,7 +184,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "pulls"
-view = "pulls"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -310,7 +192,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "issues"
-view = "issues"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -318,7 +200,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "history"
-view = "history"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -326,7 +208,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "reflog"
-view = "reflog"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -334,7 +216,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "compare"
-view = "compare"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"
@@ -350,7 +232,7 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "work"
-view = "work"
+view = "workbench"
 patterns = ["*"]
 rank = -10
 access = "read"

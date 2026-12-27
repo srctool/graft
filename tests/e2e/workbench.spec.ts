@@ -174,12 +174,34 @@ test("an open diff comes back with the frame", async ({ page }) => {
   }
 });
 
-test("the workbench leaves what it has no page for to the next opener", async ({ page }) => {
+test("every command and resource opens as a page of the main view, and goes back to the graph", async ({ page }) => {
   const host = await startShell(page, repoWithHistory(1));
   try {
-    const { commits } = views(page);
+    const { commits, back, workbench } = views(page);
     await expect(commits).toBeVisible();
-    expect(await host.openUri("croft://local/p/?pull=1")).toBe("pull");
+    const pages = [
+      ["pulls", workbench.getByRole("heading", { name: "Sign in to GitHub" })],
+      ["issues", workbench.getByRole("heading", { name: "Sign in to GitHub" })],
+      ["work", workbench.getByRole("button", { name: "Read My Work again" })],
+      ["localHistory", workbench.locator(".page > .history")],
+      ["reflog", workbench.locator(".page > .reflog")],
+      ["compare", workbench.locator(".page > .compare")],
+    ] as const;
+    for (const [command, content] of pages) {
+      await host.runCommand(`srctool.graft.${command}`);
+      await expect(content).toBeVisible();
+      await expect(commits).toBeHidden();
+      await back.click();
+      await expect(commits).toBeVisible();
+      await expect(content).toBeHidden();
+    }
+    // The first opener takes it: all of them hand to the one view.
+    await host.openUri("croft://local/p/?pull=1");
+    await expect(workbench.locator(".page > .pull:not(.issue)")).toBeVisible();
+    await back.click();
+    await host.openUri("croft://local/p/?issue=1");
+    await expect(workbench.locator(".page > .issue")).toBeVisible();
+    await back.click();
     await expect(commits).toBeVisible();
   } finally {
     await host.close();

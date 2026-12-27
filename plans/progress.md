@@ -336,3 +336,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 
 - Menu and companion fixes (2026-12-27, asked by the author): `sprout.toml` gains `[workbench]` (Croft's `has_workbench` lists a companion-only sprout without it, ADR-54); the companion drops the sync bar and the tools beyond Stash, Shelve and Changelists (#330, "changed files only"). Not checked on a real Croft.
 - Ruling (#330): Stage all, Unstage all, Refresh and the other dialogs leave the companion; ticks, polling and Graft's own window cover them. Cost if wrong: put a button back.
+- S2b-2 (every page in the workbench, 2026-12-27): each view's panel is in a `page.ts`/`panel.ts` that the standalone page and the workbench share; every opener but `review` hands to `workbench`; only `changes` and `workbench` are declared views; commands are answered by the workbench (and by the companion). Not checked on a real Croft.
+- Ruling (S2b-2): the standalone pages stay built until task 7, so their specs run unchanged. Cost if wrong: unused bundles until then.
