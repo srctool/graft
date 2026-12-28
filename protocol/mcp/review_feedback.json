@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_review_feedback",
+  "description": "The review comments not yet handled, for one branch or all of them.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Only comments on this branch."
+    }
+  },
+  "additionalProperties": false
+}

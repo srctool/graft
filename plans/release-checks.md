@@ -2,6 +2,29 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
+## v0.3.0 (S2b and S6 to S8)
+
+- Left panel: it sits beside the history, stays usable at the side area's narrowest width, and clicking a branch selects its commit (the two views talk through `events.publish`, tried only in the fake shell).
+- Left panel: with your own GitHub account, Pull Requests and Issues fill in, a pull request's summary shows its checks, and submodules and worktrees of a real repository are listed (tried only on recorded data).
+- Left panel: Solo, Hide and Pin from a branch's menu (right click) work inside Croft, the history's own Branches list shows the same, and pins are still there after a restart.
+- Three panels in Croft: `F6` moves between them in order; each view has its empty, loading and error states; note the memory the two views use against the 40 MB the manifest asks for.
+- Croft with Tend, Farmhand and Graft on: Graft is in the floating menu as a sprout; focusing it shows Graft's own layout.
+- The companion beside Tend shows the changed files with three buttons (Stash, Shelve, Changelists) and the commit box; **Commit and Push** still pushes, and a failed push says why.
+- Changes: click a changed file. Its diff shows in the History panel under "History ›". 0.1.0 is expected to show nothing here; this was found only in the fake shell.
+- From that diff, use "History ›" or `Escape`: the graph comes back with the same commit selected and the same scroll position.
+- Update from 0.1.0 with Graft already open in a project: the History panel appears where the graph was (the view was renamed from `graph` to `workbench`, so a saved layout may still name the old one).
+- With two projects: each keeps its own page when you switch between them.
+- Agents (S6): in a real Croft, **New agent task**, copy the launch command and run it in a terminal; **Open as project** (Croft asks first); paste **Copy feedback** to the agent; review, commit and **Merge into base**, then **Discard**.
+- CI (S6): on a real repository, open **Graft: CI runs**; **Re-run failed jobs**, **Cancel** a run, **Run workflow** on one with inputs, approve a fork run or a deployment if you have one (the token needs write access to Actions), and open **Full log**.
+- Stacks (S6): on a real repository, make a stack of two or three branches, **Submit**, squash-merge the bottom pull request on GitHub, then **Delete merged branch**, **Sync** and **Submit** again.
+- Fixup (S6): on a branch with a few commits, stage edits and **Absorb**, check the preview, then **Undo**; try **Amend into** and **Reword** on a commit that is already pushed.
+- Agent tools (S6): from an agent connected to Croft, ask it to shelve, list shelves and unshelve, then to restore a file from Local History; check Croft asks before the first write.
+- Bisect (S7): on a real repository, find a commit with **Bisect**; open the temporary folder it names and try `git bisect run` there, then **Finish**.
+- Patches (S7): save a range as a patch, apply it in another clone as commits; fetch a pull request’s patch by its address.
+- Config (S7): open **Config…** on your own machine: check the scopes and includes read right, change a global value, and confirm the Graft block in `~/.gitconfig` is unchanged.
+- **History rewriting (S7), not run against the real tool:** install `git filter-repo`, and on a throwaway clone remove a path, replace a text, change an author and extract a folder; check `origin` is still there, the files match the new commits, and **Restore** brings everything back.
+- **Project boards (S8), not run against GitHub:** open **Graft: Project boards** with a token without `read:project` (the page should say what to run), then run `gh auth refresh -s read:project`, sign in again and compare a board with the one on github.com.
+
 ## v0.2.0 (S1c to S5)
 
 - Croft shows the new permissions on update: `~/.gitconfig`, `~/.config/graft`, `~/.ssh`, and running `ssh`, `ssh-keygen`, `ssh-add`, `ssh-keyscan`.

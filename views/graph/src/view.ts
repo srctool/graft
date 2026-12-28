@@ -9,7 +9,7 @@
  * pointer and screen readers use, and it can't disagree with the picture because both come from the same rows.
  */
 
-import type { BranchesResult, DetailsResult, Rewrite } from "@srctool/graft-protocol";
+import type { BranchesResult, CommitFile, DetailsResult, Rewrite } from "@srctool/graft-protocol";
 import { button, el } from "@srctool/graft-shared";
 import type { Actions } from "./actions.ts";
 import { draw, readTheme } from "./draw.ts";
@@ -27,6 +27,18 @@ import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
 import { filterOf, type GraphStore, type Problem, type State } from "./store.ts";
 import { mountToolbar } from "./toolbar.ts";
 
+/** The working tree's changes, for the row above the history. */
+export interface Wip {
+  files(): number;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface GraphHooks {
+  wip?: Wip;
+  /** A changed file of the commit on screen was chosen. */
+  openFile?: (file: CommitFile, commit: string) => void;
+}
+
 /** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
 function rewriteText({ branch, was, now, dropped }: Rewrite): string {
   const commits = dropped === 1 ? "1 commit" : `${dropped} commits`;
@@ -41,6 +53,7 @@ export function mountGraph(
   showReflog?: () => void,
   compare?: () => void,
   actions?: Actions,
+  hooks: GraphHooks = {},
 ): { page: () => number; dispose: () => void } {
   const bar = el("div", { class: "graph-bar" });
   const banner = el("div", { class: "rewrites" });
@@ -75,10 +88,20 @@ export function mountGraph(
   });
   scroller.append(spacer);
   const viewport = el("div", { class: "viewport" }, [canvas, scroller]);
+  const wip = el("button", { class: "wip", attrs: { type: "button", hidden: "" } });
+  const showWip = () => {
+    const files = hooks.wip?.files() ?? 0;
+    wip.hidden = files === 0;
+    wip.textContent = `// WIP (${files} ${files === 1 ? "file" : "files"})`;
+    wip.setAttribute("aria-pressed", String(store.state.selected === null));
+  };
+  const selectWip = () => void store.select(null);
+  wip.addEventListener("click", selectWip);
   const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [
     bar,
     banner,
     status,
+    wip,
     viewport,
   ]);
   const aside = el("aside", { class: "details", attrs: { "aria-label": "Commit details" } });
@@ -117,6 +140,7 @@ export function mountGraph(
 
   function render(): void {
     const state = store.state;
+    showWip();
     renderStatus(state);
     announce(state);
     spacer.style.height = `${state.total * ROW_H}px`;
@@ -150,7 +174,7 @@ export function mountGraph(
           spacer.append(node);
           options.set(i, node);
         }
-        const label = rowLabel(row, state.pulls);
+        const label = rowLabel(row, state.pulls, state.checks.get(row.hash));
         if (node.getAttribute("aria-label") !== label) {
           node.setAttribute("aria-label", label);
           node.textContent = label;
@@ -224,7 +248,7 @@ export function mountGraph(
       aside.append(problemBlock("The commit couldn't be read.", d.problem, () => void store.retryDetails()));
     } else {
       if (actions) aside.append(actions.node);
-      aside.append(...detailsNodes(d.commit));
+      aside.append(...detailsNodes(d.commit, hooks.openFile));
     }
   }
 
@@ -244,8 +268,21 @@ export function mountGraph(
     const move = moves[event.key];
     if (!move || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
+    // Above the first commit is the WIP row, when there is one.
+    if (move === "previous" && store.state.selected === 0 && !wip.hidden) {
+      selectWip();
+      wip.focus();
+      return;
+    }
     void store.move(move);
   });
+  wip.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown") return;
+    event.preventDefault();
+    scroller.focus();
+    void store.move("first");
+  });
+  const stopWip = hooks.wip?.subscribe(schedule);
   const observer = new ResizeObserver(resize);
   observer.observe(scroller);
 
@@ -265,6 +302,7 @@ export function mountGraph(
       observer.disconnect();
       unsubscribe();
       stopBar?.();
+      stopWip?.();
     },
   };
 }
@@ -273,7 +311,7 @@ function section(title: string, ...nodes: Node[]): HTMLElement {
   return el("section", { class: "block" }, [el("h3", { text: title }), ...nodes]);
 }
 
-function detailsNodes(c: DetailsResult): HTMLElement[] {
+function detailsNodes(c: DetailsResult, openFile?: GraphHooks["openFile"]): HTMLElement[] {
   const out: HTMLElement[] = [];
   const body = c.message.startsWith(c.subject) ? c.message.slice(c.subject.length).replace(/^\n+/, "") : c.message;
   out.push(el("h2", { class: "subject", text: c.subject || "(no message)" }));
@@ -312,6 +350,12 @@ function detailsNodes(c: DetailsResult): HTMLElement[] {
       }),
       el("span", { class: "counts", text: countsText(f), attrs: { "aria-hidden": "true" } }),
     ]);
+    if (openFile) {
+      const open = el("button", { class: "file", attrs: { type: "button", "aria-label": `Open ${f.path}` } });
+      open.append(...li.childNodes);
+      open.addEventListener("click", () => openFile(f, c.id));
+      li.append(open);
+    }
     list.append(li);
   }
   out.push(

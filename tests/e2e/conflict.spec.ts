@@ -47,6 +47,8 @@ test("a conflict is resolved in the merge editor and another with one side", asy
     await diff.getByRole("button", { name: "Mark resolved (Mod+Enter)" }).click();
     await expect(diff.getByRole("status")).toHaveText("Resolved and staged.");
 
+    // The list is drawn again when the resolved file moves to Staged; a row hovered before that loses its buttons.
+    await expect(changes.getByRole("group", { name: "Staged 1", exact: true })).toBeVisible();
     await changes.getByRole("option", { name: /^b\.txt, Conflict/ }).hover();
     await changes.getByRole("button", { name: "Resolve with theirs: b.txt" }).click();
     await expect.poll(() => repo.git("ls-files", "-u")).toBe("");

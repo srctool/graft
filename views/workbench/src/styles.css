@@ -1,0 +1,167 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A page is laid over the graph, which keeps its size and scroll position behind it. The pages' own styles come from
+ * the packages they are in. */
+.workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.workbench > .changes.top {
+  display: block;
+  height: auto;
+  flex: none;
+}
+.area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.area[hidden] {
+  display: none;
+}
+.area > .graph,
+.over {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.area > .graph {
+  grid-template-columns: minmax(0, 1fr) var(--right);
+  grid-template-rows: minmax(0, 1fr);
+}
+.area > .changes.right,
+.area > .summary {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--right);
+  height: auto;
+  border-left: 1px solid var(--g-line);
+}
+.area:not([data-right="changes"]) > .changes.right,
+.area:not([data-right="commit"]) .details,
+.area:not([data-right="summary"]) > .summary,
+.area[data-right="none"] > .divider {
+  display: none;
+}
+.area[data-right="changes"] > .graph .history {
+  margin-right: var(--right);
+}
+.area[data-right="changes"] > .graph {
+  grid-template-columns: minmax(0, 1fr);
+}
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--right) - 3px);
+  width: 6px;
+  cursor: col-resize;
+}
+.divider:focus-visible {
+  background: var(--g-focus);
+}
+.area > .summary {
+  overflow: auto;
+  padding: 8px;
+  background: var(--g-bg);
+  overflow-wrap: anywhere;
+  z-index: 1;
+}
+.summary h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.summary ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.summary li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.summary button {
+  margin-right: 6px;
+}
+.over {
+  display: flex;
+  flex-direction: column;
+  background: var(--g-bg);
+}
+.over[hidden] {
+  display: none;
+}
+/* A diff takes the centre and leaves the right panel; so does any page beside a summary. */
+.area[data-page="diff"] > .over,
+.area[data-right="summary"] > .over {
+  right: var(--right);
+}
+/* Not `display: none`, which would lose the scroll position. */
+.area:not([data-page="graph"]) > .graph .history,
+.area[data-right="none"] > .graph {
+  visibility: hidden;
+}
+.toggle {
+  display: none;
+}
+/* Narrow: the panel waits behind its button. */
+.area.narrow > .toggle {
+  display: block;
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  z-index: 2;
+  background: var(--g-bg);
+}
+.area.narrow[data-right="none"] > .toggle {
+  display: none;
+}
+.area.narrow > .divider,
+.area.narrow:not(.open) > .changes.right,
+.area.narrow:not(.open) > .summary,
+.area.narrow:not(.open) .details {
+  display: none;
+}
+.area.narrow > .graph,
+.area.narrow[data-right="changes"] > .graph {
+  grid-template-columns: minmax(0, 1fr);
+}
+.area.narrow > .graph .history {
+  margin-right: 0;
+}
+.area.narrow[data-page="diff"] > .over,
+.area.narrow[data-right="summary"] > .over {
+  right: 0;
+}
+.area.narrow.open > .changes.right,
+.area.narrow.open > .summary,
+.area.narrow.open .details {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  bottom: 0;
+  width: min(var(--right), 100%);
+  background: var(--g-bg);
+  z-index: 1;
+}
+.crumbs {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--g-line);
+}
+.over > .diff {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.over > .page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.no-project {
+  padding: 12px;
+  color: var(--g-dim);
+}

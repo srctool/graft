@@ -48,6 +48,8 @@ pub const MIN_GIT: (u32, u32) = (2, 38);
 pub enum Operation {
     Merge,
     Rebase,
+    /// `git am`: patches being applied as commits.
+    Am,
     CherryPick,
     Revert,
     Bisect,
@@ -203,7 +205,9 @@ pub fn classify_change(path: &Path, paths: &RepoPaths) -> Change {
 /// The operation in progress, from the markers in the git directory.
 pub fn detect_operation(git_dir: &Path) -> Option<Operation> {
     let has = |name: &str| git_dir.join(name).exists();
-    if has("rebase-merge") || has("rebase-apply") {
+    if has("rebase-apply/applying") {
+        Some(Operation::Am)
+    } else if has("rebase-merge") || has("rebase-apply") {
         Some(Operation::Rebase)
     } else if has("MERGE_HEAD") {
         Some(Operation::Merge)
@@ -580,7 +584,13 @@ impl Session {
             let _ = inner.refresh(Scope::Refs, true);
             // The log is a convenience: when it can't be read or written the action runs all the same.
             let refs = || crate::oplog::read_refs(&inner.runner, &inner.root, &inner.cancel).ok();
-            let before = if action.is_empty() { None } else { refs() };
+            // A bisect moves HEAD about on purpose; its own Abort is the way back, so there is nothing to undo.
+            // A config value can be a secret, and the log keeps the commands it saw.
+            let unlogged = action.is_empty()
+                || action.starts_with("graft.bisect.")
+                || action.starts_with("graft.config.")
+                || action.starts_with("graft.rewrite.");
+            let before = if unlogged { None } else { refs() };
             let result = job(&writer);
             let commands = std::mem::take(&mut *commands.lock().unwrap());
             if let (Some(before), false) = (before, commands.is_empty()) {

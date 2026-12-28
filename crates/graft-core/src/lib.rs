@@ -3,13 +3,17 @@
 
 //! Graft's Git engine. Git is only ever reached through [`git::GitRunner`] (ADR-2).
 
+pub mod agents;
+pub mod bisect;
 pub mod branch;
 pub mod changelists;
 pub mod commit;
 pub mod compare;
+pub mod config;
 pub mod conflict;
 pub mod diff;
 pub mod file;
+pub mod fixup;
 pub mod git;
 pub mod graph;
 pub mod guard;
@@ -18,13 +22,17 @@ pub mod ignore;
 pub mod integrate;
 pub mod log;
 pub mod oplog;
+pub mod patch;
 pub mod profile;
 pub mod queue;
 pub mod reflog;
 pub mod refs;
+pub mod review;
+pub mod rewrite;
 pub mod session;
 pub mod shelf;
 pub mod ssh;
+pub mod stack;
 pub mod stage;
 pub mod stash;
 pub mod status;

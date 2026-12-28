@@ -6,7 +6,7 @@
  * Provider Model's rate for an open pull request); hidden, it reads nothing.
  */
 
-import { onHostEvent, opening, type Sidecar, type ViewHost } from "@srctool/graft-shared";
+import { isMarkdownPath, onHostEvent, opening, type Sidecar, type ViewHost } from "@srctool/graft-shared";
 import { PullStore } from "./store.ts";
 import { mountPull, type PullHooks } from "./view.ts";
 
@@ -35,10 +35,23 @@ export class PullPanel {
     const onFocus = () => this.look(500);
     window.addEventListener("focus", onFocus);
     this.#stop.push(() => window.removeEventListener("focus", onFocus));
+    const onKey = (event: KeyboardEvent) => this.#markdownKey(event);
+    document.addEventListener("keydown", onKey);
+    this.#stop.push(() => document.removeEventListener("keydown", onKey));
     if (this.store.state.phase === "loading") {
       this.#lastRead = Date.now();
       void this.store.load();
     } else this.look(5_000);
+  }
+
+  /** Mod+Alt+M: the next way to read a Markdown file. */
+  #markdownKey(event: KeyboardEvent): void {
+    const store = this.store;
+    if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.key.toLowerCase() !== "m") return;
+    if (store.state.tab !== "files" || !isMarkdownPath(store.selectedFile?.path ?? "")) return;
+    event.preventDefault();
+    const next = { diff: "preview", preview: "changes", changes: "diff" } as const;
+    void store.setFileView(next[store.state.fileView]);
   }
 
   detach(): void {

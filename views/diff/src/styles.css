@@ -36,18 +36,18 @@ body {
     13px / 1.4 system-ui,
     sans-serif;
 }
-.changes {
+.diff .changes {
   display: flex;
   flex-direction: column;
   height: 100vh;
 }
-.toolbar {
+.diff .toolbar {
   display: flex;
   gap: 4px;
   padding: 4px;
   border-bottom: 1px solid var(--g-line);
 }
-.list {
+.diff .list {
   flex: 1;
   overflow: auto;
 }
@@ -65,25 +65,25 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-.list:focus-visible {
+.diff .list:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: -2px;
 }
-.list[aria-busy="true"] {
+.diff .list[aria-busy="true"] {
   cursor: progress;
 }
-.group-head {
+.diff .group-head {
   padding: 6px 8px 2px;
   font-weight: 600;
 }
-.section-head {
+.diff .section-head {
   padding: 6px 8px 2px;
   color: var(--g-dim);
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.04em;
 }
-.row {
+.diff .row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -92,82 +92,82 @@ button:focus-visible,
   cursor: default;
   white-space: nowrap;
 }
-.row.active {
+.diff .row.active {
   background: var(--g-active);
 }
-.list:focus .row.active {
+.diff .list:focus .row.active {
   outline: 1px solid var(--g-focus);
   outline-offset: -1px;
 }
-.row .name {
+.diff .row .name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.row .dir {
+.diff .row .dir {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--g-dim);
   flex: 1;
   min-width: 0;
 }
-.row .act {
+.diff .row .act {
   visibility: hidden;
   padding: 0 6px;
   line-height: 18px;
 }
-.row:hover .act,
-.row.active .act {
+.diff .row:hover .act,
+.diff .row.active .act {
   visibility: visible;
 }
-.letter {
+.diff .letter {
   width: 14px;
   text-align: center;
   font:
     600 11px / 1 ui-monospace,
     monospace;
 }
-.letter-M,
-.letter-T {
+.diff .letter-M,
+.diff .letter-T {
   color: var(--g-mod);
 }
-.letter-A,
-.letter-C {
+.diff .letter-A,
+.diff .letter-C {
   color: var(--g-add);
 }
-.letter-D {
+.diff .letter-D {
   color: var(--g-del);
 }
-.letter-R,
-.letter-q {
+.diff .letter-R,
+.diff .letter-q {
   color: var(--g-new);
 }
-.letter-U {
+.diff .letter-U {
   color: var(--g-conflict);
 }
-.empty,
-.problem {
+.diff .empty,
+.diff .problem {
   margin: 12px 8px;
   color: var(--g-dim);
 }
-.problem {
+.diff .problem {
   color: var(--g-fg);
   border: 1px solid var(--g-del);
   border-radius: 4px;
   padding: 6px 8px;
   margin: 6px 8px;
 }
-.problem p {
+.diff .problem p {
   margin: 0 0 4px;
 }
-.problem .code {
+.diff .problem .code {
   font-family: ui-monospace, monospace;
   color: var(--g-dim);
 }
-.problem .actions {
+.diff .problem .actions {
   display: flex;
   gap: 4px;
 }
-.problem .output {
+.diff .problem .output {
   white-space: pre-wrap;
   overflow: auto;
   max-height: 160px;
@@ -175,17 +175,17 @@ button:focus-visible,
   padding: 6px;
   border-radius: 4px;
 }
-.status {
+.diff .status {
   padding: 2px 8px;
   color: var(--g-dim);
   min-height: 18px;
 }
 /* No spinner for under 300 ms: the skeleton fades in only if loading takes longer. */
-.skeleton {
+.diff .skeleton {
   opacity: 0;
   animation: appear 120ms 300ms forwards;
 }
-.skeleton .bar {
+.diff .skeleton .bar {
   display: block;
   height: 10px;
   width: 60%;
@@ -198,7 +198,7 @@ button:focus-visible,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .diff .skeleton {
     animation-duration: 1ms;
   }
 }
@@ -209,14 +209,14 @@ button:focus-visible,
   flex-direction: column;
   height: 100vh;
 }
-.diffbar {
+.diff .diffbar {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--g-line);
 }
-.diffbar .title {
+.diff .diffbar .title {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -224,21 +224,21 @@ button:focus-visible,
   min-width: 0;
   flex: 1;
 }
-.chip {
+.diff .chip {
   color: var(--g-dim);
   white-space: nowrap;
 }
-.modes {
+.diff .modes {
   display: flex;
 }
-.modes button:first-child {
+.diff .modes button:first-child {
   border-radius: 4px 0 0 4px;
 }
-.modes button:last-child {
+.diff .modes button:last-child {
   border-radius: 0 4px 4px 0;
   border-left: 0;
 }
-.modes button[aria-pressed="true"] {
+.diff .modes button[aria-pressed="true"] {
   background: var(--g-active);
 }
 .diff .row {
@@ -252,7 +252,7 @@ button:focus-visible,
     monospace;
   white-space: pre;
 }
-.row.hunk {
+.diff .row.hunk {
   background: var(--g-active);
   color: var(--g-dim);
   align-items: center;
@@ -260,26 +260,26 @@ button:focus-visible,
   justify-content: space-between;
   height: 24px;
 }
-.row.hunk .head {
+.diff .row.hunk .head {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.row.hunk .hunk-act {
+.diff .row.hunk .hunk-act {
   visibility: hidden;
   font:
     12px system-ui,
     sans-serif;
   padding: 0 6px;
 }
-.row.hunk:hover .hunk-act,
-.row.hunk.active .hunk-act {
+.diff .row.hunk:hover .hunk-act,
+.diff .row.hunk.active .hunk-act {
   visibility: visible;
 }
-.row.picked {
+.diff .row.picked {
   box-shadow: inset 3px 0 0 var(--g-focus);
 }
-.row.picked .cell.added,
-.row.picked .cell.removed {
+.diff .row.picked .cell.added,
+.diff .row.picked .cell.removed {
   filter: saturate(1.6);
 }
 .diff .list .row.active {
@@ -287,66 +287,66 @@ button:focus-visible,
   outline-offset: -1px;
   background: inherit;
 }
-[hidden] {
+.diff [hidden] {
   display: none;
 }
-.preview {
+.diff .preview {
   flex: 1;
   overflow: auto;
   padding: 12px 20px;
 }
-.preview:focus-visible {
+.diff .preview:focus-visible {
   outline: 2px solid var(--g-focus);
   outline-offset: -2px;
 }
-.preview-note {
+.diff .preview-note {
   color: var(--g-dim);
   margin: 0 0 12px;
 }
-.modes.views {
+.diff .modes.views {
   margin-right: 4px;
 }
-.merge,
-.merge-body {
+.diff .merge,
+.diff .merge-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-.merge[hidden],
-.merge .diffbar[hidden] {
+.diff .merge[hidden],
+.diff .merge .diffbar[hidden] {
   display: none;
 }
-.merge h1 {
+.diff .merge h1 {
   margin: 4px 8px;
   font-size: inherit;
 }
-.merge .notice {
+.diff .merge .notice {
   margin: 0 8px;
 }
-.merge .sides {
+.diff .merge .sides {
   display: flex;
   flex: 1;
   gap: 4px;
   min-height: 0;
 }
-.merge .side {
+.diff .merge .side {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
 }
-.merge h2 {
+.diff .merge h2 {
   margin: 0 8px;
   font-size: inherit;
 }
-.merge pre {
+.diff .merge pre {
   flex: 1;
   margin: 0;
   overflow: auto;
   padding: 4px 8px;
 }
-.merge textarea {
+.diff .merge textarea {
   flex: 1;
   font-family: var(--g-mono, monospace);
   background: var(--g-bg);
@@ -354,12 +354,12 @@ button:focus-visible,
   resize: none;
   white-space: pre;
 }
-.screen {
+.diff .screen {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-.screen[hidden] {
+.diff .screen[hidden] {
   display: none;
 }

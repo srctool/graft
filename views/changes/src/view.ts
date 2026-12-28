@@ -23,6 +23,8 @@ export function mountChanges(
   history: () => void = () => {},
   reflog: () => void = () => {},
   tools?: Tools,
+  /** Beside another sprout: the list's own actions only (#330). */
+  companion = false,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -82,6 +84,26 @@ export function mountChanges(
   };
   const shelve = button("Shelve…", "Shelve changes", openShelf);
   shelve.hidden = !tools?.shelf;
+  const fixup = button("Fixup…", "Fixup and absorb", () => {
+    asking = null;
+    tools?.fixup?.(confirm, closeTool);
+  });
+  fixup.hidden = !tools?.fixup;
+  const patches = button("Patches…", "Make or apply a patch", () => {
+    asking = null;
+    tools?.patches?.(confirm, closeTool);
+  });
+  patches.hidden = !tools?.patches;
+  const config = button("Config…", "Edit the git configuration", () => {
+    asking = null;
+    tools?.config?.(confirm, closeTool);
+  });
+  config.hidden = !tools?.config;
+  const rewrite = button("Rewrite history…", "Rewrite history", () => {
+    asking = null;
+    tools?.rewrite?.(confirm, closeTool);
+  });
+  rewrite.hidden = !tools?.rewrite;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -125,24 +147,32 @@ export function mountChanges(
   };
   host.ownerDocument.addEventListener("keydown", shortcuts);
   toolbar.append(
-    undo,
-    redo,
-    edit,
-    manage,
-    stash,
-    shelve,
-    worktrees,
-    submodules,
-    profile,
-    ssh,
-    clean,
-    refresh,
-    stageAll,
-    unstageAll,
-    mode,
-    newList,
-    button("Local history", "Local history", history),
-    button("Reflog", "Reflog", reflog),
+    ...(companion
+      ? [stash, shelve, mode, newList]
+      : [
+          undo,
+          redo,
+          edit,
+          manage,
+          stash,
+          shelve,
+          fixup,
+          patches,
+          config,
+          rewrite,
+          worktrees,
+          submodules,
+          profile,
+          ssh,
+          clean,
+          refresh,
+          stageAll,
+          unstageAll,
+          mode,
+          newList,
+          button("Local history", "Local history", history),
+          button("Reflog", "Reflog", reflog),
+        ]),
   );
   /** The row "Discard" asks about. */
   let asking: string | null = null;

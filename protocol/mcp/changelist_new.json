@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_changelist_new",
+  "description": "Makes a changelist. Changelists are turned on for the project if they were off.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Its name."
+    },
+    "description": {
+      "type": "string"
+    }
+  },
+  "required": ["name"],
+  "additionalProperties": false
+}

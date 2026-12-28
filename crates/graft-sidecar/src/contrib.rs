@@ -35,6 +35,7 @@ pub fn branch_item(snapshot: &Snapshot) -> (String, String) {
         let word = match operation {
             Operation::Merge => "merging",
             Operation::Rebase => "rebasing",
+            Operation::Am => "applying patches",
             Operation::CherryPick => "cherry-picking",
             Operation::Revert => "reverting",
             Operation::Bisect => "bisecting",

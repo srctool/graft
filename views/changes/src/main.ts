@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { hostSidecar, ProjectContext, parseReviewUri, ViewHost } from "@srctool/graft-shared";
-import { commandUri } from "./commands.ts";
+import { commandUri, hostSidecar, ProjectContext, parseReviewUri, ViewHost } from "@srctool/graft-shared";
 import { ProjectPanel } from "./panel.ts";
 import "./styles.css";
 
@@ -47,12 +46,14 @@ function show(project: { root: string } | null): void {
   shown = panel;
 }
 
-// A command from the palette or the menu. It opens on the project on screen; without one there is nothing to open.
-host.handle("commands.execute", (params) => {
-  const uri = shown && commandUri((params as { id: string }).id, shown.root);
-  if (uri) void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
-  return null;
-});
+// The workbench answers commands; beside another sprout it may not be open, so the companion answers too.
+if (companion) {
+  host.handle("commands.execute", (params) => {
+    const uri = shown && commandUri((params as { id: string }).id, shown.root);
+    if (uri) void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    return null;
+  });
+}
 
 async function start(): Promise<void> {
   context.subscribe((change) => show(change.project));

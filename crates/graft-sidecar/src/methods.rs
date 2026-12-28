@@ -19,7 +19,7 @@ use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
 use graft_core::file::{read_file_bytes, read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
-use graft_core::guard::{check_staged, GuardConfig, Severity};
+use graft_core::guard::{check_range, check_staged, GuardConfig, Severity};
 use graft_core::history::{self, History};
 use graft_core::log::{
     lay_out, read_details, read_first_parent_log, read_log, search_log, CommitRow, LogScope,
@@ -27,7 +27,7 @@ use graft_core::log::{
 };
 use graft_core::session::{detect_operation, RepoPaths, Session, Writer};
 use graft_core::shelf::Shelves;
-use graft_core::stage::{apply_selection, Direction, Selection};
+use graft_core::stage::{apply_selection, revert_selection, Direction, Selection, StageError};
 use graft_core::stash::Stashes;
 use graft_core::status::{read_status, StatusOptions};
 use graft_core::sync::{
@@ -130,6 +130,9 @@ fn file_source(side: Side) -> Result<FileSource, RpcError> {
         Side::Name(name) if name == "worktree" => FileSource::Worktree,
         Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
         Side::Commit { commit } => FileSource::Commit(plain_name(&commit)?),
+        Side::Since { .. } => {
+            return Err(RpcError::params("side is index, worktree or { commit }"))
+        }
     })
 }
 
@@ -292,6 +295,12 @@ impl Server {
             "graft.ssh.test" => self.ssh_test(parse(params)?).await,
             "graft.ssh.scan" => self.ssh_scan(parse(params)?).await,
             "graft.ssh.trust" => self.ssh_trust(parse(params)?).await,
+            "graft.agents.list" => self.agents_list(parse(params)?, &ctx).await,
+            "graft.hunk.revert" => self.hunk_revert(parse(params)?, &ctx).await,
+            "graft.review.list" => self.review_list(parse(params)?, &ctx).await,
+            "graft.review.add" => self.review_add(parse(params)?, &ctx).await,
+            "graft.review.resolve" => self.review_resolve(parse(params)?, &ctx).await,
+            "graft.agents.new" => self.agents_new(parse(params)?, &ctx).await,
             "graft.worktree.details" => self.worktree_details(parse(params)?, &ctx).await,
             "graft.worktree.add" => self.worktree_add(parse(params)?, &ctx).await,
             "graft.worktree.move" => self.worktree_move(parse(params)?, &ctx).await,
@@ -380,6 +389,48 @@ impl Server {
             "graft.pulls.checks" => self.pulls_checks(parse(params)?, &ctx).await,
             "graft.issues.list" => self.issues_list(parse(params)?, &ctx).await,
             "graft.issues.get" => self.issues_get(parse(params)?, &ctx).await,
+            "graft.pipelines.list" => self.pipelines_list(parse(params)?, &ctx).await,
+            "graft.pipelines.get" => self.pipelines_get(parse(params)?, &ctx).await,
+            "graft.pipelines.act" => self.pipelines_act(parse(params)?, &ctx).await,
+            "graft.pipelines.inputs" => self.pipelines_inputs(parse(params)?, &ctx).await,
+            "graft.pipelines.dispatch" => self.pipelines_dispatch(parse(params)?, &ctx).await,
+            "graft.pipelines.states" => self.pipelines_states(parse(params)?, &ctx).await,
+            "graft.stack.list" => self.stack_list(parse(params)?, &ctx).await,
+            "graft.stack.new" => self.stack_new(parse(params)?, &ctx).await,
+            "graft.stack.parent" => self.stack_parent(parse(params)?, &ctx).await,
+            "graft.stack.restack" => self.stack_restack(parse(params)?, &ctx).await,
+            "graft.stack.sync" => self.stack_sync(parse(params)?, &ctx).await,
+            "graft.stack.push" => self.stack_push(parse(params)?, &ctx).await,
+            "graft.stack.remove" => self.stack_remove(parse(params)?, &ctx).await,
+            "graft.stack.pulls" => self.stack_pulls(parse(params)?, &ctx).await,
+            "graft.stack.submit" => self.stack_submit(parse(params)?, &ctx).await,
+            "graft.fixup.commits" => self.fixup_commits(parse(params)?, &ctx).await,
+            "graft.fixup.commit" => self.fixup_commit(parse(params)?, &ctx).await,
+            "graft.fixup.squash" => self.fixup_squash(parse(params)?, &ctx).await,
+            "graft.absorb.plan" => self.absorb_plan(parse(params)?, &ctx).await,
+            "graft.absorb.run" => self.absorb_run(parse(params)?, &ctx).await,
+            "graft.bisect.state" => self.bisect_state(parse(params)?, &ctx).await,
+            "graft.bisect.start" => self.bisect_start(parse(params)?, &ctx).await,
+            "graft.bisect.mark" => self.bisect_mark(parse(params)?, &ctx).await,
+            "graft.bisect.reset" => self.bisect_reset(parse(params)?, &ctx).await,
+            "graft.bisect.replay" => self.bisect_replay(parse(params)?, &ctx).await,
+            "graft.patch.create" => self.patch_create(parse(params)?, &ctx).await,
+            "graft.patch.preview" => self.patch_preview(parse(params)?, &ctx).await,
+            "graft.patch.apply" => self.patch_apply(parse(params)?, &ctx).await,
+            "graft.patch.fetch" => self.patch_fetch(parse(params)?, &ctx).await,
+            "graft.config.list" => self.config_list(parse(params)?, &ctx).await,
+            "graft.config.set" => self.config_set(parse(params)?, &ctx).await,
+            "graft.config.unset" => self.config_unset(parse(params)?, &ctx).await,
+            "graft.config.attributes" => self.config_attributes(parse(params)?, &ctx).await,
+            "graft.config.hooks" => self.config_hooks(parse(params)?, &ctx).await,
+            "graft.rewrite.state" => self.rewrite_state(parse(params)?, &ctx).await,
+            "graft.rewrite.preview" => self.rewrite_preview(parse(params)?, &ctx).await,
+            "graft.rewrite.run" => self.rewrite_run(parse(params)?, &ctx).await,
+            "graft.rewrite.restore" => self.rewrite_restore(parse(params)?, &ctx).await,
+            "graft.rewrite.forget" => self.rewrite_forget(parse(params)?, &ctx).await,
+            "graft.rewrite.extract" => self.rewrite_extract(parse(params)?, &ctx).await,
+            "graft.projects.list" => self.projects_list(parse(params)?, &ctx).await,
+            "graft.projects.board" => self.projects_board(parse(params)?, &ctx).await,
             "graft.hosting.file" => self.hosting_file(parse(params)?, &ctx).await,
             "providers.call" => self.provide(parse(params)?, &ctx).await,
             "mcp.call" => self.mcp_call(parse(params)?, &ctx).await,
@@ -500,6 +551,10 @@ impl Server {
             Side::Name(name) if name == "worktree" => DiffTarget::Unstaged,
             Side::Name(_) => return Err(RpcError::params("side is index, worktree or { commit }")),
             Side::Commit { commit } => DiffTarget::Commit(plain_name(&commit)?),
+            Side::Since { since } => DiffTarget::Between {
+                from: plain_name(&since)?,
+                to: "HEAD".to_owned(),
+            },
         };
         let options = DiffOptions {
             context_lines: p.context,
@@ -672,21 +727,42 @@ impl Server {
         p: GuardParams,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
-        if p.scope != "staged" {
-            return Err(RpcError::params(
-                "scope is staged (push waits for the sync guards)",
-            ));
-        }
+        let range = match (p.scope.as_str(), p.range) {
+            ("staged", None) => None,
+            ("range", Some(range)) => {
+                let (from, to) = range
+                    .split_once("..")
+                    .map(|(from, to)| (from.to_owned(), to.trim_start_matches('.').to_owned()))
+                    .filter(|(from, to)| {
+                        [from, to]
+                            .iter()
+                            .all(|rev| !rev.is_empty() && !rev.starts_with('-'))
+                    })
+                    .ok_or_else(|| RpcError::params("`range` is two revisions: A..B."))?;
+                Some((from, to))
+            }
+            _ => {
+                return Err(RpcError::params(
+                    "scope is staged, or range with `range` (push waits for the sync guards)",
+                ))
+            }
+        };
         let session = self.session(&p.root)?;
         let allowed: HashSet<String> = p.allow.into_iter().collect();
         read(session, ctx, move |r| {
-            let report = check_staged(
-                r.runner(),
-                r.cwd(),
-                &GuardConfig::default(),
-                &allowed,
-                r.cancel_token(),
-            )?;
+            let config = GuardConfig::default();
+            let report = match range {
+                None => check_staged(r.runner(), r.cwd(), &config, &allowed, r.cancel_token())?,
+                Some((from, to)) => check_range(
+                    r.runner(),
+                    r.cwd(),
+                    &from,
+                    &to,
+                    &config,
+                    &allowed,
+                    r.cancel_token(),
+                )?,
+            };
             Ok(json!({ "findings": findings_json(&report.findings), "blocks": report.blocks() }))
         })
         .await
@@ -958,6 +1034,50 @@ impl Server {
             let history = history(w, &paths);
             history.take("before restore", None)?;
             history.restore(&id, &files)?;
+            Ok(json!({}))
+        })
+        .await
+    }
+
+    /// Rejects one hunk of a review: it leaves the files, after a snapshot.
+    async fn hunk_revert(
+        self: &Arc<Self>,
+        p: HunkRevertParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let session = self.session(&p.root)?;
+        let paths = session.paths().clone();
+        let path = p.path.resolve()?;
+        let hunk = DiffId::from_hex(&p.hunk).ok_or_else(|| RpcError::params("not a hunk id"))?;
+        let target = match p.since {
+            Some(since) => DiffTarget::Between {
+                from: plain_name(&since)?,
+                to: "HEAD".to_owned(),
+            },
+            None => DiffTarget::Unstaged,
+        };
+        write(session, ctx, move |w| {
+            let diff = read_diff(
+                w.runner(),
+                w.cwd(),
+                &target,
+                DiffOptions::default(),
+                std::slice::from_ref(&path),
+                w.cancel_token(),
+            )?;
+            let file = diff
+                .files
+                .iter()
+                .find(|f| f.file.path == path)
+                .ok_or(StageError::UnknownId(hunk))?;
+            history(w, &paths).take("before reject", None)?;
+            revert_selection(
+                w.runner(),
+                w.cwd(),
+                file,
+                &Selection::hunks([hunk]),
+                w.cancel_token(),
+            )?;
             Ok(json!({}))
         })
         .await

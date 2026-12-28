@@ -67,7 +67,9 @@ export function makeRepo(files: Record<string, string>): Repo {
   mkdirSync(home);
   mkdirSync(dir);
   const env = sandboxEnv(home);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" });
+  // A test watches the repository while Graft works in it: its `git status` must not take `index.lock` from Graft.
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: dir, env: { ...env, GIT_OPTIONAL_LOCKS: "0" }, encoding: "utf8" });
   const write = (path: string, content: string) => {
     const full = join(dir, path);
     mkdirSync(dirname(full), { recursive: true });
@@ -563,8 +565,10 @@ export async function startHost(
       );
       return;
     }
-    const prefix = Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
-    const dist = prefix ? VIEWS[prefix] : undefined;
+    // `shell.ts` asks for a view by the path `sprout.toml` names, `/views/<name>/dist/<file>`.
+    const built = /^\/views\/[a-z-]+\/dist\//.exec(url.pathname)?.[0];
+    const prefix = built ?? Object.keys(VIEWS).find((p) => url.pathname.startsWith(p));
+    const dist = built ? join(REPO_ROOT, built.slice(1, -1)) : prefix ? VIEWS[prefix] : undefined;
     const file = dist && prefix ? join(dist, normalize(url.pathname.slice(prefix.length))) : "";
     if (!dist || !file.startsWith(dist + sep) || !existsSync(file)) {
       res.statusCode = 404;

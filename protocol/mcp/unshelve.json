@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_unshelve",
+  "description": "Restores a shelf, or only the named files of it. The shelf is kept.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The shelf's id."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Files, relative to the project."
+    }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}

@@ -63,7 +63,7 @@ pub enum Checkout {
 }
 
 /// A name or revision from a request: never something git could read as an option.
-fn plain(name: &str) -> Result<&str, WorktreeError> {
+pub(crate) fn plain(name: &str) -> Result<&str, WorktreeError> {
     let fine = !name.is_empty() && !name.starts_with('-') && !name.contains(['\0', '\n']);
     fine.then_some(name)
         .ok_or(WorktreeError::Invalid("not a branch or commit name"))

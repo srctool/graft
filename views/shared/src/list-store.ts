@@ -47,6 +47,8 @@ export class ListStore<T> {
   readonly #root: string;
   readonly #listeners = new Set<(state: ListState<T>) => void>();
   #generation = 0;
+  /** The refresh under way, or the last one. */
+  #reading: Promise<void> = Promise.resolve();
   #state: ListState<T> = {
     phase: "loading",
     repo: null,
@@ -119,11 +121,19 @@ export class ListStore<T> {
   /** The first page again, without blanking the list: the one on screen stays until the new one is there. */
   async refresh(): Promise<void> {
     const { phase, repo } = this.#state;
-    if (phase === "loading" || this.#state.refreshing) return;
+    // Not over a page being added: the first page read again would throw the added one away.
+    if (phase === "loading" || this.#state.refreshing || this.#state.loadingMore) return;
+    if (phase === "signedOut") {
+      // A look that finds the user still signed out leaves the form, and what is typed in it, alone.
+      const account = await this.#sidecar.call("graft.hosting.account", { root: this.#root }).catch(() => null);
+      if (account?.signedIn && this.#state.phase === "signedOut") await this.load();
+      return;
+    }
     if (phase !== "ready" || !repo) return void (await this.load());
     const generation = ++this.#generation;
     this.#set({ refreshing: true });
-    await this.#readFirst(generation, true);
+    this.#reading = this.#readFirst(generation, true);
+    await this.#reading;
   }
 
   async #readFirst(generation: number, keep: boolean): Promise<void> {
@@ -159,8 +169,16 @@ export class ListStore<T> {
 
   /** The next page, appended. */
   async more(): Promise<void> {
-    const { repo, listing, scope, next, loadingMore, phase } = this.#state;
-    if (phase !== "ready" || !repo || !next || loadingMore) return;
+    const { repo, listing, scope, loadingMore, phase } = this.#state;
+    if (phase !== "ready" || !repo || !this.#state.next || loadingMore) return;
+    this.#set({ loadingMore: true });
+    // A refresh already under way ends first, and the next page follows what it read.
+    await this.#reading;
+    const next = this.#state.next;
+    if (!next || this.#state.listing !== listing || this.#state.scope !== scope) {
+      this.#set({ loadingMore: false });
+      return;
+    }
     const generation = this.#generation;
     this.#set({ loadingMore: true });
     try {

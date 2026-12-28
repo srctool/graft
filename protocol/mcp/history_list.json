@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_history_list",
+  "description": "The snapshots, newest first. With `id`, the files that differ between that snapshot and the working tree.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A snapshot's id."
+    }
+  },
+  "additionalProperties": false
+}
