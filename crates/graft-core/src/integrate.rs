@@ -248,6 +248,19 @@ impl Integrate<'_> {
         Ok(outcome)
     }
 
+    /// `rebase -i --autosquash` onto `base` (`None`: from the first commit). The caller's runner sets the
+    /// sequence editor that accepts git's list.
+    pub fn autosquash(&self, base: Option<&str>) -> Result<Outcome, IntegrateError> {
+        self.start(&[
+            "rebase",
+            "--interactive",
+            "--autosquash",
+            "--autostash",
+            "--no-update-refs",
+            base.unwrap_or("--root"),
+        ])
+    }
+
     pub fn rebase(&self, onto: &str) -> Result<Outcome, IntegrateError> {
         self.start(&["rebase", plain(onto)?])
     }

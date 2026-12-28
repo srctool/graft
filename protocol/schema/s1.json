@@ -677,6 +677,26 @@
       "params": "StackHostedParams",
       "result": "StackSubmitted"
     },
+    "graft.fixup.commits": {
+      "params": "RootParams",
+      "result": "FixupCommits"
+    },
+    "graft.fixup.commit": {
+      "params": "FixupCommitParams",
+      "result": "FixupDone"
+    },
+    "graft.fixup.squash": {
+      "params": "RootParams",
+      "result": "FixupDone"
+    },
+    "graft.absorb.plan": {
+      "params": "RootParams",
+      "result": "AbsorbPlan"
+    },
+    "graft.absorb.run": {
+      "params": "AbsorbRunParams",
+      "result": "FixupDone"
+    },
     "graft.pulls.checks": {
       "params": "NumberParams",
       "result": "ChecksResult"
@@ -2387,6 +2407,13 @@
     "StackList": { "type": "object", "properties": { "current": { "type": ["string", "null"] }, "stacks": { "type": "array", "items": { "$ref": "#/$defs/Stack" } }, "note": { "type": "string" } }, "required": ["current", "stacks", "note"], "additionalProperties": false },
     "StackPulls": { "type": "object", "properties": { "pulls": { "type": "object", "additionalProperties": { "$ref": "#/$defs/BranchPull" } } }, "required": ["pulls"], "additionalProperties": false },
     "StackSubmitted": { "type": "object", "properties": { "pulls": { "type": "object", "additionalProperties": { "$ref": "#/$defs/BranchPull" } }, "note": { "type": "string" } }, "required": ["pulls", "note"], "additionalProperties": false },
+    "FixupCommit": { "type": "object", "properties": { "id": { "type": "string" }, "subject": { "type": "string" }, "pushed": { "type": "boolean" }, "fixup": { "type": "boolean" } }, "required": ["id", "subject", "pushed", "fixup"], "additionalProperties": false },
+    "FixupCommits": { "type": "object", "properties": { "commits": { "type": "array", "items": { "$ref": "#/$defs/FixupCommit" } } }, "required": ["commits"], "additionalProperties": false },
+    "FixupCommitParams": { "type": "object", "properties": { "root": { "type": "string" }, "target": { "type": "string" }, "mode": { "type": "string", "enum": ["fixup", "amend", "reword"] }, "message": { "type": "string" } }, "required": ["root", "target", "mode"], "additionalProperties": false },
+    "FixupDone": { "type": "object", "properties": { "result": { "type": "string", "enum": ["done", "conflicts"] } }, "required": ["result"], "additionalProperties": false },
+    "AbsorbHunk": { "type": "object", "properties": { "path": { "type": "string" }, "line": { "type": "integer" }, "preview": { "type": "string" }, "target": { "type": ["string", "null"] } }, "required": ["path", "line", "preview", "target"], "additionalProperties": false },
+    "AbsorbPlan": { "type": "object", "properties": { "token": { "type": "string" }, "hunks": { "type": "array", "items": { "$ref": "#/$defs/AbsorbHunk" } }, "commits": { "type": "array", "items": { "$ref": "#/$defs/FixupCommit" } } }, "required": ["token", "hunks", "commits"], "additionalProperties": false },
+    "AbsorbRunParams": { "type": "object", "properties": { "root": { "type": "string" }, "token": { "type": "string" }, "targets": { "type": "array", "items": { "type": ["string", "null"] } } }, "required": ["root", "token", "targets"], "additionalProperties": false },
     "AgentNewParams": {
       "type": "object",
       "properties": { "root": { "type": "string" }, "base": { "type": "string" }, "branch": { "type": "string" } },

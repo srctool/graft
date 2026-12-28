@@ -34,3 +34,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Agents (S6): in a real Croft, **New agent task**, copy the launch command and run it in a terminal; **Open as project** (Croft asks first); paste **Copy feedback** to the agent; review, commit and **Merge into base**, then **Discard**.
 - CI (S6): on a real repository, open **Graft: CI runs**; **Re-run failed jobs**, **Cancel** a run, **Run workflow** on one with inputs, approve a fork run or a deployment if you have one (the token needs write access to Actions), and open **Full log**.
 - Stacks (S6): on a real repository, make a stack of two or three branches, **Submit**, squash-merge the bottom pull request on GitHub, then **Delete merged branch**, **Sync** and **Submit** again.
+- Fixup (S6): on a branch with a few commits, stage edits and **Absorb**, check the preview, then **Undo**; try **Amend into** and **Reword** on a commit that is already pushed.

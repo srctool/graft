@@ -1150,6 +1150,51 @@ export interface StackSubmitted extends StackPulls {
   note: string;
 }
 
+export interface FixupCommit {
+  id: string;
+  subject: string;
+  pushed: boolean;
+  /** A `fixup!`, `squash!` or `amend!` commit waiting to be squashed. */
+  fixup: boolean;
+}
+
+export interface FixupCommits {
+  /** The branch's own commits, newest first. */
+  commits: FixupCommit[];
+}
+
+export interface FixupCommitParams {
+  root: Root;
+  target: string;
+  mode: "fixup" | "amend" | "reword";
+  message?: string;
+}
+
+export interface FixupDone {
+  result: "done" | "conflicts";
+}
+
+export interface AbsorbHunk {
+  path: string;
+  /** The first line as HEAD has it; 0 for a whole file. */
+  line: number;
+  preview: string;
+  target: string | null;
+}
+
+export interface AbsorbPlan {
+  token: string;
+  hunks: AbsorbHunk[];
+  commits: FixupCommit[];
+}
+
+export interface AbsorbRunParams {
+  root: Root;
+  token: string;
+  /** One per hunk; null stays staged. */
+  targets: Array<string | null>;
+}
+
 export interface PipelineStatesParams {
   repo: HostedRepo;
 }
@@ -2168,6 +2213,11 @@ export interface GraftMethods {
   "graft.stack.remove": { params: StackBranchParams; result: StackList };
   "graft.stack.pulls": { params: StackHostedParams; result: StackPulls };
   "graft.stack.submit": { params: StackHostedParams; result: StackSubmitted };
+  "graft.fixup.commits": { params: RootParams; result: FixupCommits };
+  "graft.fixup.commit": { params: FixupCommitParams; result: FixupDone };
+  "graft.fixup.squash": { params: RootParams; result: FixupDone };
+  "graft.absorb.plan": { params: RootParams; result: AbsorbPlan };
+  "graft.absorb.run": { params: AbsorbRunParams; result: FixupDone };
   "graft.pulls.checks": { params: NumberParams; result: ChecksResult };
   "graft.issues.list": { params: ListParams; result: IssuesPage };
   "graft.issues.get": { params: NumberParams; result: IssueDetailResult };
@@ -2358,6 +2408,11 @@ export const METHODS = [
   "graft.stack.remove",
   "graft.stack.pulls",
   "graft.stack.submit",
+  "graft.fixup.commits",
+  "graft.fixup.commit",
+  "graft.fixup.squash",
+  "graft.absorb.plan",
+  "graft.absorb.run",
   "graft.pulls.checks",
   "graft.issues.list",
   "graft.issues.get",

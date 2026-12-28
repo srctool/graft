@@ -11,6 +11,7 @@ pub mod compare;
 pub mod conflict;
 pub mod diff;
 pub mod file;
+pub mod fixup;
 pub mod git;
 pub mod graph;
 pub mod guard;

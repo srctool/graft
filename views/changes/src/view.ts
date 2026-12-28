@@ -84,6 +84,11 @@ export function mountChanges(
   };
   const shelve = button("Shelve…", "Shelve changes", openShelf);
   shelve.hidden = !tools?.shelf;
+  const fixup = button("Fixup…", "Fixup and absorb", () => {
+    asking = null;
+    tools?.fixup?.(confirm, closeTool);
+  });
+  fixup.hidden = !tools?.fixup;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -136,6 +141,7 @@ export function mountChanges(
           manage,
           stash,
           shelve,
+          fixup,
           worktrees,
           submodules,
           profile,
