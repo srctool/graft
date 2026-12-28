@@ -297,9 +297,13 @@ impl Config<'_> {
                 let winner = &read[last[key.as_str()]];
                 // Graft's include lines, and the files they name, are Profiles' to change.
                 let ours = blocks.get(origin.as_str()).is_some_and(|b| {
-                    key.starts_with("includeif.") && value.as_deref().is_some_and(|v| b.contains(v))
+                    // The file has the backslashes of a Windows path doubled.
+                    key.starts_with("includeif.")
+                        && value
+                            .as_deref()
+                            .is_some_and(|v| b.contains(&v.replace('\\', "\\\\")))
                 });
-                let included = origin.contains("/.config/graft/");
+                let included = origin.replace('\\', "/").contains("/.config/graft/");
                 Entry {
                     scope: *scope,
                     origin: origin.clone(),

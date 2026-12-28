@@ -89,7 +89,8 @@ fn the_managed_block_stays_and_includes_attributes_and_hooks_are_shown() {
     std::fs::write(&extra, "[core]\n\tabbrev = 9\n").unwrap();
     let block = format!(
         "# >>> graft managed: do not edit between these lines (v1) >>>\n[includeIf \"gitdir:/\"]\n\tpath = {}\n# <<< graft managed <<<\n",
-        extra.display()
+        // As Profiles writes it: the backslashes of a Windows path doubled.
+        extra.display().to_string().replace('\\', "\\\\")
     );
     let global = sandbox.global_config();
     let before = std::fs::read_to_string(global).unwrap_or_default();
