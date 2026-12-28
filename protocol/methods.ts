@@ -38,7 +38,7 @@ export interface Snapshot {
   ahead: number;
   behind: number;
   upstreamGone: boolean;
-  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect" | null;
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "am" | "bisect" | null;
   /** Rises when HEAD, a ref, the counts or the operation change. */
   refsVersion: number;
   /** Rises when the list of changed files changes. */
@@ -259,6 +259,62 @@ export interface Bisect {
 }
 export interface BisectState {
   bisect: Bisect | null;
+}
+
+// ------------------------------------------------------------- patches
+
+export interface PatchCreateParams {
+  root: Root;
+  from: "changes" | "commits" | "range";
+  /** With `commits`: oldest first, the order they apply in. */
+  commits?: string[];
+  /** With `changes`: only these; all changes when empty. */
+  paths?: PathRef[];
+  base?: string;
+  target?: string;
+  /** With `range`: one mail per commit, keeping authors, rather than one diff. */
+  mails?: boolean;
+  /** Write a file in the project instead of answering with the text. */
+  save?: boolean;
+}
+export interface PatchMade {
+  file: string | null;
+  patch: string | null;
+  size: number;
+}
+export interface PatchTextParams {
+  root: Root;
+  patch: string;
+}
+export interface PatchFile {
+  path: string;
+  pathB64?: string;
+  /** `null` for a binary file. */
+  added: number | null;
+  removed: number | null;
+}
+export interface PatchPreview {
+  kind: "mail" | "diff";
+  files: PatchFile[];
+  subjects: string[];
+  clean: boolean;
+}
+export interface PatchApplyParams {
+  root: Root;
+  patch: string;
+  as: "commits" | "worktree" | "shelf";
+  /** The shelf's name. */
+  name?: string;
+}
+export interface PatchApplied {
+  result: "done" | "conflicts";
+}
+export interface PatchFetchParams {
+  root: Root;
+  url: string;
+}
+export interface PatchFetched {
+  patch: string;
 }
 
 // ------------------------------------------------------------- sync, branches
@@ -610,7 +666,7 @@ export interface ResetPreviewResult {
 }
 
 export interface OperationProgress {
-  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect";
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "am" | "bisect";
   step: number | null;
   steps: number | null;
   conflicts: number;
@@ -2106,6 +2162,10 @@ export interface GraftMethods {
   "graft.bisect.mark": { params: BisectMarkParams; result: BisectState };
   "graft.bisect.reset": { params: RootParams; result: BisectState };
   "graft.bisect.replay": { params: BisectReplayParams; result: BisectState };
+  "graft.patch.create": { params: PatchCreateParams; result: PatchMade };
+  "graft.patch.preview": { params: PatchTextParams; result: PatchPreview };
+  "graft.patch.apply": { params: PatchApplyParams; result: PatchApplied };
+  "graft.patch.fetch": { params: PatchFetchParams; result: PatchFetched };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -2306,6 +2366,10 @@ export const METHODS = [
   "graft.bisect.mark",
   "graft.bisect.reset",
   "graft.bisect.replay",
+  "graft.patch.create",
+  "graft.patch.preview",
+  "graft.patch.apply",
+  "graft.patch.fetch",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",

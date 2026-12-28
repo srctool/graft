@@ -12,6 +12,7 @@ const NAMES: Record<OperationProgress["operation"], string> = {
   rebase: "Rebase",
   cherryPick: "Cherry-pick",
   revert: "Revert",
+  am: "Apply patches",
   bisect: "Bisect",
 };
 

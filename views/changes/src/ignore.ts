@@ -29,6 +29,8 @@ export interface Tools {
   shelf?(slot: HTMLElement, done: () => void): void;
   /** The fixup and absorb dialog. */
   fixup?(slot: HTMLElement, done: () => void): void;
+  /** The dialog that makes and applies patches. */
+  patches?(slot: HTMLElement, done: () => void): void;
   /** The stash dialog. */
   stash?(slot: HTMLElement, done: () => void): void;
   /** The editor of the three ignore files. */

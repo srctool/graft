@@ -37,3 +37,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Fixup (S6): on a branch with a few commits, stage edits and **Absorb**, check the preview, then **Undo**; try **Amend into** and **Reword** on a commit that is already pushed.
 - Agent tools (S6): from an agent connected to Croft, ask it to shelve, list shelves and unshelve, then to restore a file from Local History; check Croft asks before the first write.
 - Bisect (S7): on a real repository, find a commit with **Bisect**; open the temporary folder it names and try `git bisect run` there, then **Finish**.
+- Patches (S7): save a range as a patch, apply it in another clone as commits; fetch a pull request’s patch by its address.

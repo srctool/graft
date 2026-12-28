@@ -89,6 +89,11 @@ export function mountChanges(
     tools?.fixup?.(confirm, closeTool);
   });
   fixup.hidden = !tools?.fixup;
+  const patches = button("Patches…", "Make or apply a patch", () => {
+    asking = null;
+    tools?.patches?.(confirm, closeTool);
+  });
+  patches.hidden = !tools?.patches;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -142,6 +147,7 @@ export function mountChanges(
           stash,
           shelve,
           fixup,
+          patches,
           worktrees,
           submodules,
           profile,

@@ -1128,6 +1128,7 @@ pub(crate) fn operation_name(operation: Operation) -> &'static str {
     match operation {
         Operation::Merge => "merge",
         Operation::Rebase => "rebase",
+        Operation::Am => "am",
         Operation::CherryPick => "cherryPick",
         Operation::Revert => "revert",
         Operation::Bisect => "bisect",
