@@ -26,8 +26,12 @@ fn lines_keep_their_author_through_a_rename() {
     let sandbox = Sandbox::new();
     let repo = sandbox.repo("blame");
     let cancel = CancelToken::new();
-    // A name git has to quote in porcelain output.
-    let old = "old \"name\".txt";
+    // Where the system allows it, a name git has to quote in porcelain output. Windows has none.
+    let old = if cfg!(windows) {
+        "old name.txt"
+    } else {
+        "old \"name\".txt"
+    };
     repo.commit("one", |t| t.file(old, "a\nb\nc\nd\ne\n"));
     let one = head(&repo);
     repo.git(&["mv", old, "new.txt"]);
