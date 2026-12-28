@@ -105,6 +105,30 @@
       "params": "RootParams",
       "result": "ConfigHooks"
     },
+    "graft.rewrite.state": {
+      "params": "RootParams",
+      "result": "RewriteState"
+    },
+    "graft.rewrite.preview": {
+      "params": "RewriteOperationParams",
+      "result": "RewritePreview"
+    },
+    "graft.rewrite.run": {
+      "params": "RewriteOperationParams",
+      "result": "RewriteDone"
+    },
+    "graft.rewrite.restore": {
+      "params": "RewriteBackupParams",
+      "result": "RewriteState"
+    },
+    "graft.rewrite.forget": {
+      "params": "RewriteBackupParams",
+      "result": "RewriteState"
+    },
+    "graft.rewrite.extract": {
+      "params": "RewriteExtractParams",
+      "result": "RewriteExtracted"
+    },
     "graft.guardCheck": {
       "params": "GuardParams",
       "result": "GuardResult"
@@ -3857,6 +3881,169 @@
       "required": [
         "folder",
         "hooks"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteOperationParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "author",
+            "removePath",
+            "replaceText",
+            "stripLarge"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteBackup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "refs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "refs"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteState": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "backups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RewriteBackup"
+          }
+        }
+      },
+      "required": [
+        "installed",
+        "backups"
+      ],
+      "additionalProperties": false
+    },
+    "RewritePreview": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pushed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "commits",
+        "pushed"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteDone": {
+      "type": "object",
+      "properties": {
+        "backup": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "backup"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteBackupParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "backup": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "backup"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteExtractParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "folder",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "RewriteExtracted": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
       ],
       "additionalProperties": false
     },

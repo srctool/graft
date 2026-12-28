@@ -31,6 +31,8 @@ export interface Tools {
   fixup?(slot: HTMLElement, done: () => void): void;
   /** The dialog that makes and applies patches. */
   patches?(slot: HTMLElement, done: () => void): void;
+  /** The history rewriting dialog. */
+  rewrite?(slot: HTMLElement, done: () => void): void;
   /** The git config editor. */
   config?(slot: HTMLElement, done: () => void): void;
   /** The stash dialog. */

@@ -99,6 +99,11 @@ export function mountChanges(
     tools?.config?.(confirm, closeTool);
   });
   config.hidden = !tools?.config;
+  const rewrite = button("Rewrite history…", "Rewrite history", () => {
+    asking = null;
+    tools?.rewrite?.(confirm, closeTool);
+  });
+  rewrite.hidden = !tools?.rewrite;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -154,6 +159,7 @@ export function mountChanges(
           fixup,
           patches,
           config,
+          rewrite,
           worktrees,
           submodules,
           profile,
