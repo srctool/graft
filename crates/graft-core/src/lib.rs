@@ -5,6 +5,7 @@
 
 pub mod agents;
 pub mod bisect;
+pub mod blame;
 pub mod branch;
 pub mod changelists;
 pub mod commit;
