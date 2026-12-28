@@ -28,6 +28,7 @@ mod profile;
 mod pulls;
 mod reflog;
 mod refs;
+mod rewrite;
 pub mod server;
 mod shelf;
 mod snapshots;
@@ -216,6 +217,12 @@ pub const METHODS: &[&str] = &[
     "graft.config.unset",
     "graft.config.attributes",
     "graft.config.hooks",
+    "graft.rewrite.state",
+    "graft.rewrite.preview",
+    "graft.rewrite.run",
+    "graft.rewrite.restore",
+    "graft.rewrite.forget",
+    "graft.rewrite.extract",
     "graft.patch.create",
     "graft.patch.preview",
     "graft.patch.apply",

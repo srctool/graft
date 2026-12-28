@@ -34,6 +34,7 @@ import { mountOperation } from "./operation.ts";
 import { patchesDialog } from "./patches.ts";
 import { profileDialog } from "./profile.ts";
 import { refsDialog } from "./refs.ts";
+import { rewriteDialog } from "./rewrite.ts";
 import { mountSaved } from "./saved.ts";
 import { shelfDialog } from "./shelf.ts";
 import { sshDialog } from "./ssh.ts";
@@ -82,6 +83,7 @@ export class ProjectPanel {
       shelf,
       fixup: fixupDialog(sidecar, root, () => void this.store.load()),
       config: configDialog(sidecar, root),
+      rewrite: rewriteDialog(sidecar, root, () => void this.store.load()),
       patches: patchesDialog(
         sidecar,
         root,

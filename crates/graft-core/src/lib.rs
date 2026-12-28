@@ -28,6 +28,7 @@ pub mod queue;
 pub mod reflog;
 pub mod refs;
 pub mod review;
+pub mod rewrite;
 pub mod session;
 pub mod shelf;
 pub mod ssh;

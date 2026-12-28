@@ -261,6 +261,51 @@ export interface BisectState {
   bisect: Bisect | null;
 }
 
+// ------------------------------------------------------------- history rewriting
+
+export interface RewriteOperationParams {
+  root: Root;
+  kind: "author" | "removePath" | "replaceText" | "stripLarge";
+  path?: string;
+  /** One expression a line: `old==>new`. */
+  text?: string;
+  size?: string;
+  /** The author's old email address. */
+  from?: string;
+  name?: string;
+  email?: string;
+}
+export interface RewriteBackup {
+  id: string;
+  time: number;
+  refs: number;
+}
+export interface RewriteState {
+  installed: boolean;
+  backups: RewriteBackup[];
+}
+export interface RewritePreview {
+  commits: number | null;
+  /** Branches that will need a force push. */
+  pushed: string[];
+}
+export interface RewriteDone {
+  backup: string;
+}
+export interface RewriteBackupParams {
+  root: Root;
+  backup: string;
+}
+export interface RewriteExtractParams {
+  root: Root;
+  folder: string;
+  /** The new repository's folder name, beside this one. */
+  name: string;
+}
+export interface RewriteExtracted {
+  path: string;
+}
+
 // ------------------------------------------------------------- git config
 
 export type ConfigScope = "system" | "global" | "local" | "worktree";
@@ -2233,6 +2278,12 @@ export interface GraftMethods {
   "graft.config.unset": { params: ConfigUnsetParams; result: ConfigListing };
   "graft.config.attributes": { params: ConfigAttributesParams; result: ConfigAttributes };
   "graft.config.hooks": { params: RootParams; result: ConfigHooks };
+  "graft.rewrite.state": { params: RootParams; result: RewriteState };
+  "graft.rewrite.preview": { params: RewriteOperationParams; result: RewritePreview };
+  "graft.rewrite.run": { params: RewriteOperationParams; result: RewriteDone };
+  "graft.rewrite.restore": { params: RewriteBackupParams; result: RewriteState };
+  "graft.rewrite.forget": { params: RewriteBackupParams; result: RewriteState };
+  "graft.rewrite.extract": { params: RewriteExtractParams; result: RewriteExtracted };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -2442,6 +2493,12 @@ export const METHODS = [
   "graft.config.unset",
   "graft.config.attributes",
   "graft.config.hooks",
+  "graft.rewrite.state",
+  "graft.rewrite.preview",
+  "graft.rewrite.run",
+  "graft.rewrite.restore",
+  "graft.rewrite.forget",
+  "graft.rewrite.extract",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",

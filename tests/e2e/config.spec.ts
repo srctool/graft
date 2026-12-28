@@ -21,6 +21,8 @@ test("a setting is added, changed and removed, with its scope shown", async ({ p
     await row.getByRole("textbox").fill("merges");
     await row.getByRole("button", { name: "Set pull.rebase in local" }).click();
     await expect.poll(() => repo.git("config", "--local", "pull.rebase").trim()).toBe("merges");
+    // The row is redrawn when the save ends: the old one still names the old value.
+    await expect(view.getByText("Saved.")).toBeVisible();
     await view.getByRole("button", { name: "Remove pull.rebase from local" }).click();
     await expect(row).toBeHidden();
   } finally {

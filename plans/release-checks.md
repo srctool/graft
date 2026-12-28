@@ -39,3 +39,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Bisect (S7): on a real repository, find a commit with **Bisect**; open the temporary folder it names and try `git bisect run` there, then **Finish**.
 - Patches (S7): save a range as a patch, apply it in another clone as commits; fetch a pull request’s patch by its address.
 - Config (S7): open **Config…** on your own machine: check the scopes and includes read right, change a global value, and confirm the Graft block in `~/.gitconfig` is unchanged.
+- **History rewriting (S7), not run against the real tool:** install `git filter-repo`, and on a throwaway clone remove a path, replace a text, change an author and extract a folder; check `origin` is still there, the files match the new commits, and **Restore** brings everything back.

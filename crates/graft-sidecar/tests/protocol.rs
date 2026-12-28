@@ -2500,6 +2500,47 @@ async fn the_config_is_listed_with_its_scopes_edited_and_kept_out_of_the_logs() 
     check(&c.schema, "ConfigAttributes", &attributes, "attributes");
 }
 
+// ------------------------------------------------------------- history rewriting
+
+#[tokio::test]
+async fn a_rewrite_is_previewed_and_its_backups_are_listed() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("rewritten");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    c.open(&repo).await;
+    let at = root(&repo);
+
+    let state = c.ok("graft.rewrite.state", json!({ "root": at })).await;
+    check(&c.schema, "RewriteState", &state, "state");
+    assert_eq!(state["backups"], json!([]));
+    let preview = c
+        .ok(
+            "graft.rewrite.preview",
+            json!({ "root": at, "kind": "removePath", "path": "a.txt" }),
+        )
+        .await;
+    check(&c.schema, "RewritePreview", &preview, "preview");
+    assert_eq!(preview["commits"], 1);
+    for bad in [
+        json!({ "root": at, "kind": "removePath", "path": "../a" }),
+        json!({ "root": at, "kind": "stripLarge", "size": "big" }),
+    ] {
+        let refused = c.err("graft.rewrite.preview", bad).await;
+        assert_eq!(refused["code"], -32602);
+    }
+    let missing = c
+        .err(
+            "graft.rewrite.restore",
+            json!({ "root": at, "backup": "7" }),
+        )
+        .await;
+    assert_eq!(
+        missing["data"]["code"], "GIT-R-REWRITE-NOBACKUP",
+        "{missing:#}"
+    );
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

@@ -588,7 +588,8 @@ impl Session {
             // A config value can be a secret, and the log keeps the commands it saw.
             let unlogged = action.is_empty()
                 || action.starts_with("graft.bisect.")
-                || action.starts_with("graft.config.");
+                || action.starts_with("graft.config.")
+                || action.starts_with("graft.rewrite.");
             let before = if unlogged { None } else { refs() };
             let result = job(&writer);
             let commands = std::mem::take(&mut *commands.lock().unwrap());
