@@ -85,6 +85,26 @@
       "params": "PatchFetchParams",
       "result": "PatchFetched"
     },
+    "graft.config.list": {
+      "params": "RootParams",
+      "result": "ConfigListing"
+    },
+    "graft.config.set": {
+      "params": "ConfigSetParams",
+      "result": "ConfigListing"
+    },
+    "graft.config.unset": {
+      "params": "ConfigUnsetParams",
+      "result": "ConfigListing"
+    },
+    "graft.config.attributes": {
+      "params": "ConfigAttributesParams",
+      "result": "ConfigAttributes"
+    },
+    "graft.config.hooks": {
+      "params": "RootParams",
+      "result": "ConfigHooks"
+    },
     "graft.guardCheck": {
       "params": "GuardParams",
       "result": "GuardResult"
@@ -3574,6 +3594,269 @@
       },
       "required": [
         "patch"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigEntry": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "system",
+            "global",
+            "local",
+            "worktree"
+          ]
+        },
+        "origin": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "masked": {
+          "type": "boolean"
+        },
+        "overridden": {
+          "type": "boolean"
+        },
+        "editable": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "scope",
+        "origin",
+        "key",
+        "value",
+        "masked",
+        "overridden",
+        "editable",
+        "type",
+        "doc"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigInclude": {
+      "type": "object",
+      "properties": {
+        "condition": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "applies": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "condition",
+        "path",
+        "origin",
+        "applies"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigListing": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigEntry"
+          }
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigInclude"
+          }
+        }
+      },
+      "required": [
+        "entries",
+        "includes"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigSetParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "global",
+            "local",
+            "worktree"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "add": {
+          "type": "boolean"
+        },
+        "replaces": {
+          "type": "string"
+        },
+        "enableWorktree": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "scope",
+        "key",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigUnsetParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "global",
+            "local",
+            "worktree"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "scope",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigAttributesParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigAttribute": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigAttributes": {
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigAttribute"
+          }
+        }
+      },
+      "required": [
+        "attributes"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigHook": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "runs": {
+          "type": "boolean"
+        },
+        "manager": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "runs",
+        "manager"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigHooks": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigHook"
+          }
+        }
+      },
+      "required": [
+        "folder",
+        "hooks"
       ],
       "additionalProperties": false
     },

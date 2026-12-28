@@ -687,3 +687,24 @@ button:focus-visible,
   margin: 2px 0 8px;
   overflow-x: auto;
 }
+
+.config {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.config li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.config .about {
+  flex-basis: 100%;
+  opacity: 0.75;
+}

@@ -8,6 +8,7 @@ mod agents;
 mod bisect;
 mod changelists;
 mod compare;
+mod config;
 mod conflict;
 mod contrib;
 pub mod error;
@@ -210,6 +211,11 @@ pub const METHODS: &[&str] = &[
     "graft.bisect.mark",
     "graft.bisect.reset",
     "graft.bisect.replay",
+    "graft.config.list",
+    "graft.config.set",
+    "graft.config.unset",
+    "graft.config.attributes",
+    "graft.config.hooks",
     "graft.patch.create",
     "graft.patch.preview",
     "graft.patch.apply",

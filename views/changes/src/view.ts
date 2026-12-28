@@ -94,6 +94,11 @@ export function mountChanges(
     tools?.patches?.(confirm, closeTool);
   });
   patches.hidden = !tools?.patches;
+  const config = button("Config…", "Edit the git configuration", () => {
+    asking = null;
+    tools?.config?.(confirm, closeTool);
+  });
+  config.hidden = !tools?.config;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -148,6 +153,7 @@ export function mountChanges(
           shelve,
           fixup,
           patches,
+          config,
           worktrees,
           submodules,
           profile,

@@ -391,3 +391,7 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S7-2): a patch saved to a file goes to the project folder as `changes.patch` (never over a file), like a shelf export. Cost if wrong: a save dialog when Croft has one.
 - Ruling (S7-2): only `github.com` pull request and commit addresses are fetched, through the signed-in account (S7 ruling 3).
 - Not done (S7-2): a patch of picked files or one changelist from the dialog (the method takes `paths`; shelve them and export), dropping a file on the window (a file picker instead), and export from Compare.
+
+- S7-3 (Git config editor, #252, 2026-12-28): a **Config…** dialog in Changes: every value with its scope and file, what is overridden, a short note on common keys, add, change and remove (several values too) in global, local and worktree, turning `extensions.worktreeConfig` on when asked; included files and whether they apply, hooks and their manager, a file's attributes. `graft.config.*`, left out of the operation log.
+- Ruling (S7-3): the key notes are Graft's own words, not Git's manual (GPL-2.0-only text). Passwords and tokens are masked and never sent to the view.
+- Ruling (S7-3): a change that would touch Graft's managed block in the global file is taken back; profile files are read-only. Command-line settings (Graft's own) are not listed. Aliases are edited as keys, with no "try it" (S7 ruling 1).
