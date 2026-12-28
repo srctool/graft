@@ -401,3 +401,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S7-4): a rewrite needs a clean tree and no other worktree. Author change is by old email over all history, not for picked commits (a rebase `exec` would run a shell line). Without filter-repo only backups are offered; Graft does not install it (S7 ruling 2).
 - Not done (S7-4): `git lfs migrate`, listing the open pull requests that would break.
 - Not verified (S7-4): a real `git filter-repo` run; it is not installed on the machine or, probably, in CI. The test for it passes without running when it is missing.
+
+- S8 (GitHub project boards, #353, 2026-12-28): a read-only **Project boards** page (command **Graft: Project boards**, and a button on Issues): the repository's and owner's projects, one board's `Status` columns and cards; an issue or pull request of this repository opens in Graft. `graft.projects.list`, `graft.projects.board`.
+- Ruling (S8): there is no feature note or Roadmap entry yet (the notes are Wiki's): this entry is the spec. Cost if wrong: the page is small and read only.
+- Ruling (S8): columns are the `Status` field only; other groupings and views of a project are not read. Items of other repositories show but do not open. At most 300 items. A board is read again only on Refresh.
+- Permission (S8): needs `read:project` (`gh auth refresh -s read:project`); without it the page says so and the rest of GitHub support is unchanged. Not verified against GitHub itself, nor with a fine-grained token.

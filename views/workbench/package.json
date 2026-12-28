@@ -19,6 +19,7 @@
     "@srctool/graft-history": "workspace:*",
     "@srctool/graft-issue": "workspace:*",
     "@srctool/graft-issues": "workspace:*",
+    "@srctool/graft-projects": "workspace:*",
     "@srctool/graft-protocol": "workspace:*",
     "@srctool/graft-bisect": "workspace:*",
     "@srctool/graft-pipelines": "workspace:*",

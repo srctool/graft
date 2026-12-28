@@ -261,6 +261,45 @@ export interface BisectState {
   bisect: Bisect | null;
 }
 
+// ------------------------------------------------------------- project boards
+
+export interface ProjectsParams {
+  repo: HostedRepo;
+}
+export interface Project {
+  id: string;
+  number: number;
+  title: string;
+  closed: boolean;
+}
+export interface ProjectsResult {
+  projects: Project[];
+  rateLimit: RateLimit;
+}
+export interface BoardParams {
+  repo: HostedRepo;
+  id: string;
+}
+export interface BoardCard {
+  kind: "issue" | "pull" | "draft";
+  title: string;
+  number: number | null;
+  /** `owner/name` of where an issue or pull request is. */
+  repo: string | null;
+  state: string | null;
+}
+export interface BoardColumn {
+  name: string;
+  cards: BoardCard[];
+}
+export interface Board {
+  title: string;
+  columns: BoardColumn[];
+  hidden: number;
+  truncated: boolean;
+  rateLimit: RateLimit;
+}
+
 // ------------------------------------------------------------- history rewriting
 
 export interface RewriteOperationParams {
@@ -2284,6 +2323,8 @@ export interface GraftMethods {
   "graft.rewrite.restore": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.forget": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.extract": { params: RewriteExtractParams; result: RewriteExtracted };
+  "graft.projects.list": { params: ProjectsParams; result: ProjectsResult };
+  "graft.projects.board": { params: BoardParams; result: Board };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -2499,6 +2540,8 @@ export const METHODS = [
   "graft.rewrite.restore",
   "graft.rewrite.forget",
   "graft.rewrite.extract",
+  "graft.projects.list",
+  "graft.projects.board",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",

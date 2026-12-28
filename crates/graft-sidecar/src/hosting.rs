@@ -619,6 +619,17 @@ pub(crate) struct ListParams {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct RepoParams {
+    repo: RepoParam,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct BoardParams {
+    repo: RepoParam,
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub(crate) struct NumberParams {
     repo: RepoParam,
     number: u64,
@@ -835,6 +846,47 @@ impl Server {
             .await
             .map_err(|e| self.read_failed(&e, ctx))?;
         self.with_rate(&page)
+    }
+
+    pub(crate) async fn projects_list(
+        self: &Arc<Self>,
+        p: RepoParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let repo = p.repo.resolve()?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let projects = GitHubClient::new(&http, Some(&token), &self.hosting.github)
+            .projects(&repo)
+            .await
+            .map_err(|e| self.projects_failed(&e, ctx))?;
+        self.with_rate(&json!({ "projects": projects }))
+    }
+
+    pub(crate) async fn projects_board(
+        self: &Arc<Self>,
+        p: BoardParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        p.repo.resolve()?;
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let board = GitHubClient::new(&http, Some(&token), &self.hosting.github)
+            .board(&p.id)
+            .await
+            .map_err(|e| self.projects_failed(&e, ctx))?;
+        self.with_rate(&board)
+    }
+
+    /// Projects need a permission nothing else does: a refusal says which.
+    fn projects_failed(&self, error: &HostError, ctx: &Context) -> RpcError {
+        let mut failure = self.read_failed(error, ctx);
+        if matches!(error, HostError::Forbidden { sso: false }) {
+            failure.message = "Your token may not read projects. It needs the read:project permission: \
+                for the GitHub CLI run `gh auth refresh -s read:project`, or use a token that has it."
+                .to_owned();
+        }
+        failure
     }
 
     pub(crate) async fn pulls_get(
