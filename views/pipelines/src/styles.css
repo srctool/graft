@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+.page > .pipelines {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+
+.page > .pipelines > * {
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.page > .pipelines [hidden] {
+  display: none;
+}
+
+.page > .pipelines .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page > .pipelines .columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.page > .pipelines ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page > .pipelines ul.runs {
+  flex: 1 1 260px;
+}
+
+.page > .pipelines ul.runs button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  height: auto;
+  text-align: left;
+}
+
+.page > .pipelines ul.runs button[aria-pressed="true"] {
+  outline: 2px solid currentcolor;
+}
+
+.page > .pipelines ul.runs .about {
+  flex-basis: 100%;
+}
+
+.page > .pipelines .picked {
+  flex: 2 1 320px;
+  min-width: 0;
+}
+
+.page > .pipelines .about {
+  opacity: 0.75;
+}
+
+.page > .pipelines .state {
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 6px;
+  font-size: 0.85em;
+}
+
+.page > .pipelines .annotations li {
+  overflow-wrap: anywhere;
+}
+
+.page > .pipelines .actions,
+.page > .pipelines .deployment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.page > .pipelines .start label {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}

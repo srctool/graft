@@ -120,11 +120,12 @@ const onGithub = (): Repo => {
 };
 
 async function start(page: Page, repo: Repo, signedIn: boolean): Promise<Shell> {
-  const host = await startShell(page, repo);
-  host.github.tokens.set(TOKEN, "octocat");
-  if (signedIn) host.github.vault.set("github-token", TOKEN);
-  host.github.routes.push(...routes);
-  return host;
+  return startShell(page, repo, {}, (host) => {
+    host.github.tokens.set(TOKEN, "octocat");
+    if (signedIn) host.github.vault.set("github-token", TOKEN);
+    const checks = { needle: "refs(refPrefix", status: 200, body: { data: { repository: { refs: { nodes: [] } } } } };
+    host.github.routes.push(checks, ...routes);
+  });
 }
 
 function views(page: Page) {

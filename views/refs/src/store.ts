@@ -21,7 +21,7 @@ import { checksLabel, checksTone, type ListState, ListStore, RpcFailure, type Si
 
 export type RefSection = "local" | "remote" | "tags";
 export type HostedSection = "pulls" | "issues";
-export type Section = RefSection | HostedSection | "worktrees" | "agents" | "submodules";
+export type Section = RefSection | HostedSection | "worktrees" | "agents" | "ci" | "submodules";
 
 export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["local", "Local"],
@@ -31,6 +31,7 @@ export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["agents", "Agents"],
   ["pulls", "Pull Requests"],
   ["issues", "Issues"],
+  ["ci", "CI"],
   ["submodules", "Submodules"],
 ];
 
@@ -51,6 +52,7 @@ export type Action =
   | { kind: "pull" | "issue"; number: number }
   /** The agents page, on one worktree or on the new task form. */
   | { kind: "agent"; path: string | null }
+  | { kind: "ci" }
   | { kind: "list"; list: HostedSection }
   | { kind: "retry"; list: HostedSection }
   | { kind: "none" };
@@ -185,6 +187,9 @@ function agentItems(agents: AgentWorktree[] | null): Item[] {
     : [...items, note("New agent task…", { kind: "agent", path: null })];
 }
 
+/** The CI page reads its runs itself, so the sidebar only leads to it. */
+const CI_ITEM: Item = { section: "ci", name: "CI runs", detail: "", title: "CI runs", action: { kind: "ci" } };
+
 function submoduleItems(submodules: Submodule[]): Item[] {
   return submodules.map((m) => ({
     section: "submodules",
@@ -245,7 +250,7 @@ export function rowsOf(state: Shown): Row[] {
   const rows: Row[] = [];
   for (const [id, label] of SECTIONS) {
     if (id === "submodules" && state.submodules.length === 0) continue;
-    if ((id === "pulls" || id === "issues") && !state.hosted) continue;
+    if ((id === "pulls" || id === "issues" || id === "ci") && !state.hosted) continue;
     let found: Row[] = [];
     let count: number | null = null;
     if (id === "local" || id === "remote" || id === "tags") {
@@ -264,7 +269,9 @@ export function rowsOf(state: Shown): Row[] {
             ? agentItems(state.agents)
             : id === "submodules"
               ? submoduleItems(state.submodules)
-              : hostedItems(id, state[id]);
+              : id === "ci"
+                ? [CI_ITEM]
+                : hostedItems(id, state[id]);
       const items = all.filter((item) => matches(item.name));
       // Two working trees can be on folders of one name, so a folder is told apart by its path.
       found = items.map((item) => ({
@@ -274,7 +281,7 @@ export function rowsOf(state: Shown): Row[] {
       }));
       if (id === "worktrees" || id === "submodules") count = items.length;
       else if (id === "agents") count = state.agents?.length ?? null;
-      else if (state[id]?.phase === "ready") count = needle === "" ? (state[id].total ?? null) : null;
+      else if (id !== "ci" && state[id]?.phase === "ready") count = needle === "" ? (state[id].total ?? null) : null;
     }
     const shown = needle === "" ? state.open[id] : found.length > 0;
     rows.push({ kind: "section", id, label, count, open: shown });
@@ -311,6 +318,7 @@ export class RefsStore {
       tags: false,
       worktrees: false,
       agents: false,
+      ci: false,
       pulls: false,
       issues: false,
       submodules: false,

@@ -997,6 +997,125 @@ export interface ReviewResolveParams {
   id: number;
 }
 
+export type PipelineState = "queued" | "running" | "awaiting" | "success" | "failure" | "cancelled" | "skipped";
+
+export interface Pipeline {
+  id: number;
+  name: string;
+  title: string;
+  number: number;
+  branch: string | null;
+  sha: string;
+  event: string;
+  actor: string | null;
+  state: PipelineState;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PipelineStep {
+  name: string;
+  state: PipelineState;
+  seconds: number | null;
+}
+
+export interface PipelineJob {
+  id: number;
+  name: string;
+  state: PipelineState;
+  seconds: number | null;
+  url: string;
+  steps: PipelineStep[];
+}
+
+export interface PipelineAnnotation {
+  job: string;
+  level: string;
+  path: string;
+  line: number;
+  message: string;
+}
+
+export interface PipelineWorkflow {
+  id: number;
+  name: string;
+  path: string;
+}
+
+export interface PipelineDeployment {
+  environmentId: number;
+  environment: string;
+  canApprove: boolean;
+}
+
+export interface PipelineInput {
+  name: string;
+  description: string;
+  required: boolean;
+  default: string;
+  kind: string;
+  options: string[];
+}
+
+export interface PipelineListParams {
+  repo: HostedRepo;
+  workflow?: number;
+  branch?: string;
+  status?: string;
+  actor?: string;
+  event?: string;
+}
+
+export interface PipelineRunParams {
+  repo: HostedRepo;
+  id: number;
+}
+
+export interface PipelineActParams extends PipelineRunParams {
+  action: "rerun" | "rerunFailed" | "rerunDebug" | "cancel" | "approve" | "approveDeployment";
+  environment?: number;
+}
+
+export interface PipelineInputsParams {
+  repo: HostedRepo;
+  path: string;
+  ref: string;
+}
+
+export interface PipelineDispatchParams {
+  repo: HostedRepo;
+  workflow: number;
+  ref: string;
+  inputs?: Record<string, string>;
+}
+
+export interface PipelineStatesParams {
+  repo: HostedRepo;
+}
+
+export interface PipelineList {
+  pipelines: Pipeline[];
+  workflows: PipelineWorkflow[];
+}
+
+export interface PipelineDetail {
+  pipeline: Pipeline;
+  jobs: PipelineJob[];
+  annotations: PipelineAnnotation[];
+  deployments: PipelineDeployment[];
+}
+
+export interface PipelineInputs {
+  /** Null: the workflow can't be started by hand. */
+  inputs: PipelineInput[] | null;
+}
+
+export interface PipelineStates {
+  /** The check rollup of branch tips, by commit. */
+  commits: Record<string, PipelineState>;
+}
+
 export interface AgentMade extends AgentList {
   path: string;
 }
@@ -1974,6 +2093,12 @@ export interface GraftMethods {
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
   "graft.pulls.commits": { params: PagedParams; result: CommitsPage };
   "graft.pulls.files": { params: PagedParams; result: FilesPage };
+  "graft.pipelines.list": { params: PipelineListParams; result: PipelineList };
+  "graft.pipelines.get": { params: PipelineRunParams; result: PipelineDetail };
+  "graft.pipelines.act": { params: PipelineActParams; result: EmptyResult };
+  "graft.pipelines.inputs": { params: PipelineInputsParams; result: PipelineInputs };
+  "graft.pipelines.dispatch": { params: PipelineDispatchParams; result: EmptyResult };
+  "graft.pipelines.states": { params: PipelineStatesParams; result: PipelineStates };
   "graft.pulls.checks": { params: NumberParams; result: ChecksResult };
   "graft.issues.list": { params: ListParams; result: IssuesPage };
   "graft.issues.get": { params: NumberParams; result: IssueDetailResult };
@@ -2149,6 +2274,12 @@ export const METHODS = [
   "graft.pulls.get",
   "graft.pulls.commits",
   "graft.pulls.files",
+  "graft.pipelines.list",
+  "graft.pipelines.get",
+  "graft.pipelines.act",
+  "graft.pipelines.inputs",
+  "graft.pipelines.dispatch",
+  "graft.pipelines.states",
   "graft.pulls.checks",
   "graft.issues.list",
   "graft.issues.get",

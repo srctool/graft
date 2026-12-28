@@ -18,6 +18,7 @@ import { GraphPanel } from "@srctool/graft-graph/panel";
 import { historyPage } from "@srctool/graft-history/page";
 import { IssuePanel } from "@srctool/graft-issue/page";
 import { issuesPage } from "@srctool/graft-issues/page";
+import { pipelinesPage } from "@srctool/graft-pipelines/page";
 import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
@@ -399,6 +400,9 @@ export class Shell {
         break;
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
+        break;
+      case "pipelines":
+        panel = pipelinesPage(host, sidecar, root, (uri) => void this.open([uri]));
         break;
       default:
         panel = {

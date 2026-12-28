@@ -18,6 +18,7 @@ mod issues;
 mod mcp;
 mod methods;
 mod oplog;
+mod pipelines;
 mod profile;
 mod pulls;
 mod reflog;
@@ -194,6 +195,12 @@ pub const METHODS: &[&str] = &[
     "graft.issues.list",
     "graft.issues.get",
     "graft.hosting.file",
+    "graft.pipelines.list",
+    "graft.pipelines.get",
+    "graft.pipelines.act",
+    "graft.pipelines.inputs",
+    "graft.pipelines.dispatch",
+    "graft.pipelines.states",
 ];
 
 /// The events it sends (notifications).

@@ -3548,3 +3548,76 @@ async fn a_review_rejects_hunks_and_keeps_comments() {
         .await;
     assert_eq!(done["comments"][0]["resolved"], true);
 }
+
+#[tokio::test]
+async fn pipelines_are_listed_opened_and_acted_on() {
+    let sandbox = Sandbox::new();
+    let mut c = signed_in_reader(&sandbox).await;
+    let run = json!({ "id": 9, "name": "CI", "display_title": "Add preview", "run_number": 4,
+        "head_branch": "feat/x", "head_sha": "abc", "event": "push", "actor": { "login": "wiki" },
+        "status": "completed", "conclusion": "failure", "html_url": "https://github.com/srctool/graft/actions/runs/9",
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:01:00Z" });
+    let route = |needle: &str, body: Value| (needle.to_owned(), 200, vec![], body);
+    c.routes.extend([
+        route(
+            "/check-runs/7/annotations",
+            json!([{ "annotation_level": "failure", "path": "src/a.rs", "start_line": 3, "message": "boom" }]),
+        ),
+        route(
+            "/actions/runs/9/jobs",
+            json!({ "jobs": [{ "id": 7, "name": "test", "status": "completed", "conclusion": "failure",
+                "started_at": "2026-01-01T00:00:00Z", "completed_at": "2026-01-01T00:00:30Z",
+                "html_url": "https://github.com/x", "steps": [{ "name": "cargo test", "status": "completed",
+                "conclusion": "failure" }] }] }),
+        ),
+        route("/actions/runs/9/rerun-failed-jobs", json!({})),
+        route("/actions/runs/9", run.clone()),
+        route(
+            "/actions/runs?per_page=30&branch=feat%2Fx",
+            json!({ "workflow_runs": [run] }),
+        ),
+        route(
+            "/actions/workflows/2/dispatches",
+            json!({}),
+        ),
+        route(
+            "/actions/workflows?",
+            json!({ "workflows": [{ "id": 2, "name": "CI", "path": ".github/workflows/ci.yml" }] }),
+        ),
+        route(
+            "/contents/.github/workflows/ci.yml",
+            json!("on:\n  workflow_dispatch:\n    inputs:\n      target:\n        required: true\n"),
+        ),
+    ]);
+
+    let list = c
+        .ok(
+            "graft.pipelines.list",
+            json!({ "repo": ghr(), "branch": "feat/x" }),
+        )
+        .await;
+    assert_eq!(list["pipelines"][0]["state"], "failure");
+    assert_eq!(list["workflows"][0]["id"], 2);
+    let got = c
+        .ok("graft.pipelines.get", json!({ "repo": ghr(), "id": 9 }))
+        .await;
+    assert_eq!(got["jobs"][0]["seconds"], 30);
+    assert_eq!(got["annotations"][0]["line"], 3);
+    c.ok(
+        "graft.pipelines.act",
+        json!({ "repo": ghr(), "id": 9, "action": "rerunFailed" }),
+    )
+    .await;
+    let inputs = c
+        .ok(
+            "graft.pipelines.inputs",
+            json!({ "repo": ghr(), "path": ".github/workflows/ci.yml", "ref": "main" }),
+        )
+        .await;
+    assert_eq!(inputs["inputs"][0]["name"], "target");
+    c.ok(
+        "graft.pipelines.dispatch",
+        json!({ "repo": ghr(), "workflow": 2, "ref": "main", "inputs": { "target": "here" } }),
+    )
+    .await;
+}

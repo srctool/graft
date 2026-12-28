@@ -491,7 +491,7 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             .with_header("User-Agent", "Graft"))
     }
 
-    async fn graphql(&self, query: &str, variables: Value) -> Result<Value, HostError> {
+    pub(crate) async fn graphql(&self, query: &str, variables: Value) -> Result<Value, HostError> {
         let request = HttpRequest::post_json(
             &format!("{API}/graphql"),
             &json!({ "query": query, "variables": variables }),
@@ -513,7 +513,12 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
     }
 
     /// A change on the host. It is never retried or answered from the cache.
-    async fn write(&self, method: &str, route: &str, body: &Value) -> Result<Value, HostError> {
+    pub(crate) async fn write(
+        &self,
+        method: &str,
+        route: &str,
+        body: &Value,
+    ) -> Result<Value, HostError> {
         let mut request = HttpRequest::post_json(&format!("{API}{route}"), body);
         request.method = method.to_owned();
         let request = self.authorised(request, "application/vnd.github+json")?;
@@ -715,7 +720,7 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
 
     /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
     /// `304` gives the kept body.
-    async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
+    pub(crate) async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
         let url = format!("{API}{route}");
         let kept = self
             .state
@@ -781,8 +786,8 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
     }
 }
 
-struct RestAnswer {
-    body: Vec<u8>,
+pub(crate) struct RestAnswer {
+    pub(crate) body: Vec<u8>,
     headers: Vec<(String, String)>,
 }
 
@@ -951,7 +956,7 @@ fn link_has_next(headers: &[(String, String)]) -> bool {
 }
 
 /// Percent-encodes one path segment or query value: everything but unreserved characters.
-fn seg(text: &str) -> String {
+pub(crate) fn seg(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {

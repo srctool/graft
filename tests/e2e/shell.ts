@@ -222,8 +222,15 @@ type ShellWindow = Window & {
 };
 
 /** Opens Graft's first layout on `repo` in `page`; `others` are more projects, by id (see {@link startHost}). */
-export async function startShell(page: Page, repo: Repo, others: Record<string, Repo> = {}): Promise<Shell> {
+export async function startShell(
+  page: Page,
+  repo: Repo,
+  others: Record<string, Repo> = {},
+  /** Run before the views load, for what they ask at once. */
+  setup?: (host: Host) => void,
+): Promise<Shell> {
   const host = await startHost(repo, others);
+  setup?.(host);
   await page.exposeFunction("sidecarCall", host.sidecarCall);
   const url = `${host.url}shell-host`;
   const body = shellPage(readManifest());
