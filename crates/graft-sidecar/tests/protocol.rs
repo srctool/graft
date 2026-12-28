@@ -4009,3 +4009,45 @@ async fn pipelines_are_listed_opened_and_acted_on() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn blame_and_file_history_follow_a_rename() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("blame");
+    repo.commit("one", |t| t.file("old.txt", "a\nb\nc\n"));
+    repo.git(&["mv", "old.txt", "new.txt"]);
+    repo.git(&["commit", "-qm", "two"]);
+    repo.commit("three", |t| t.file("new.txt", "a\nb\nC\n"));
+    repo.commit("bin", |t| t.file("bin", b"a\0b".as_slice()));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let blame = client
+        .ok("graft.blame", json!({ "root": r, "path": "new.txt" }))
+        .await;
+    check(&client.schema, "BlameResult", &blame, "blame");
+    assert_eq!(blame["lines"][0]["path"], "old.txt");
+    assert_eq!(blame["lines"][2]["previous"]["path"], "new.txt");
+    assert_eq!(blame["commits"][0]["subject"], "one");
+
+    let history = client
+        .ok("graft.fileHistory", json!({ "root": r, "path": "new.txt" }))
+        .await;
+    check(&client.schema, "FileHistoryResult", &history, "history");
+    assert_eq!(history["commits"].as_array().unwrap().len(), 3);
+    assert_eq!(history["commits"][1]["status"], "R");
+    assert_eq!(history["commits"][1]["previousPath"], "old.txt");
+
+    let binary = client
+        .err("graft.blame", json!({ "root": r, "path": "bin" }))
+        .await;
+    assert_eq!(binary["data"]["code"], "GRAFT-S-FILE-BINARY");
+    let unknown = client
+        .err(
+            "graft.blame",
+            json!({ "root": r, "path": "new.txt", "rev": "nope" }),
+        )
+        .await;
+    assert_eq!(unknown["data"]["code"], "GIT-R-REF-NOTFOUND");
+}

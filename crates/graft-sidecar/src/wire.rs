@@ -204,6 +204,30 @@ pub struct FileParams {
     pub side: Side,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    /// The commit to blame; the file on disk when absent.
+    #[serde(default)]
+    pub rev: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHistoryParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    /// Where the history starts; `HEAD` when absent.
+    #[serde(default)]
+    pub rev: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
 fn default_context() -> u32 {
     3
 }
