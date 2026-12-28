@@ -9,6 +9,7 @@ pub mod branch;
 pub mod changelists;
 pub mod commit;
 pub mod compare;
+pub mod config;
 pub mod conflict;
 pub mod diff;
 pub mod file;

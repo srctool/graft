@@ -2450,6 +2450,56 @@ async fn a_patch_is_made_saved_previewed_applied_shelved_and_fetched_only_from_g
     }
 }
 
+// ------------------------------------------------------------- git config
+
+#[tokio::test]
+async fn the_config_is_listed_with_its_scopes_edited_and_kept_out_of_the_logs() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("configured");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    c.open(&repo).await;
+    let at = root(&repo);
+    let secret = "https://me:hunter2hunter2@example.com/r.git";
+
+    let set = c
+        .ok(
+            "graft.config.set",
+            json!({ "root": at, "scope": "local", "key": "remote.up.url", "value": secret }),
+        )
+        .await;
+    check(&c.schema, "ConfigListing", &set, "a listing");
+    let entry = set["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["key"] == "remote.up.url")
+        .unwrap();
+    assert_eq!(entry["masked"], true);
+    assert!(!set.to_string().contains("hunter2"));
+    let log = c
+        .ok("graft.oplog.list", json!({ "root": at, "limit": 20 }))
+        .await;
+    assert!(!log.to_string().contains("hunter2"), "{log:#}");
+
+    let gone = c
+        .ok(
+            "graft.config.unset",
+            json!({ "root": at, "scope": "local", "key": "remote.up.url" }),
+        )
+        .await;
+    assert!(!gone.to_string().contains("remote.up.url"));
+    let hooks = c.ok("graft.config.hooks", json!({ "root": at })).await;
+    check(&c.schema, "ConfigHooks", &hooks, "hooks");
+    let attributes = c
+        .ok(
+            "graft.config.attributes",
+            json!({ "root": at, "path": "a.txt" }),
+        )
+        .await;
+    check(&c.schema, "ConfigAttributes", &attributes, "attributes");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

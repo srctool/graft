@@ -261,6 +261,68 @@ export interface BisectState {
   bisect: Bisect | null;
 }
 
+// ------------------------------------------------------------- git config
+
+export type ConfigScope = "system" | "global" | "local" | "worktree";
+export interface ConfigEntry {
+  scope: ConfigScope;
+  origin: string;
+  key: string;
+  value: string | null;
+  /** The value holds a password, which is not sent. */
+  masked: boolean;
+  overridden: boolean;
+  editable: boolean;
+  type: string | null;
+  doc: string | null;
+}
+export interface ConfigInclude {
+  condition: string | null;
+  path: string;
+  origin: string;
+  applies: boolean;
+}
+export interface ConfigListing {
+  entries: ConfigEntry[];
+  includes: ConfigInclude[];
+}
+export interface ConfigSetParams {
+  root: Root;
+  scope: "global" | "local" | "worktree";
+  key: string;
+  value: string;
+  add?: boolean;
+  /** The value this one takes the place of, when a key has several. */
+  replaces?: string;
+  enableWorktree?: boolean;
+}
+export interface ConfigUnsetParams {
+  root: Root;
+  scope: "global" | "local" | "worktree";
+  key: string;
+  value?: string;
+}
+export interface ConfigAttributesParams {
+  root: Root;
+  path: string;
+}
+export interface ConfigAttribute {
+  name: string;
+  value: string;
+}
+export interface ConfigAttributes {
+  attributes: ConfigAttribute[];
+}
+export interface ConfigHook {
+  name: string;
+  runs: boolean;
+  manager: string | null;
+}
+export interface ConfigHooks {
+  folder: string;
+  hooks: ConfigHook[];
+}
+
 // ------------------------------------------------------------- patches
 
 export interface PatchCreateParams {
@@ -2166,6 +2228,11 @@ export interface GraftMethods {
   "graft.patch.preview": { params: PatchTextParams; result: PatchPreview };
   "graft.patch.apply": { params: PatchApplyParams; result: PatchApplied };
   "graft.patch.fetch": { params: PatchFetchParams; result: PatchFetched };
+  "graft.config.list": { params: RootParams; result: ConfigListing };
+  "graft.config.set": { params: ConfigSetParams; result: ConfigListing };
+  "graft.config.unset": { params: ConfigUnsetParams; result: ConfigListing };
+  "graft.config.attributes": { params: ConfigAttributesParams; result: ConfigAttributes };
+  "graft.config.hooks": { params: RootParams; result: ConfigHooks };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -2370,6 +2437,11 @@ export const METHODS = [
   "graft.patch.preview",
   "graft.patch.apply",
   "graft.patch.fetch",
+  "graft.config.list",
+  "graft.config.set",
+  "graft.config.unset",
+  "graft.config.attributes",
+  "graft.config.hooks",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",

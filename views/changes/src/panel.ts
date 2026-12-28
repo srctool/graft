@@ -25,6 +25,7 @@ import { BranchPullStore, STANDS_MS } from "./branch-pull.ts";
 import { mountBranchPull } from "./branch-pull-view.ts";
 import { CommitStore } from "./commit.ts";
 import { mountCommitBox } from "./commit-view.ts";
+import { configDialog } from "./config.ts";
 import { copyCommitDialog } from "./copy-commit.ts";
 import { fixupDialog } from "./fixup.ts";
 import { ignoreTools, type Tools } from "./ignore.ts";
@@ -80,6 +81,7 @@ export class ProjectPanel {
       stash,
       shelf,
       fixup: fixupDialog(sidecar, root, () => void this.store.load()),
+      config: configDialog(sidecar, root),
       patches: patchesDialog(
         sidecar,
         root,

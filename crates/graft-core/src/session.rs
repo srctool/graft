@@ -585,7 +585,10 @@ impl Session {
             // The log is a convenience: when it can't be read or written the action runs all the same.
             let refs = || crate::oplog::read_refs(&inner.runner, &inner.root, &inner.cancel).ok();
             // A bisect moves HEAD about on purpose; its own Abort is the way back, so there is nothing to undo.
-            let unlogged = action.is_empty() || action.starts_with("graft.bisect.");
+            // A config value can be a secret, and the log keeps the commands it saw.
+            let unlogged = action.is_empty()
+                || action.starts_with("graft.bisect.")
+                || action.starts_with("graft.config.");
             let before = if unlogged { None } else { refs() };
             let result = job(&writer);
             let commands = std::mem::take(&mut *commands.lock().unwrap());
