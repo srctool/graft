@@ -3147,8 +3147,12 @@
         "scope": {
           "type": "string",
           "enum": [
-            "staged"
+            "staged",
+            "range"
           ]
+        },
+        "range": {
+          "type": "string"
         },
         "allow": {
           "type": "array",

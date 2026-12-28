@@ -17,6 +17,7 @@ mod ignore;
 mod integrate;
 mod issues;
 mod mcp;
+mod mcp_tools;
 mod methods;
 mod oplog;
 mod pipelines;
@@ -228,4 +229,32 @@ pub const EVENTS: &[&str] = &[
 
 /// The tools Graft adds to Croft's MCP server, as `sprout.toml` declares them (an agent sees `graft_` before each).
 /// A test compares this list with the manifest and the input schemas in `protocol/mcp/`.
-pub const MCP_TOOLS: &[&str] = &["status", "diff", "stage", "commit"];
+pub const MCP_TOOLS: &[&str] = &[
+    "status",
+    "diff",
+    "stage",
+    "commit",
+    "whoami",
+    "doctor",
+    "guard",
+    "shelf_list",
+    "shelf_show",
+    "shelve",
+    "unshelve",
+    "changelist_list",
+    "changelist_new",
+    "changelist_move",
+    "changelist_active",
+    "changelist_commit",
+    "snapshot",
+    "history_list",
+    "history_deleted",
+    "history_restore",
+    "review_feedback",
+    "review_resolve",
+    "stack_show",
+    "stack_branch",
+    "stack_restack",
+    "compare",
+    "my_work",
+];

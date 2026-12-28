@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_history_restore",
+  "description": "DESTRUCTIVE: replaces the named files with what a snapshot holds. A snapshot of the current state is taken first. `confirm` must be true, and only after the user agreed.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A snapshot's id."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Files, relative to the project."
+    },
+    "confirm": {
+      "type": "boolean",
+      "const": true,
+      "description": "The user agreed to overwrite these files."
+    }
+  },
+  "required": ["id", "paths", "confirm"],
+  "additionalProperties": false
+}

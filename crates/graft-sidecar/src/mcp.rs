@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Graft contributors
 
 //! The tools Graft adds to Croft's MCP server (S1-16): `graft_status`, `graft_diff`, `graft_stage` and
-//! `graft_commit`. Croft runs the one MCP server; an agent's call reaches the sidecar as `mcp.call { tool, input }`
+//! `graft_commit` (the rest are in `mcp_tools`). Croft runs the one MCP server; an agent's call reaches the sidecar as `mcp.call { tool, input }`
 //! and is answered `{ output, isError? }`. The tools declared in `sprout.toml` as `read` or `act` (an `act` tool
 //! asks the user the first time in each session: that is the confirmation the Threat Model asks for), with their
 //! input schemas in `protocol/mcp/`.
@@ -70,13 +70,17 @@ impl Server {
         input: Value,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
-        let root = self.tool_root(&input)?;
+        // My Work is the account's: a project only says which profile's account to use, so none is needed.
+        let root = match self.tool_root(&input) {
+            Err(_) if tool == "my_work" && input.get("root").is_none() => String::new(),
+            found => found?,
+        };
         match tool {
             "status" => self.tool_status(&root, ctx).await,
             "diff" => self.tool_diff(&root, &input, ctx).await,
             "stage" => self.tool_stage(&root, &input, ctx).await,
             "commit" => self.tool_commit(&root, &input, ctx).await,
-            other => Err(RpcError::method_not_found(other)),
+            other => self.more_tool(other, &root, &input, ctx).await,
         }
     }
 
@@ -99,7 +103,7 @@ impl Server {
     }
 
     /// Another method of the sidecar, boxed because a tool is itself reached through `dispatch`.
-    fn call<'a>(
+    pub(crate) fn call<'a>(
         self: &'a Arc<Self>,
         method: &'a str,
         params: Value,

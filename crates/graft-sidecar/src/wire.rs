@@ -366,6 +366,9 @@ pub struct GuardParams {
     pub root: String,
     #[serde(default = "default_scope")]
     pub scope: String,
+    /// With `scope: "range"`: `A..B`.
+    #[serde(default)]
+    pub range: Option<String>,
     #[serde(default)]
     pub allow: Vec<String>,
 }

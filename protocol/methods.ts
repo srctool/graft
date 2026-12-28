@@ -208,7 +208,9 @@ export interface Finding extends WirePath {
 
 export interface GuardParams {
   root: Root;
-  scope?: "staged";
+  scope?: "staged" | "range";
+  /** With `scope: "range"`: `A..B`. */
+  range?: string;
   allow?: string[];
 }
 export interface GuardResult {

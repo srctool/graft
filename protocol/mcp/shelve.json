@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_shelve",
+  "description": "Shelves the named files, or every change when `paths` is left out. The changes leave the working tree unless `keep` is true.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What to call the shelf."
+    },
+    "description": {
+      "type": "string"
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Files, relative to the project."
+    },
+    "keep": {
+      "type": "boolean"
+    }
+  },
+  "required": ["name"],
+  "additionalProperties": false
+}

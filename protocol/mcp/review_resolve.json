@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_review_resolve",
+  "description": "Marks one review comment handled.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The comment's id, from review_feedback."
+    }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
