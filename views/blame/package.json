@@ -1,0 +1,20 @@
+{
+  "name": "@srctool/graft-blame",
+  "version": "0.0.0",
+  "description": "Who last changed each line of a file, shown over the history",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./page": "./src/page.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

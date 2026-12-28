@@ -22,6 +22,7 @@
     "@srctool/graft-projects": "workspace:*",
     "@srctool/graft-protocol": "workspace:*",
     "@srctool/graft-bisect": "workspace:*",
+    "@srctool/graft-blame": "workspace:*",
     "@srctool/graft-pipelines": "workspace:*",
     "@srctool/graft-pull": "workspace:*",
     "@srctool/graft-stacks": "workspace:*",

@@ -4,7 +4,9 @@
 /** What a resource URI handed to the workbench (`openers.handle`) asks for. The URI forms are in `target.ts`. */
 
 import {
+  type FileTarget,
   type ListName,
+  parseBlameUri,
   parseDiffUri,
   parseIssueUri,
   parseListUri,
@@ -16,6 +18,7 @@ import {
 export type Page =
   | { kind: "graph" }
   | { kind: "diff"; target: Target }
+  | { kind: "blame"; file: FileTarget }
   | { kind: "pull" | "issue"; number: number }
   | { kind: Exclude<ListName, "agents"> }
   /** `pick` is a worktree's path, `add` opens the new task form. */
@@ -41,6 +44,9 @@ export function routeOf(uri: string): { root: string; page: Page } | { root: str
     return { root, page: { kind: list, pick: params.get("agent"), add: params.has("new") } };
   }
   if (list) return { root, page: { kind: list } };
+  // Before the diff, whose address it shares.
+  const blame = parseBlameUri(uri);
+  if (blame) return { root, page: { kind: "blame", file: blame } };
   const target = parseDiffUri(uri);
   return target ? { root, page: { kind: "diff", target } } : null;
 }

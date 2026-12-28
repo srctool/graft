@@ -349,6 +349,7 @@ input = "protocol/mcp/my_work.json"
 #   reflog: croft://local/<id>/?reflog=open                              the reflog
 #   compare: croft://local/<id>/?compare=open                            compare branches
 #   work:    croft://local/<id>/?work=open                               My Work
+#   blame:   croft://local/<id>/<path>?blame=worktree|<hash>             who last changed each line
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -408,6 +409,14 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "compare"
+view = "workbench"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "blame"
 view = "workbench"
 patterns = ["*"]
 rank = -10

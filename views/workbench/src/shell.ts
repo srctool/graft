@@ -11,6 +11,7 @@
 
 import { agentsPage } from "@srctool/graft-agents/page";
 import { bisectPage } from "@srctool/graft-bisect/page";
+import { blamePage } from "@srctool/graft-blame/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
@@ -383,7 +384,8 @@ export class Shell {
   }
 
   #panel(root: string, page: Exclude<Page, { kind: "graph" } | { kind: "diff" }>): Panel {
-    const key = `${root}|${page.kind}|${"number" in page ? page.number : ""}`;
+    const file = page.kind === "blame" ? `${page.file.rev}|${page.file.pathB64 ?? page.file.path}` : "";
+    const key = `${root}|${page.kind}|${"number" in page ? page.number : file}`;
     let panel = this.#others.get(key);
     if (panel) return panel;
     const host = this.#host;
@@ -403,6 +405,12 @@ export class Shell {
         break;
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
+        break;
+      case "blame":
+        panel = blamePage(host, sidecar, page.file, {
+          open: (uri) => void this.open([uri]),
+          reveal: (hash) => void this.reveal(root, hash),
+        });
         break;
       case "bisect":
         panel = bisectPage(host, sidecar, root);

@@ -412,3 +412,4 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S9 approved (2026-12-29): "Yes, build S9", with picks 1A to 6A of `plans/S9.md`. Ruling: the milestone is S9 since S8 (project boards) used the number after the Roadmap's S7. Cost if wrong: a rename.
 - S9-1 done: blame and file history in core (`blame.rs`). Ruling: blame runs with `--no-textconv`, so opening a file cannot run a program named by the repository's config, and `.git-blame-ignore-revs` is used only when it is a regular file. Cost if wrong: files with a textconv filter are blamed as stored.
 - S9-2 done: `graft.blame` and `graft.fileHistory`. History defaults to 500 commits, at most 5000.
+- S9-3 done: the blame page (`views/blame`, opener `blame`). Ruling: off-screen runs are left unlaid (`content-visibility`) instead of a virtual list. Cost if wrong: a very long file scrolls badly. No command opens it until S9-4.
