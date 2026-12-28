@@ -69,6 +69,22 @@
       "params": "BisectReplayParams",
       "result": "BisectState"
     },
+    "graft.patch.create": {
+      "params": "PatchCreateParams",
+      "result": "PatchMade"
+    },
+    "graft.patch.preview": {
+      "params": "PatchTextParams",
+      "result": "PatchPreview"
+    },
+    "graft.patch.apply": {
+      "params": "PatchApplyParams",
+      "result": "PatchApplied"
+    },
+    "graft.patch.fetch": {
+      "params": "PatchFetchParams",
+      "result": "PatchFetched"
+    },
     "graft.guardCheck": {
       "params": "GuardParams",
       "result": "GuardResult"
@@ -807,6 +823,7 @@
             "rebase",
             "cherryPick",
             "revert",
+            "am",
             "bisect",
             null
           ]
@@ -871,6 +888,7 @@
             "rebase",
             "cherryPick",
             "revert",
+            "am",
             "bisect",
             null
           ]
@@ -1375,6 +1393,7 @@
                     "rebase",
                     "cherryPick",
                     "revert",
+                    "am",
                     "bisect"
                   ]
                 },
@@ -3332,6 +3351,229 @@
       },
       "required": [
         "bisect"
+      ],
+      "additionalProperties": false
+    },
+    "PatchCreateParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "from": {
+          "type": "string",
+          "enum": [
+            "changes",
+            "commits",
+            "range"
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          }
+        },
+        "base": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "mails": {
+          "type": "boolean"
+        },
+        "save": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "PatchMade": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "patch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "file",
+        "patch",
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "PatchTextParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "PatchFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathB64": {
+          "type": "string"
+        },
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "removed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "added",
+        "removed"
+      ],
+      "additionalProperties": false
+    },
+    "PatchPreview": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "mail",
+            "diff"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchFile"
+          }
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clean": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "files",
+        "subjects",
+        "clean"
+      ],
+      "additionalProperties": false
+    },
+    "PatchApplyParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "patch": {
+          "type": "string"
+        },
+        "as": {
+          "type": "string",
+          "enum": [
+            "commits",
+            "worktree",
+            "shelf"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "patch",
+        "as"
+      ],
+      "additionalProperties": false
+    },
+    "PatchApplied": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "done",
+            "conflicts"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "PatchFetchParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "PatchFetched": {
+      "type": "object",
+      "properties": {
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "patch"
       ],
       "additionalProperties": false
     },

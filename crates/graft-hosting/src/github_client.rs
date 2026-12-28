@@ -480,6 +480,16 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         String::from_utf8(answer.body).map_err(|_| HostError::NotText)
     }
 
+    /// The patch of a pull request or a commit, one mail per commit. `route` is `pulls/<n>` or `commits/<id>`.
+    pub async fn patch_of(&self, repo: &HostedRepo, route: &str) -> Result<Vec<u8>, HostError> {
+        let route = format!("/repos/{}/{}/{route}", seg(&repo.owner), seg(&repo.name));
+        let answer = self.rest(&route, "application/vnd.github.patch").await?;
+        if answer.body.len() > MAX_FILE_BYTES {
+            return Err(HostError::TooLarge);
+        }
+        Ok(answer.body)
+    }
+
     // ------------------------------------------------------------------ transport
 
     fn authorised(&self, request: HttpRequest, accept: &str) -> Result<HttpRequest, HostError> {

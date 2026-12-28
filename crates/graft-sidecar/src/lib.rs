@@ -21,6 +21,7 @@ mod mcp;
 mod mcp_tools;
 mod methods;
 mod oplog;
+mod patch;
 mod pipelines;
 mod profile;
 mod pulls;
@@ -209,6 +210,10 @@ pub const METHODS: &[&str] = &[
     "graft.bisect.mark",
     "graft.bisect.reset",
     "graft.bisect.replay",
+    "graft.patch.create",
+    "graft.patch.preview",
+    "graft.patch.apply",
+    "graft.patch.fetch",
     "graft.stack.list",
     "graft.stack.new",
     "graft.stack.parent",

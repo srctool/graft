@@ -386,3 +386,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S7-1): an automatic bisect is `git bisect run` in the user's terminal, with the line to copy; the page follows it (S7 ruling 1).
 - Ruling (S7-1): the temporary tree is `$GIT_COMMON_DIR/graft/bisect`, one per repository, removed on finish or abort with whatever a test run left in it. Cost if wrong: a folder setting.
 - Not done (S7-1): shading the range in the graph (the page lists it), and "create issue" from the result.
+
+- S7-2 (patches, #251, 2026-12-28): a **Patches…** dialog in Changes: save or copy all changes or a range of commits (keeping authors), and apply a pasted, picked or fetched patch after a preview: as commits (`am --3way`), into the working tree, or as a shelf. **Save patch** on commits in the graph. `graft.patch.*`; `git am` that stops shows in the banner as **Apply patches**.
+- Ruling (S7-2): a patch saved to a file goes to the project folder as `changes.patch` (never over a file), like a shelf export. Cost if wrong: a save dialog when Croft has one.
+- Ruling (S7-2): only `github.com` pull request and commit addresses are fetched, through the signed-in account (S7 ruling 3).
+- Not done (S7-2): a patch of picked files or one changelist from the dialog (the method takes `paths`; shelve them and export), dropping a file on the window (a file picker instead), and export from Compare.

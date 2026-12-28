@@ -518,6 +518,7 @@ impl Integrate<'_> {
         let verb = match detect_operation(self.git_dir) {
             Some(Operation::Merge) => "merge",
             Some(Operation::Rebase) => "rebase",
+            Some(Operation::Am) => "am",
             Some(Operation::CherryPick) => "cherry-pick",
             Some(Operation::Revert) => "revert",
             Some(Operation::Bisect) | None => return Err(IntegrateError::Idle),

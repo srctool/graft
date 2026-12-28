@@ -2383,6 +2383,73 @@ async fn a_bisect_is_started_marked_and_ended_and_leaves_nothing_to_undo() {
     assert_eq!(idle["data"]["code"], "GIT-R-BISECT-IDLE");
 }
 
+// ------------------------------------------------------------- patches
+
+#[tokio::test]
+async fn a_patch_is_made_saved_previewed_applied_shelved_and_fetched_only_from_github() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("patched");
+    repo.commit("init", |t| t.file("a.txt", "one\n"));
+    c.open(&repo).await;
+    let at = root(&repo);
+    std::fs::write(repo.path().join("a.txt"), "one\ntwo\n").unwrap();
+
+    let saved = c
+        .ok(
+            "graft.patch.create",
+            json!({ "root": at, "from": "changes", "save": true }),
+        )
+        .await;
+    check(&c.schema, "PatchMade", &saved, "a saved patch");
+    assert_eq!(saved["file"], "changes.patch");
+    let text = std::fs::read_to_string(repo.path().join("changes.patch")).unwrap();
+    std::fs::remove_file(repo.path().join("changes.patch")).unwrap();
+    repo.git(&["checkout", "-q", "a.txt"]);
+
+    let preview = c
+        .ok("graft.patch.preview", json!({ "root": at, "patch": text }))
+        .await;
+    check(&c.schema, "PatchPreview", &preview, "a preview");
+    assert_eq!(
+        (preview["kind"].as_str(), preview["clean"].as_bool()),
+        (Some("diff"), Some(true))
+    );
+    assert_eq!(preview["files"][0]["added"], 1);
+
+    let shelved = c
+        .ok(
+            "graft.patch.apply",
+            json!({ "root": at, "patch": text, "as": "shelf", "name": "from a patch" }),
+        )
+        .await;
+    assert_eq!(shelved["result"], "done");
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    let shelves = c.ok("graft.shelf.list", json!({ "root": at })).await;
+    assert_eq!(shelves["shelves"][0]["name"], "from a patch");
+
+    c.ok(
+        "graft.patch.apply",
+        json!({ "root": at, "patch": text, "as": "worktree" }),
+    )
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "one\ntwo\n"
+    );
+
+    for url in [
+        "https://example.com/o/r/pull/1",
+        "https://github.com/o/r/issues/1",
+        "https://github.com/o/r/commit/../../x",
+    ] {
+        let refused = c
+            .err("graft.patch.fetch", json!({ "root": at, "url": url }))
+            .await;
+        assert_eq!(refused["code"], -32602, "{url}");
+    }
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

@@ -21,6 +21,7 @@ pub mod ignore;
 pub mod integrate;
 pub mod log;
 pub mod oplog;
+pub mod patch;
 pub mod profile;
 pub mod queue;
 pub mod reflog;

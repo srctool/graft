@@ -126,6 +126,18 @@ export function commitActions(sidecar: Sidecar, root: Root, bisecting: () => voi
             return outcomeText(result, "Reverted.");
           });
         }),
+        button(`Save patch${many}`, `Save${many || " the commit"} as a patch file`, () => {
+          const oldest = [...commits].reverse();
+          void run(async () => {
+            const { file } = await sidecar.call("graft.patch.create", {
+              root,
+              from: "commits",
+              commits: oldest,
+              save: true,
+            });
+            return `Written to ${file}.`;
+          });
+        }),
         ...(commits.length === 1
           ? [
               button("Reset here…", "Reset the current branch here", () => void reset(first)),

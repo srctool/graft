@@ -30,6 +30,7 @@ import { fixupDialog } from "./fixup.ts";
 import { ignoreTools, type Tools } from "./ignore.ts";
 import type { Row } from "./model.ts";
 import { mountOperation } from "./operation.ts";
+import { patchesDialog } from "./patches.ts";
 import { profileDialog } from "./profile.ts";
 import { refsDialog } from "./refs.ts";
 import { mountSaved } from "./saved.ts";
@@ -79,6 +80,14 @@ export class ProjectPanel {
       stash,
       shelf,
       fixup: fixupDialog(sidecar, root, () => void this.store.load()),
+      patches: patchesDialog(
+        sidecar,
+        root,
+        () => void this.store.load(),
+        async (text) => {
+          await host.request("clipboard.write", { text });
+        },
+      ),
       profile: profileDialog(sidecar, root),
       ssh: sshDialog(sidecar),
       commitCopy: copyCommitDialog((key, message, stage) => this.store.commitCopy(key, message, stage)),

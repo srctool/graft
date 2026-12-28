@@ -48,6 +48,8 @@ pub const MIN_GIT: (u32, u32) = (2, 38);
 pub enum Operation {
     Merge,
     Rebase,
+    /// `git am`: patches being applied as commits.
+    Am,
     CherryPick,
     Revert,
     Bisect,
@@ -203,7 +205,9 @@ pub fn classify_change(path: &Path, paths: &RepoPaths) -> Change {
 /// The operation in progress, from the markers in the git directory.
 pub fn detect_operation(git_dir: &Path) -> Option<Operation> {
     let has = |name: &str| git_dir.join(name).exists();
-    if has("rebase-merge") || has("rebase-apply") {
+    if has("rebase-apply/applying") {
+        Some(Operation::Am)
+    } else if has("rebase-merge") || has("rebase-apply") {
         Some(Operation::Rebase)
     } else if has("MERGE_HEAD") {
         Some(Operation::Merge)
