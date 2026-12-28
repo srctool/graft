@@ -69,6 +69,20 @@ pub struct State {
     pub log: String,
 }
 
+/// The first bad commit, once git has written it to the log: `# first <term> commit: [<id>] subject`. Newer gits
+/// quote the term (`# first 'bad' commit:`).
+fn first_found<'a>(log: &'a str, term: &str) -> Option<&'a str> {
+    log.lines().find_map(|line| {
+        let rest = line.strip_prefix("# first ")?;
+        let rest = rest.strip_prefix(term).or_else(|| {
+            rest.strip_prefix('\'')?
+                .strip_prefix(term)?
+                .strip_prefix('\'')
+        })?;
+        rest.strip_prefix(" commit: [")?.split(']').next()
+    })
+}
+
 pub struct Bisects<'a> {
     pub runner: &'a GitRunner,
     /// The working tree the user is in.
@@ -272,11 +286,7 @@ impl Bisects<'_> {
         };
         let (term_old, term_new) = self.terms(&folder)?;
         let log = std::fs::read_to_string(self.git_dir(&folder)?.join("BISECT_LOG"))?;
-        // git writes `# first <term> commit: [<id>] subject` when it is done.
-        let done = format!("# first {term_new} commit: [");
-        let found = log
-            .lines()
-            .find_map(|l| l.strip_prefix(&done)?.split(']').next())
+        let found = first_found(&log, &term_new)
             .map(|id| self.commit(&folder, id))
             .transpose()?;
 
@@ -341,5 +351,19 @@ impl Bisects<'_> {
             found,
             log,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_found;
+
+    #[test]
+    fn the_found_commit_is_read_with_the_term_quoted_or_not() {
+        let plain = "# bad: [aaa] x\n# first bad commit: [abc123] change 7\n";
+        let quoted = "# first 'slow' commit: [abc123] change 7\n";
+        assert_eq!(first_found(plain, "bad"), Some("abc123"));
+        assert_eq!(first_found(quoted, "slow"), Some("abc123"));
+        assert_eq!(first_found(quoted, "bad"), None);
     }
 }
