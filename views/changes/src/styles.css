@@ -674,3 +674,16 @@ button:focus-visible,
 [data-companion] .syncbar .toolbar-row {
   display: none;
 }
+
+.absorb {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.absorb pre {
+  margin: 2px 0 8px;
+  overflow-x: auto;
+}

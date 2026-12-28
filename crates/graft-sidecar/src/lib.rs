@@ -10,6 +10,7 @@ mod compare;
 mod conflict;
 mod contrib;
 pub mod error;
+mod fixups;
 pub mod frame;
 mod hosting;
 mod ignore;
@@ -196,6 +197,11 @@ pub const METHODS: &[&str] = &[
     "graft.issues.list",
     "graft.issues.get",
     "graft.hosting.file",
+    "graft.fixup.commits",
+    "graft.fixup.commit",
+    "graft.fixup.squash",
+    "graft.absorb.plan",
+    "graft.absorb.run",
     "graft.stack.list",
     "graft.stack.new",
     "graft.stack.parent",

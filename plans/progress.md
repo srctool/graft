@@ -370,3 +370,9 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S6-3): sync treats an upstream tip that is in the branch's reflog as your own older state; any other diverged upstream stops the sync before anything changes (it names the branches instead of asking per branch).
 - Not done (S6-3): the graph does not highlight a stack along one lane, and inserting a branch in the middle is two steps (new branch on the parent, then set the child's parent).
 
+- S6-4 (fixup and absorb, #247, 2026-12-28): a **Fixup…** dialog in Changes: fixup, amend into or reword a commit of the branch, squash the waiting fixups (with the resulting list), and absorb staged hunks by blame with an editable preview. `graft.fixup.*`, `graft.absorb.*`; a Local History snapshot first, and Undo takes a whole absorb or squash back.
+- Ruling (S6-4): fixup acts on what is staged (stage a file, hunk or selection first), not from a file's or changelist's menu. Cost if wrong: menu entries that stage, then open the dialog.
+- Ruling (S6-4): a branch's base is its stack parent or agent base, else `origin/HEAD`, `main` or `master`, else its upstream; at most 100 commits are offered. **Amend into** squashes, so other waiting fixups of those commits are squashed with it. Cost if wrong: a base picker in the dialog.
+- Ruling (S6-4): absorb splits only modified text files into hunks; new, deleted, binary and non-UTF-8-path files stay staged. Lines added next to code from below the base go to the one branch commit beside them. Cost if wrong: they stay staged instead.
+- Not done (S6-4): the graph does not group `fixup!` commits under their target.
+
