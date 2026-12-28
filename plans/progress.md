@@ -381,3 +381,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S6-5): a tool that writes a changelist turns changelists on for the project. Cost if wrong: return an error that says to turn them on.
 - Ruling (S6-5): `unshelve` keeps the shelf, and no tool deletes one. `doctor` reports and fixes nothing.
 - Not done (S6-5): the `graft://` resources, the `graft` CLI and the Claude Code plugin (S6 ruling 3).
+
+- S7-1 (bisect, #250, 2026-12-28): a Bisect page (left panel, **Graft: Bisect**, and **Bisect from here** on a commit in the graph): bad and good commit, own words, first parent, a temporary working tree by default or this one, good, bad, skip, abort, the range left, the first bad commit with copy, revert and log, and replay of a saved log. `graft.bisect.*`; bisect steps are not in the undo log.
+- Ruling (S7-1): an automatic bisect is `git bisect run` in the user's terminal, with the line to copy; the page follows it (S7 ruling 1).
+- Ruling (S7-1): the temporary tree is `$GIT_COMMON_DIR/graft/bisect`, one per repository, removed on finish or abort with whatever a test run left in it. Cost if wrong: a folder setting.
+- Not done (S7-1): shading the range in the graph (the page lists it), and "create issue" from the result.

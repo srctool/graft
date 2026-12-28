@@ -66,6 +66,9 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
       case "stacks":
         hooks.page("?stacks=open");
         break;
+      case "bisect":
+        hooks.page("?bisect=open");
+        break;
       case "ci":
         hooks.page("?pipelines=open");
         break;

@@ -175,9 +175,9 @@ export const parseIssueUri = (uri: string): IssueTarget | null => parseNumbered(
 
 /** The lists that have a command and an opener of their own. */
 export type ListName =
-  "pulls" | "issues" | "history" | "reflog" | "compare" | "work" | "agents" | "pipelines" | "stacks";
+  "pulls" | "issues" | "history" | "reflog" | "compare" | "work" | "agents" | "pipelines" | "stacks" | "bisect";
 
-/** The list a URI asks for, `croft://local/<id>/?pulls=open`, `?issues=open`, `?history=open`, `?reflog=open` or `?compare=open`; `null` when it is something else. */
+/** The list a URI asks for, `croft://local/<id>/?pulls=open`, `?issues=open`, `?history=open`, `?reflog=open`, `?compare=open` or another list; `null` when it is something else. */
 export function parseListUri(uri: string): ListName | null {
   let url: URL;
   try {
@@ -187,8 +187,8 @@ export function parseListUri(uri: string): ListName | null {
   }
   if (url.protocol !== "croft:" || url.pathname.split("/").filter((part) => part !== "").length !== 1) return null;
   return (
-    (["pulls", "issues", "history", "reflog", "compare", "work", "agents", "pipelines", "stacks"] as const).find(
-      (list) => url.searchParams.get(list) === "open",
-    ) ?? null
+    (
+      ["pulls", "issues", "history", "reflog", "compare", "work", "agents", "pipelines", "stacks", "bisect"] as const
+    ).find((list) => url.searchParams.get(list) === "open") ?? null
   );
 }

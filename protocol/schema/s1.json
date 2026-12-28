@@ -49,6 +49,26 @@
       "params": "CommitParams",
       "result": "CommitResult"
     },
+    "graft.bisect.state": {
+      "params": "RootParams",
+      "result": "BisectState"
+    },
+    "graft.bisect.start": {
+      "params": "BisectStartParams",
+      "result": "BisectState"
+    },
+    "graft.bisect.mark": {
+      "params": "BisectMarkParams",
+      "result": "BisectState"
+    },
+    "graft.bisect.reset": {
+      "params": "RootParams",
+      "result": "BisectState"
+    },
+    "graft.bisect.replay": {
+      "params": "BisectReplayParams",
+      "result": "BisectState"
+    },
     "graft.guardCheck": {
       "params": "GuardParams",
       "result": "GuardResult"
@@ -3135,6 +3155,183 @@
         "masked",
         "message",
         "fingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "BisectStartParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "bad": {
+          "type": "string"
+        },
+        "good": {
+          "type": "string"
+        },
+        "termOld": {
+          "type": "string"
+        },
+        "termNew": {
+          "type": "string"
+        },
+        "firstParent": {
+          "type": "boolean"
+        },
+        "here": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "bad",
+        "good"
+      ],
+      "additionalProperties": false
+    },
+    "BisectMarkParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "mark": {
+          "type": "string",
+          "enum": [
+            "good",
+            "bad",
+            "skip"
+          ]
+        },
+        "rev": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "mark"
+      ],
+      "additionalProperties": false
+    },
+    "BisectReplayParams": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Root"
+        },
+        "log": {
+          "type": "string"
+        },
+        "here": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "root",
+        "log"
+      ],
+      "additionalProperties": false
+    },
+    "BisectCommit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "Bisect": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "temporary": {
+          "type": "boolean"
+        },
+        "termOld": {
+          "type": "string"
+        },
+        "termNew": {
+          "type": "string"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BisectCommit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "range": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BisectCommit"
+          }
+        },
+        "found": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BisectCommit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "log": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder",
+        "temporary",
+        "termOld",
+        "termNew",
+        "current",
+        "left",
+        "steps",
+        "range",
+        "found",
+        "log"
+      ],
+      "additionalProperties": false
+    },
+    "BisectState": {
+      "type": "object",
+      "properties": {
+        "bisect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bisect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "bisect"
       ],
       "additionalProperties": false
     },

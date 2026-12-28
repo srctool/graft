@@ -28,7 +28,10 @@ export class GraphPanel {
     this.#host = host;
     this.root = root;
     const open = opening(sidecar, root);
-    this.#actions = commitActions(open, root);
+    this.#actions = commitActions(open, root, () => {
+      const uri = `${root}?bisect=open`;
+      void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+    });
     this.#branches = branchesOf(open, root);
     this.store = new GraphStore(open, root, { detailsDelay: 60, page: () => this.#pageRows });
   }

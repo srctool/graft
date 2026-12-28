@@ -218,6 +218,49 @@ export interface GuardResult {
   blocks: boolean;
 }
 
+// ------------------------------------------------------------- bisect
+
+export interface BisectStartParams {
+  root: Root;
+  bad: string;
+  good: string;
+  termOld?: string;
+  termNew?: string;
+  firstParent?: boolean;
+  /** In the current working tree rather than a temporary one. */
+  here?: boolean;
+}
+export interface BisectMarkParams {
+  root: Root;
+  mark: "good" | "bad" | "skip";
+  rev?: string;
+}
+export interface BisectReplayParams {
+  root: Root;
+  log: string;
+  here?: boolean;
+}
+export interface BisectCommit {
+  id: string;
+  subject: string;
+}
+export interface Bisect {
+  folder: string;
+  temporary: boolean;
+  termOld: string;
+  termNew: string;
+  current: BisectCommit | null;
+  /** Commits left to try after this one, and about how many steps that is. */
+  left: number;
+  steps: number;
+  range: BisectCommit[];
+  found: BisectCommit | null;
+  log: string;
+}
+export interface BisectState {
+  bisect: Bisect | null;
+}
+
 // ------------------------------------------------------------- sync, branches
 
 /** The `value` of `$/progress` while a fetch, pull or push runs and the request gave a `progressToken`. */
@@ -2058,6 +2101,11 @@ export interface GraftMethods {
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
+  "graft.bisect.state": { params: RootParams; result: BisectState };
+  "graft.bisect.start": { params: BisectStartParams; result: BisectState };
+  "graft.bisect.mark": { params: BisectMarkParams; result: BisectState };
+  "graft.bisect.reset": { params: RootParams; result: BisectState };
+  "graft.bisect.replay": { params: BisectReplayParams; result: BisectState };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -2253,6 +2301,11 @@ export const METHODS = [
   "graft.stage",
   "graft.unstage",
   "graft.commit",
+  "graft.bisect.state",
+  "graft.bisect.start",
+  "graft.bisect.mark",
+  "graft.bisect.reset",
+  "graft.bisect.replay",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",

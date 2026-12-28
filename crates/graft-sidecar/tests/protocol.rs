@@ -2341,6 +2341,48 @@ async fn a_commit_and_a_switch_are_undone_and_redone() {
     assert_eq!(head(), outside);
 }
 
+// ------------------------------------------------------------- bisect
+
+#[tokio::test]
+async fn a_bisect_is_started_marked_and_ended_and_leaves_nothing_to_undo() {
+    let sandbox = Sandbox::new();
+    let mut c = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("bisected");
+    for n in 1..=4 {
+        repo.commit(&format!("change {n}"), |t| {
+            t.file("a.txt", format!("{n}\n"))
+        });
+    }
+    c.open(&repo).await;
+    let at = root(&repo);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let good = repo.git(&["rev-parse", "HEAD~3"]).trim().to_owned();
+
+    let started = c
+        .ok(
+            "graft.bisect.start",
+            json!({ "root": at, "bad": "HEAD", "good": good }),
+        )
+        .await;
+    check(&c.schema, "BisectState", &started, "a started bisect");
+    assert_eq!(started["bisect"]["temporary"], true);
+    assert_eq!(started["bisect"]["range"].as_array().unwrap().len(), 3);
+    let marked = c
+        .ok("graft.bisect.mark", json!({ "root": at, "mark": "bad" }))
+        .await;
+    let ended = c.ok("graft.bisect.reset", json!({ "root": at })).await;
+    assert!(ended["bisect"].is_null(), "{marked:#} {ended:#}");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+    let log = c
+        .ok("graft.oplog.list", json!({ "root": at, "limit": 20 }))
+        .await;
+    assert!(!log.to_string().contains("graft.bisect"), "{log:#}");
+    let idle = c
+        .err("graft.bisect.mark", json!({ "root": at, "mark": "good" }))
+        .await;
+    assert_eq!(idle["data"]["code"], "GIT-R-BISECT-IDLE");
+}
+
 // ------------------------------------------------------------- MCP tools
 
 fn manifest_tools() -> Vec<(String, String, String)> {

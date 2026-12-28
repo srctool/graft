@@ -29,7 +29,7 @@ export interface Actions {
   show(commits: string[]): void;
 }
 
-export function commitActions(sidecar: Sidecar, root: Root): Actions {
+export function commitActions(sidecar: Sidecar, root: Root, bisecting: () => void = () => {}): Actions {
   const bar = el("div", { class: "actions", attrs: { role: "group", "aria-label": "Commit actions" } });
   const form = el("div", { class: "reset-form" });
   const status = el("p", { class: "hint", attrs: { role: "status", "aria-live": "polite" } });
@@ -130,6 +130,13 @@ export function commitActions(sidecar: Sidecar, root: Root): Actions {
           ? [
               button("Reset here…", "Reset the current branch here", () => void reset(first)),
               button("Rebase from here…", "Interactive rebase from here", () => void rebase(first)),
+              button("Bisect from here", "Bisect: this commit is good, HEAD is bad", () => {
+                void run(async () => {
+                  await sidecar.call("graft.bisect.start", { root, bad: "HEAD", good: first });
+                  bisecting();
+                  return "The bisect started.";
+                });
+              }),
             ]
           : []),
       );

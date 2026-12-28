@@ -21,6 +21,7 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.agents": "agents",
   "srctool.graft.ci": "pipelines",
   "srctool.graft.stacks": "stacks",
+  "srctool.graft.bisect": "bisect",
 };
 
 export const COMMANDS = Object.keys(LISTS);
