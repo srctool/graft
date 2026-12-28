@@ -363,3 +363,10 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S6-2): the inputs of a workflow are read from its file with a small reader for the `on: workflow_dispatch: inputs:` block, not a YAML library (`Libraries` lists none). Cost if wrong: an input in an unusual layout is missing from the form; GitHub refuses the run if it was required.
 - Ruling (S6-2): the history marks the tips of the first 100 branches (one request), not every commit on screen. Cost if wrong: one more query per window of commits.
 - Not done (S6-2): in-app logs (streaming, search, colors, groups), artifacts (list, download), the `needs:` graph, the required mark on a run (the pull request's Checks tab has it), and the 60 s refresh of your own pull requests when the page is not open.
+
+- S6-3 (stacked branches, #246, 2026-12-28): a Stacks page (left panel **Stacks**, or **Graft: Stacks**): new branch on top, set or clear a parent, restack, sync, push with lease, submit one pull request per branch with the stack list in each description, retarget, and delete a merged branch. `graft.stack.*`; parents are `branch.<name>.graftParent` and `graftParentTip`.
+- Ruling (S6-3): restack rebases each branch with `git rebase --onto <parent> <graftParentTip> <branch>`, lowest first, not one `--update-refs` rebase. Why: the same command drops a squash-merged parent's commits and handles a parent with two children. Cost if wrong: one command changes.
+- Ruling (S6-3): after conflicts you resolve, continue in Changes, then press **Restack** again for the branches above; the normal Continue does not know about stacks. Cost if wrong: a resume hook on Continue.
+- Ruling (S6-3): sync treats an upstream tip that is in the branch's reflog as your own older state; any other diverged upstream stops the sync before anything changes (it names the branches instead of asking per branch).
+- Not done (S6-3): the graph does not highlight a stack along one lane, and inserting a branch in the middle is two steps (new branch on the parent, then set the child's parent).
+

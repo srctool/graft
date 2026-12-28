@@ -13,6 +13,7 @@ import "@srctool/graft-compare/styles.css";
 import "@srctool/graft-history/styles.css";
 import "@srctool/graft-pipelines/styles.css";
 import "@srctool/graft-pull/styles.css";
+import "@srctool/graft-stacks/styles.css";
 import "@srctool/graft-reflog/styles.css";
 import "@srctool/graft-work/styles.css";
 import "@srctool/graft-changes/styles.css";

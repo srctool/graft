@@ -110,6 +110,11 @@ id = "srctool.graft.ci"
 part = "graft"
 title = "Graft: CI runs"
 
+[[contributes.commands]]
+id = "srctool.graft.stacks"
+part = "graft"
+title = "Graft: Stacks"
+
 # Without this, Croft lists a sprout that offers a companion on the companion rail only (ADR-54).
 [workbench]
 layout = ["side:refs", "main:workbench"]

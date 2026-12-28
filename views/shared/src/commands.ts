@@ -20,6 +20,7 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.compare": "compare",
   "srctool.graft.agents": "agents",
   "srctool.graft.ci": "pipelines",
+  "srctool.graft.stacks": "stacks",
 };
 
 export const COMMANDS = Object.keys(LISTS);

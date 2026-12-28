@@ -150,6 +150,18 @@ pub struct ChangeRequest {
     pub url: String,
 }
 
+/// The pull request of one branch, as a stack needs it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BranchPull {
+    pub number: u64,
+    /// `open`, `merged` or `closed`.
+    pub state: String,
+    pub base: String,
+    pub url: String,
+    #[serde(skip)]
+    pub body: String,
+}
+
 /// An issue, as one row of a list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

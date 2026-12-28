@@ -27,6 +27,7 @@ pub mod server;
 mod shelf;
 mod snapshots;
 mod ssh;
+mod stacks;
 mod stash;
 mod submodules;
 pub mod wire;
@@ -195,6 +196,15 @@ pub const METHODS: &[&str] = &[
     "graft.issues.list",
     "graft.issues.get",
     "graft.hosting.file",
+    "graft.stack.list",
+    "graft.stack.new",
+    "graft.stack.parent",
+    "graft.stack.restack",
+    "graft.stack.sync",
+    "graft.stack.push",
+    "graft.stack.remove",
+    "graft.stack.pulls",
+    "graft.stack.submit",
     "graft.pipelines.list",
     "graft.pipelines.get",
     "graft.pipelines.act",

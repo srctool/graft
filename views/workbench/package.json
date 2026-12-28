@@ -22,6 +22,7 @@
     "@srctool/graft-protocol": "workspace:*",
     "@srctool/graft-pipelines": "workspace:*",
     "@srctool/graft-pull": "workspace:*",
+    "@srctool/graft-stacks": "workspace:*",
     "@srctool/graft-pulls": "workspace:*",
     "@srctool/graft-reflog": "workspace:*",
     "@srctool/graft-shared": "workspace:*",

@@ -63,6 +63,9 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
       case "agent":
         hooks.page(`?agents=open&${action.path === null ? "new=1" : `agent=${encodeURIComponent(action.path)}`}`);
         break;
+      case "stacks":
+        hooks.page("?stacks=open");
+        break;
       case "ci":
         hooks.page("?pipelines=open");
         break;

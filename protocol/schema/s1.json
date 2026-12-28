@@ -641,6 +641,42 @@
       "params": "PipelineStatesParams",
       "result": "PipelineStates"
     },
+    "graft.stack.list": {
+      "params": "RootParams",
+      "result": "StackList"
+    },
+    "graft.stack.new": {
+      "params": "StackNewParams",
+      "result": "StackList"
+    },
+    "graft.stack.parent": {
+      "params": "StackParentParams",
+      "result": "StackList"
+    },
+    "graft.stack.restack": {
+      "params": "StackBranchParams",
+      "result": "StackList"
+    },
+    "graft.stack.sync": {
+      "params": "StackBranchParams",
+      "result": "StackList"
+    },
+    "graft.stack.push": {
+      "params": "StackBranchParams",
+      "result": "StackList"
+    },
+    "graft.stack.remove": {
+      "params": "StackBranchParams",
+      "result": "StackList"
+    },
+    "graft.stack.pulls": {
+      "params": "StackHostedParams",
+      "result": "StackPulls"
+    },
+    "graft.stack.submit": {
+      "params": "StackHostedParams",
+      "result": "StackSubmitted"
+    },
     "graft.pulls.checks": {
       "params": "NumberParams",
       "result": "ChecksResult"
@@ -2341,6 +2377,16 @@
     "PipelineDetail": { "type": "object", "properties": { "pipeline": { "$ref": "#/$defs/Pipeline" }, "jobs": { "type": "array", "items": { "$ref": "#/$defs/PipelineJob" } }, "annotations": { "type": "array", "items": { "$ref": "#/$defs/PipelineAnnotation" } }, "deployments": { "type": "array", "items": { "$ref": "#/$defs/PipelineDeployment" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["pipeline", "jobs", "annotations", "deployments"], "additionalProperties": false },
     "PipelineInputs": { "type": "object", "properties": { "inputs": { "type": ["array", "null"], "items": { "$ref": "#/$defs/PipelineInput" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["inputs"], "additionalProperties": false },
     "PipelineStates": { "type": "object", "properties": { "commits": { "type": "object", "additionalProperties": { "type": "string" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["commits"], "additionalProperties": false },
+    "StackNewParams": { "type": "object", "properties": { "root": { "type": "string" }, "name": { "type": "string" } }, "required": ["root", "name"], "additionalProperties": false },
+    "StackParentParams": { "type": "object", "properties": { "root": { "type": "string" }, "branch": { "type": "string" }, "parent": { "type": ["string", "null"] } }, "required": ["root", "branch", "parent"], "additionalProperties": false },
+    "StackBranchParams": { "type": "object", "properties": { "root": { "type": "string" }, "branch": { "type": "string" } }, "required": ["root", "branch"], "additionalProperties": false },
+    "StackHostedParams": { "type": "object", "properties": { "root": { "type": "string" }, "branch": { "type": "string" }, "repo": { "$ref": "#/$defs/HostedRepo" } }, "required": ["root", "branch", "repo"], "additionalProperties": false },
+    "StackBranch": { "type": "object", "properties": { "name": { "type": "string" }, "parent": { "type": "string" }, "head": { "type": "string" }, "commits": { "type": "integer" }, "needsRestack": { "type": "boolean" }, "upstream": { "type": "string", "enum": ["none", "same", "ahead", "behind", "diverged"] }, "elsewhere": { "type": ["string", "null"] } }, "required": ["name", "parent", "head", "commits", "needsRestack", "upstream", "elsewhere"], "additionalProperties": false },
+    "Stack": { "type": "object", "properties": { "trunk": { "type": "string" }, "branches": { "type": "array", "items": { "$ref": "#/$defs/StackBranch" } } }, "required": ["trunk", "branches"], "additionalProperties": false },
+    "BranchPull": { "type": "object", "properties": { "number": { "type": "integer" }, "state": { "type": "string" }, "base": { "type": "string" }, "url": { "type": "string" } }, "required": ["number", "state", "base", "url"], "additionalProperties": false },
+    "StackList": { "type": "object", "properties": { "current": { "type": ["string", "null"] }, "stacks": { "type": "array", "items": { "$ref": "#/$defs/Stack" } }, "note": { "type": "string" } }, "required": ["current", "stacks", "note"], "additionalProperties": false },
+    "StackPulls": { "type": "object", "properties": { "pulls": { "type": "object", "additionalProperties": { "$ref": "#/$defs/BranchPull" } } }, "required": ["pulls"], "additionalProperties": false },
+    "StackSubmitted": { "type": "object", "properties": { "pulls": { "type": "object", "additionalProperties": { "$ref": "#/$defs/BranchPull" } }, "note": { "type": "string" } }, "required": ["pulls", "note"], "additionalProperties": false },
     "AgentNewParams": {
       "type": "object",
       "properties": { "root": { "type": "string" }, "base": { "type": "string" }, "branch": { "type": "string" } },

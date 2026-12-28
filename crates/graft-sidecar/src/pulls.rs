@@ -60,7 +60,7 @@ pub(crate) struct CheckoutPullParams {
 }
 
 /// A refused write in words: a read's sentences don't say why a change was turned down.
-fn refused(error: &HostError) -> RpcError {
+pub(crate) fn refused(error: &HostError) -> RpcError {
     let message = match error {
         HostError::Status(405) => {
             "GitHub won't merge this pull request now. Checks, reviews or conflicts are in the way."
@@ -88,7 +88,7 @@ fn remotes(out: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn hosted(url: &str) -> Option<HostedRepo> {
+pub(crate) fn hosted(url: &str) -> Option<HostedRepo> {
     choose_remote(std::iter::once(("origin", url)), github::HOST)
 }
 

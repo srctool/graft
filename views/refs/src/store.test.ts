@@ -30,7 +30,16 @@ const branches: BranchesResult = {
 const tags: TagsResult = { tags: [{ name: "v1.0.0", commit: "c1" }], remotes: ["origin"] };
 const all = { local: true, remote: true, tags: true };
 
-const open = { ...all, worktrees: false, agents: false, ci: false, pulls: false, issues: false, submodules: false };
+const open = {
+  ...all,
+  worktrees: false,
+  agents: false,
+  ci: false,
+  stacks: false,
+  pulls: false,
+  issues: false,
+  submodules: false,
+};
 const shown = (refs: ReturnType<typeof refsOf>, filter: string, sections: Partial<Shown["open"]> = {}) =>
   rowsOf({
     refs,
@@ -56,6 +65,7 @@ test("headers count their refs, and a closed section keeps its count but shows n
     ["tags", 1, false],
     ["worktrees", 0, false],
     ["agents", null, false],
+    ["stacks", null, false],
   ]);
   assert.deepEqual(
     rows.flatMap((r) => (r.kind === "ref" ? [r.ref.name] : [])),
@@ -72,6 +82,7 @@ test("typing filters every section, opens the ones with a match and counts the m
     ["tags", 0, false],
     ["worktrees", 0, false],
     ["agents", null, false],
+    ["stacks", null, false],
   ]);
 });
 
@@ -79,15 +90,15 @@ test("an empty repository has its sections empty, and none for submodules or Git
   const rows = shown(refsOf({ recent: [], local: [], remote: [] }, { tags: [], remotes: [] }), "");
   assert.deepEqual(
     rows.map((r) => r.kind === "section" && r.count),
-    [0, 0, 0, 0, null],
+    [0, 0, 0, 0, null, null],
   );
 });
 
 test("5,000 refs are filtered at once", () => {
   const many = Array.from({ length: 5000 }, (_, i) => branch(`topic/${i}`));
   const refs = refsOf({ recent: [], local: many, remote: [] }, { tags: [], remotes: [] });
-  assert.equal(shown(refs, "").length, 5005);
-  assert.equal(shown(refs, "topic/4999").length, 6);
+  assert.equal(shown(refs, "").length, 5006);
+  assert.equal(shown(refs, "topic/4999").length, 7);
 });
 
 function fake(calls: Array<[string, unknown]>): Sidecar {
