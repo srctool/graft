@@ -408,3 +408,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Permission (S8): needs `read:project` (`gh auth refresh -s read:project`); without it the page says so and the rest of GitHub support is unchanged. Not verified against GitHub itself, nor with a fine-grained token.
 
 - Release 0.3.0 (2026-12-28): version and changelog for S2b and S6 to S8. Ruling: a minor version, published as a pre-release like 0.2.0 since its hand checks are not done; #242 (Graft 1.0) stays open.
+
+- S9 approved (2026-12-29): "Yes, build S9", with picks 1A to 6A of `plans/S9.md`. Ruling: the milestone is S9 since S8 (project boards) used the number after the Roadmap's S7. Cost if wrong: a rename.
+- S9-1 done: blame and file history in core (`blame.rs`). Ruling: blame runs with `--no-textconv`, so opening a file cannot run a program named by the repository's config, and `.git-blame-ignore-revs` is used only when it is a regular file. Cost if wrong: files with a textconv filter are blamed as stored.
