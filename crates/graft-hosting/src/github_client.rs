@@ -22,8 +22,8 @@ use crate::error::HostError;
 use crate::github::{self, MapError};
 use crate::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::model::{
-    ChangeDetail, ChangeRequest, ChangedFile, Check, ChecksSummary, Commit, FileStatus, HostedRepo,
-    Issue, IssueDetail, Page, RateLimit,
+    BranchPull, ChangeDetail, ChangeRequest, ChangedFile, Check, ChecksSummary, Commit, FileStatus,
+    HostedRepo, Issue, IssueDetail, Page, RateLimit,
 };
 
 const API: &str = "https://api.github.com";
@@ -602,6 +602,58 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             )
             .await?;
         answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
+    /// The newest pull request whose head is `owner:branch`, in any state.
+    pub async fn pull_of_branch(
+        &self,
+        repo: &HostedRepo,
+        owner: &str,
+        branch: &str,
+    ) -> Result<Option<BranchPull>, HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls?state=all&sort=created&direction=desc&per_page=1&head={}",
+            seg(&repo.owner),
+            seg(&repo.name),
+            seg(&format!("{owner}:{branch}"))
+        );
+        let answer = self.rest(&route, "application/vnd.github+json").await?;
+        let list: Value =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        let Some(pull) = list.as_array().ok_or(HostError::Unexpected)?.first() else {
+            return Ok(None);
+        };
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let state = match (pull["state"].as_str(), pull["merged_at"].is_null()) {
+            (Some("open"), _) => "open",
+            (_, false) => "merged",
+            _ => "closed",
+        };
+        Ok(Some(BranchPull {
+            number: pull["number"].as_u64().ok_or(HostError::Unexpected)?,
+            state: state.to_owned(),
+            base: text(&pull["base"]["ref"]),
+            url: text(&pull["html_url"]),
+            body: text(&pull["body"]),
+        }))
+    }
+
+    /// Changes a pull request's base branch and description.
+    pub async fn update_pull(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        base: &str,
+        body: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("PATCH", &route, &json!({ "base": base, "body": body }))
+            .await?;
+        Ok(())
     }
 
     /// Opens an issue and returns its number.

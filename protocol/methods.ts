@@ -1090,6 +1090,66 @@ export interface PipelineDispatchParams {
   inputs?: Record<string, string>;
 }
 
+export interface StackNewParams {
+  root: Root;
+  name: string;
+}
+
+export interface StackParentParams {
+  root: Root;
+  branch: string;
+  /** Null takes the branch out of its stack. */
+  parent: string | null;
+}
+
+export interface StackBranchParams {
+  root: Root;
+  branch: string;
+}
+
+export interface StackHostedParams extends StackBranchParams {
+  repo: HostedRepo;
+}
+
+export interface StackBranch {
+  name: string;
+  parent: string;
+  head: string;
+  commits: number;
+  needsRestack: boolean;
+  upstream: "none" | "same" | "ahead" | "behind" | "diverged";
+  /** The other working tree it is checked out in. */
+  elsewhere: string | null;
+}
+
+export interface Stack {
+  trunk: string;
+  /** Each after its parent. */
+  branches: StackBranch[];
+}
+
+export interface StackList {
+  current: string | null;
+  stacks: Stack[];
+  /** What the last action did, or "". */
+  note: string;
+}
+
+export interface BranchPull {
+  number: number;
+  state: string;
+  base: string;
+  url: string;
+}
+
+export interface StackPulls {
+  pulls: Record<string, BranchPull>;
+}
+
+export interface StackSubmitted extends StackPulls {
+  note: string;
+}
+
 export interface PipelineStatesParams {
   repo: HostedRepo;
 }
@@ -2099,6 +2159,15 @@ export interface GraftMethods {
   "graft.pipelines.inputs": { params: PipelineInputsParams; result: PipelineInputs };
   "graft.pipelines.dispatch": { params: PipelineDispatchParams; result: EmptyResult };
   "graft.pipelines.states": { params: PipelineStatesParams; result: PipelineStates };
+  "graft.stack.list": { params: RootParams; result: StackList };
+  "graft.stack.new": { params: StackNewParams; result: StackList };
+  "graft.stack.parent": { params: StackParentParams; result: StackList };
+  "graft.stack.restack": { params: StackBranchParams; result: StackList };
+  "graft.stack.sync": { params: StackBranchParams; result: StackList };
+  "graft.stack.push": { params: StackBranchParams; result: StackList };
+  "graft.stack.remove": { params: StackBranchParams; result: StackList };
+  "graft.stack.pulls": { params: StackHostedParams; result: StackPulls };
+  "graft.stack.submit": { params: StackHostedParams; result: StackSubmitted };
   "graft.pulls.checks": { params: NumberParams; result: ChecksResult };
   "graft.issues.list": { params: ListParams; result: IssuesPage };
   "graft.issues.get": { params: NumberParams; result: IssueDetailResult };
@@ -2280,6 +2349,15 @@ export const METHODS = [
   "graft.pipelines.inputs",
   "graft.pipelines.dispatch",
   "graft.pipelines.states",
+  "graft.stack.list",
+  "graft.stack.new",
+  "graft.stack.parent",
+  "graft.stack.restack",
+  "graft.stack.sync",
+  "graft.stack.push",
+  "graft.stack.remove",
+  "graft.stack.pulls",
+  "graft.stack.submit",
   "graft.pulls.checks",
   "graft.issues.list",
   "graft.issues.get",

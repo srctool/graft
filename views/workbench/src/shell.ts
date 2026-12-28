@@ -36,6 +36,7 @@ import {
   type Target,
   type ViewHost,
 } from "@srctool/graft-shared";
+import { stacksPage } from "@srctool/graft-stacks/page";
 import { WorkPanel } from "@srctool/graft-work/page";
 import { PullSummary } from "./pull-summary.ts";
 import { type Page, routeOf } from "./route.ts";
@@ -400,6 +401,9 @@ export class Shell {
         break;
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
+        break;
+      case "stacks":
+        panel = stacksPage(host, sidecar, root, (uri) => void this.open([uri]));
         break;
       case "pipelines":
         panel = pipelinesPage(host, sidecar, root, (uri) => void this.open([uri]));
