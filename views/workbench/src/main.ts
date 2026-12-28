@@ -11,6 +11,7 @@ import "@srctool/graft-shared/list.css";
 import "@srctool/graft-agents/styles.css";
 import "@srctool/graft-compare/styles.css";
 import "@srctool/graft-history/styles.css";
+import "@srctool/graft-bisect/styles.css";
 import "@srctool/graft-pipelines/styles.css";
 import "@srctool/graft-pull/styles.css";
 import "@srctool/graft-stacks/styles.css";

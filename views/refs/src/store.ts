@@ -21,7 +21,7 @@ import { checksLabel, checksTone, type ListState, ListStore, RpcFailure, type Si
 
 export type RefSection = "local" | "remote" | "tags";
 export type HostedSection = "pulls" | "issues";
-export type Section = RefSection | HostedSection | "worktrees" | "agents" | "stacks" | "ci" | "submodules";
+export type Section = RefSection | HostedSection | "worktrees" | "agents" | "stacks" | "bisect" | "ci" | "submodules";
 
 export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["local", "Local"],
@@ -30,6 +30,7 @@ export const SECTIONS: ReadonlyArray<[Section, string]> = [
   ["worktrees", "Worktrees"],
   ["agents", "Agents"],
   ["stacks", "Stacks"],
+  ["bisect", "Bisect"],
   ["pulls", "Pull Requests"],
   ["issues", "Issues"],
   ["ci", "CI"],
@@ -55,6 +56,7 @@ export type Action =
   | { kind: "agent"; path: string | null }
   | { kind: "ci" }
   | { kind: "stacks" }
+  | { kind: "bisect" }
   | { kind: "list"; list: HostedSection }
   | { kind: "retry"; list: HostedSection }
   | { kind: "none" };
@@ -200,6 +202,14 @@ const STACKS_ITEM: Item = {
   action: { kind: "stacks" },
 };
 
+const BISECT_ITEM: Item = {
+  section: "bisect",
+  name: "Find the commit that broke it",
+  detail: "",
+  title: "Bisect",
+  action: { kind: "bisect" },
+};
+
 function submoduleItems(submodules: Submodule[]): Item[] {
   return submodules.map((m) => ({
     section: "submodules",
@@ -279,11 +289,13 @@ export function rowsOf(state: Shown): Row[] {
             ? agentItems(state.agents)
             : id === "stacks"
               ? [STACKS_ITEM]
-              : id === "submodules"
-                ? submoduleItems(state.submodules)
-                : id === "ci"
-                  ? [CI_ITEM]
-                  : hostedItems(id, state[id]);
+              : id === "bisect"
+                ? [BISECT_ITEM]
+                : id === "submodules"
+                  ? submoduleItems(state.submodules)
+                  : id === "ci"
+                    ? [CI_ITEM]
+                    : hostedItems(id, state[id]);
       const items = all.filter((item) => matches(item.name));
       // Two working trees can be on folders of one name, so a folder is told apart by its path.
       found = items.map((item) => ({
@@ -293,7 +305,7 @@ export function rowsOf(state: Shown): Row[] {
       }));
       if (id === "worktrees" || id === "submodules") count = items.length;
       else if (id === "agents") count = state.agents?.length ?? null;
-      else if (id !== "ci" && id !== "stacks" && state[id]?.phase === "ready")
+      else if (id !== "ci" && id !== "stacks" && id !== "bisect" && state[id]?.phase === "ready")
         count = needle === "" ? (state[id].total ?? null) : null;
     }
     const shown = needle === "" ? state.open[id] : found.length > 0;
@@ -333,6 +345,7 @@ export class RefsStore {
       agents: false,
       ci: false,
       stacks: false,
+      bisect: false,
       pulls: false,
       issues: false,
       submodules: false,

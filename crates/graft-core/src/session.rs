@@ -580,7 +580,9 @@ impl Session {
             let _ = inner.refresh(Scope::Refs, true);
             // The log is a convenience: when it can't be read or written the action runs all the same.
             let refs = || crate::oplog::read_refs(&inner.runner, &inner.root, &inner.cancel).ok();
-            let before = if action.is_empty() { None } else { refs() };
+            // A bisect moves HEAD about on purpose; its own Abort is the way back, so there is nothing to undo.
+            let unlogged = action.is_empty() || action.starts_with("graft.bisect.");
+            let before = if unlogged { None } else { refs() };
             let result = job(&writer);
             let commands = std::mem::take(&mut *commands.lock().unwrap());
             if let (Some(before), false) = (before, commands.is_empty()) {

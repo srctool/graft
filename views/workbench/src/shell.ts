@@ -10,6 +10,7 @@
  */
 
 import { agentsPage } from "@srctool/graft-agents/page";
+import { bisectPage } from "@srctool/graft-bisect/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
@@ -401,6 +402,9 @@ export class Shell {
         break;
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
+        break;
+      case "bisect":
+        panel = bisectPage(host, sidecar, root);
         break;
       case "stacks":
         panel = stacksPage(host, sidecar, root, (uri) => void this.open([uri]));

@@ -5,6 +5,7 @@
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
 mod agents;
+mod bisect;
 mod changelists;
 mod compare;
 mod conflict;
@@ -203,6 +204,11 @@ pub const METHODS: &[&str] = &[
     "graft.fixup.squash",
     "graft.absorb.plan",
     "graft.absorb.run",
+    "graft.bisect.state",
+    "graft.bisect.start",
+    "graft.bisect.mark",
+    "graft.bisect.reset",
+    "graft.bisect.replay",
     "graft.stack.list",
     "graft.stack.new",
     "graft.stack.parent",
