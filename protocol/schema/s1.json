@@ -129,6 +129,14 @@
       "params": "RewriteExtractParams",
       "result": "RewriteExtracted"
     },
+    "graft.projects.list": {
+      "params": "ProjectsParams",
+      "result": "ProjectsResult"
+    },
+    "graft.projects.board": {
+      "params": "BoardParams",
+      "result": "Board"
+    },
     "graft.guardCheck": {
       "params": "GuardParams",
       "result": "GuardResult"
@@ -4044,6 +4052,171 @@
       },
       "required": [
         "path"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectsParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "additionalProperties": false
+    },
+    "Project": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        },
+        "closed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "title",
+        "closed"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectsResult": {
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Project"
+          }
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "projects",
+        "rateLimit"
+      ],
+      "additionalProperties": false
+    },
+    "BoardParams": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "$ref": "#/$defs/RepoRef"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "BoardCard": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "issue",
+            "pull",
+            "draft"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "number",
+        "repo",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "BoardColumn": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardCard"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "cards"
+      ],
+      "additionalProperties": false
+    },
+    "Board": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardColumn"
+          }
+        },
+        "hidden": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        }
+      },
+      "required": [
+        "title",
+        "columns",
+        "hidden",
+        "truncated",
+        "rateLimit"
       ],
       "additionalProperties": false
     },

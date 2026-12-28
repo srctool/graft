@@ -76,6 +76,11 @@ part = "graft"
 title = "Graft: Issues"
 
 [[contributes.commands]]
+id = "srctool.graft.projects"
+part = "graft"
+title = "Graft: Project boards"
+
+[[contributes.commands]]
 id = "srctool.graft.work"
 part = "graft"
 title = "Graft: My Work"

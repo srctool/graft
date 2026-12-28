@@ -223,6 +223,8 @@ pub const METHODS: &[&str] = &[
     "graft.rewrite.restore",
     "graft.rewrite.forget",
     "graft.rewrite.extract",
+    "graft.projects.list",
+    "graft.projects.board",
     "graft.patch.create",
     "graft.patch.preview",
     "graft.patch.apply",

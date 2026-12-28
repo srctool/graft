@@ -13,6 +13,7 @@ import type { ListName } from "./target.ts";
 const LISTS: Record<string, ListName> = {
   "srctool.graft.pulls": "pulls",
   "srctool.graft.issues": "issues",
+  "srctool.graft.projects": "projects",
   "srctool.graft.work": "work",
   "srctool.graft.signIn": "pulls",
   "srctool.graft.localHistory": "history",

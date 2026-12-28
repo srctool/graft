@@ -1,0 +1,19 @@
+{
+  "name": "@srctool/graft-projects",
+  "version": "0.0.0",
+  "description": "The project boards page: GitHub Projects, read only",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./page": "./src/page.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

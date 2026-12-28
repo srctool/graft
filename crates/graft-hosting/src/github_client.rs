@@ -937,7 +937,7 @@ fn graphql_error(errors: &[Value], response: &HttpResponse) -> Option<HostError>
     if kinds.contains(&"NOT_FOUND") {
         return Some(HostError::NotFound);
     }
-    if kinds.contains(&"FORBIDDEN") {
+    if kinds.contains(&"FORBIDDEN") || kinds.contains(&"INSUFFICIENT_SCOPES") {
         return Some(HostError::Forbidden {
             sso: response.header("x-github-sso").is_some(),
         });

@@ -40,3 +40,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Patches (S7): save a range as a patch, apply it in another clone as commits; fetch a pull request’s patch by its address.
 - Config (S7): open **Config…** on your own machine: check the scopes and includes read right, change a global value, and confirm the Graft block in `~/.gitconfig` is unchanged.
 - **History rewriting (S7), not run against the real tool:** install `git filter-repo`, and on a throwaway clone remove a path, replace a text, change an author and extract a folder; check `origin` is still there, the files match the new commits, and **Restore** brings everything back.
+- **Project boards (S8), not run against GitHub:** open **Graft: Project boards** with a token without `read:project` (the page should say what to run), then run `gh auth refresh -s read:project`, sign in again and compare a board with the one on github.com.

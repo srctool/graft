@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { ListPanel, opening, type Sidecar, type ViewHost } from "@srctool/graft-shared";
+import { button, ListPanel, opening, type Sidecar, type ViewHost } from "@srctool/graft-shared";
 import { newIssue } from "./create.ts";
 import { IssuesStore } from "./store.ts";
 import { mountIssues } from "./view.ts";
@@ -18,15 +18,20 @@ export function issuesPage(host: ViewHost, sidecar: Sidecar, root: string): List
       void store.refresh();
       open(number);
     });
+    const boards = button("Project boards", "Open the project boards", () => {
+      host.request("openers.open", { uri: `${root}?projects=open`, preferSprout: "srctool.graft" }).catch(() => {});
+    });
     const show = () => {
+      boards.hidden = store.state.phase !== "ready";
       create.hidden = store.state.phase !== "ready";
     };
     show();
     const stop = store.subscribe(show);
-    at.append(create);
+    at.append(create, boards);
     return () => {
       stop();
       create.remove();
+      boards.remove();
       dispose();
     };
   });

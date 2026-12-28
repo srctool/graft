@@ -12,6 +12,7 @@ pub mod github_client;
 pub mod http;
 pub mod model;
 pub mod pipelines;
+pub mod projects;
 pub mod remote;
 
 /// A fake HTTP client that serves recorded responses.

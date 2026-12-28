@@ -20,6 +20,7 @@ import { historyPage } from "@srctool/graft-history/page";
 import { IssuePanel } from "@srctool/graft-issue/page";
 import { issuesPage } from "@srctool/graft-issues/page";
 import { pipelinesPage } from "@srctool/graft-pipelines/page";
+import { projectsPage } from "@srctool/graft-projects/page";
 import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
@@ -405,6 +406,9 @@ export class Shell {
         break;
       case "bisect":
         panel = bisectPage(host, sidecar, root);
+        break;
+      case "projects":
+        panel = projectsPage(host, sidecar, root, (uri) => void this.open([uri]));
         break;
       case "stacks":
         panel = stacksPage(host, sidecar, root, (uri) => void this.open([uri]));
