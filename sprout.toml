@@ -133,9 +133,9 @@ views = ["side:refs", "main:workbench"]
 part = "graft"
 interface = "scm"
 
-# Graft's tools for agents, through Croft's one MCP server (S1-16): an agent sees them as graft_status, graft_diff,
-# graft_stage and graft_commit. `act` tools ask the user the first time in each session. None can push, force,
-# amend, skip the commit guard or change configuration (Threat Model, T11).
+# Graft's tools for agents, through Croft's one MCP server (S1-16): an agent sees each with `graft_` before it.
+# `act` tools ask the user the first time in each session. Only `history_restore`
+# overwrites files, and it takes `confirm: true`. None can push, force, amend, skip the commit guard or change configuration (Threat Model, T11).
 [[contributes.mcpTools]]
 name = "status"
 part = "graft"
@@ -163,6 +163,167 @@ part = "graft"
 title = "Commit what is staged, after the commit guard"
 kind = "act"
 input = "protocol/mcp/commit.json"
+
+[[contributes.mcpTools]]
+name = "whoami"
+part = "graft"
+title = "Which profile, identity and account a project uses"
+kind = "read"
+input = "protocol/mcp/whoami.json"
+
+[[contributes.mcpTools]]
+name = "doctor"
+part = "graft"
+title = "Checks on a project's identity and state"
+kind = "read"
+input = "protocol/mcp/doctor.json"
+
+[[contributes.mcpTools]]
+name = "guard"
+part = "graft"
+title = "The commit guard, without committing"
+kind = "read"
+input = "protocol/mcp/guard.json"
+
+[[contributes.mcpTools]]
+name = "shelf_list"
+part = "graft"
+title = "The shelves of a project"
+kind = "read"
+input = "protocol/mcp/shelf_list.json"
+
+[[contributes.mcpTools]]
+name = "shelf_show"
+part = "graft"
+title = "The files of one shelf"
+kind = "read"
+input = "protocol/mcp/shelf_show.json"
+
+[[contributes.mcpTools]]
+name = "shelve"
+part = "graft"
+title = "Put changes aside on a shelf"
+kind = "act"
+input = "protocol/mcp/shelve.json"
+
+[[contributes.mcpTools]]
+name = "unshelve"
+part = "graft"
+title = "Bring a shelf back"
+kind = "act"
+input = "protocol/mcp/unshelve.json"
+
+[[contributes.mcpTools]]
+name = "changelist_list"
+part = "graft"
+title = "The changelists and their files"
+kind = "read"
+input = "protocol/mcp/changelist_list.json"
+
+[[contributes.mcpTools]]
+name = "changelist_new"
+part = "graft"
+title = "Make a changelist"
+kind = "act"
+input = "protocol/mcp/changelist_new.json"
+
+[[contributes.mcpTools]]
+name = "changelist_move"
+part = "graft"
+title = "Move files to a changelist"
+kind = "act"
+input = "protocol/mcp/changelist_move.json"
+
+[[contributes.mcpTools]]
+name = "changelist_active"
+part = "graft"
+title = "Choose the active changelist"
+kind = "act"
+input = "protocol/mcp/changelist_active.json"
+
+[[contributes.mcpTools]]
+name = "changelist_commit"
+part = "graft"
+title = "Commit one changelist"
+kind = "act"
+input = "protocol/mcp/changelist_commit.json"
+
+[[contributes.mcpTools]]
+name = "snapshot"
+part = "graft"
+title = "Take a Local History snapshot"
+kind = "act"
+input = "protocol/mcp/snapshot.json"
+
+[[contributes.mcpTools]]
+name = "history_list"
+part = "graft"
+title = "Local History snapshots"
+kind = "read"
+input = "protocol/mcp/history_list.json"
+
+[[contributes.mcpTools]]
+name = "history_deleted"
+part = "graft"
+title = "Files deleted since a recent snapshot"
+kind = "read"
+input = "protocol/mcp/history_deleted.json"
+
+[[contributes.mcpTools]]
+name = "history_restore"
+part = "graft"
+title = "Overwrite files with a snapshot's version"
+kind = "act"
+input = "protocol/mcp/history_restore.json"
+
+[[contributes.mcpTools]]
+name = "review_feedback"
+part = "graft"
+title = "The user's review comments"
+kind = "read"
+input = "protocol/mcp/review_feedback.json"
+
+[[contributes.mcpTools]]
+name = "review_resolve"
+part = "graft"
+title = "Mark a review comment handled"
+kind = "act"
+input = "protocol/mcp/review_resolve.json"
+
+[[contributes.mcpTools]]
+name = "stack_show"
+part = "graft"
+title = "The stacked branches"
+kind = "read"
+input = "protocol/mcp/stack_show.json"
+
+[[contributes.mcpTools]]
+name = "stack_branch"
+part = "graft"
+title = "Start a branch on top of this one"
+kind = "act"
+input = "protocol/mcp/stack_branch.json"
+
+[[contributes.mcpTools]]
+name = "stack_restack"
+part = "graft"
+title = "Restack a stack"
+kind = "act"
+input = "protocol/mcp/stack_restack.json"
+
+[[contributes.mcpTools]]
+name = "compare"
+part = "graft"
+title = "Compare two revisions"
+kind = "read"
+input = "protocol/mcp/compare.json"
+
+[[contributes.mcpTools]]
+name = "my_work"
+part = "graft"
+title = "The user's pull requests and issues"
+kind = "read"
+input = "protocol/mcp/my_work.json"
 
 # What Farmhand (and Graft's own changes view) hands over through `openers.open` (S1-17). Croft matches an opener by the
 # file name (`patterns`) and takes the better `rank` first: a negative rank keeps Graft behind Tend for an ordinary

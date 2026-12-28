@@ -35,3 +35,4 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - CI (S6): on a real repository, open **Graft: CI runs**; **Re-run failed jobs**, **Cancel** a run, **Run workflow** on one with inputs, approve a fork run or a deployment if you have one (the token needs write access to Actions), and open **Full log**.
 - Stacks (S6): on a real repository, make a stack of two or three branches, **Submit**, squash-merge the bottom pull request on GitHub, then **Delete merged branch**, **Sync** and **Submit** again.
 - Fixup (S6): on a branch with a few commits, stage edits and **Absorb**, check the preview, then **Undo**; try **Amend into** and **Reword** on a commit that is already pushed.
+- Agent tools (S6): from an agent connected to Croft, ask it to shelve, list shelves and unshelve, then to restore a file from Local History; check Croft asks before the first write.

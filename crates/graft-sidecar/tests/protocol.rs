@@ -2383,14 +2383,30 @@ fn the_manifest_the_sidecar_and_the_input_schemas_list_the_same_tools_and_reads_
     let names: Vec<&str> = tools.iter().map(|t| t.0.as_str()).collect();
     assert_eq!(names, graft_sidecar::MCP_TOOLS);
     for (name, kind, input) in &tools {
-        let expected = if name == "status" || name == "diff" {
+        let reads = [
+            "status",
+            "diff",
+            "whoami",
+            "doctor",
+            "guard",
+            "shelf_list",
+            "shelf_show",
+            "changelist_list",
+            "history_list",
+            "history_deleted",
+            "review_feedback",
+            "stack_show",
+            "compare",
+            "my_work",
+        ];
+        let expected = if reads.contains(&name.as_str()) {
             "read"
         } else {
             "act"
         };
         assert_eq!(
             kind, expected,
-            "{name}: only looking is `read`; stage and commit ask the user"
+            "{name}: only looking is `read`; what writes asks the user"
         );
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -2534,6 +2550,178 @@ async fn a_blocked_commit_comes_back_as_findings_without_the_secret_and_nothing_
         .await;
     assert_eq!(sneaky["isError"], true, "{sneaky:#}");
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "init");
+}
+
+#[tokio::test]
+async fn an_agent_shelves_lists_snapshots_and_puts_a_file_back_only_when_confirmed() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("mcp-more");
+    repo.commit("init", |t| {
+        t.file("a.txt", "a\n");
+        t.file("b.txt", "b\n");
+    });
+    client.open(&repo).await;
+    let read = |name: &str| std::fs::read_to_string(repo.path().join(name)).unwrap_or_default();
+    let write = |name: &str, text: &str| std::fs::write(repo.path().join(name), text).unwrap();
+    async fn ok(client: &mut Client, tool: &str, input: Value) -> Value {
+        let answer = client.tool(tool, input).await;
+        assert_eq!(answer["output"]["ok"], true, "{tool}: {answer:#}");
+        answer["output"].clone()
+    }
+
+    // Shelve everything, look at it, bring it back.
+    write("a.txt", "a\nmore\n");
+    write("new.txt", "n\n");
+    let shelf = ok(&mut client, "shelve", json!({ "name": "wip" })).await;
+    let id = shelf["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        (read("a.txt").as_str(), read("new.txt").as_str()),
+        ("a\n", "")
+    );
+    let shelves = ok(&mut client, "shelf_list", json!({})).await;
+    assert_eq!(shelves["shelves"][0]["name"], "wip");
+    let files = ok(&mut client, "shelf_show", json!({ "id": id })).await;
+    assert_eq!(files["files"].as_array().unwrap().len(), 2);
+    ok(&mut client, "unshelve", json!({ "id": id })).await;
+    assert_eq!(read("new.txt"), "n\n");
+
+    // A changelist of one file, committed by itself.
+    let lists = ok(&mut client, "changelist_new", json!({ "name": "Fix" })).await;
+    let fix = lists["lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == "Fix")
+        .unwrap()["id"]
+        .clone();
+    ok(
+        &mut client,
+        "changelist_move",
+        json!({ "paths": ["a.txt"], "to": fix }),
+    )
+    .await;
+    ok(&mut client, "changelist_active", json!({ "id": fix })).await;
+    let listed = ok(&mut client, "changelist_list", json!({})).await;
+    assert_eq!(listed["active"], fix);
+    ok(
+        &mut client,
+        "changelist_commit",
+        json!({ "id": fix, "message": "Only the fix" }),
+    )
+    .await;
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]).trim(),
+        "Only the fix"
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=", "--name-only"]).trim(),
+        "a.txt"
+    );
+
+    // Snapshot, break and delete, then restore: only with `confirm`, only named files.
+    let taken = ok(&mut client, "snapshot", json!({ "label": "good" })).await;
+    let snap = taken["entry"]["id"].as_str().unwrap().to_owned();
+    write("a.txt", "broken\n");
+    std::fs::remove_file(repo.path().join("b.txt")).unwrap();
+    let history = ok(&mut client, "history_list", json!({})).await;
+    assert!(history["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["id"] == snap.as_str()));
+    let in_one = ok(&mut client, "history_list", json!({ "id": snap })).await;
+    assert!(!in_one["files"].as_array().unwrap().is_empty());
+    let gone = ok(&mut client, "history_deleted", json!({})).await;
+    assert_eq!(gone["files"][0]["path"], "b.txt", "{gone:#}");
+    let unsure = client
+        .ok(
+            "mcp.call",
+            json!({ "tool": "history_restore", "input": { "id": snap, "paths": ["a.txt"] } }),
+        )
+        .await;
+    assert_eq!(unsure["isError"], true);
+    assert_eq!(read("a.txt"), "broken\n");
+    ok(
+        &mut client,
+        "history_restore",
+        json!({ "id": snap, "paths": ["a.txt", "b.txt"], "confirm": true }),
+    )
+    .await;
+    assert_eq!(
+        (read("a.txt").as_str(), read("b.txt").as_str()),
+        ("a\nmore\n", "b\n")
+    );
+}
+
+#[tokio::test]
+async fn an_agent_reads_who_it_is_checks_its_commits_stacks_a_branch_and_handles_the_review() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    server.keep_profiles(
+        sandbox.work_dir().join("graft-config"),
+        sandbox.global_config().to_owned(),
+    );
+    let mut client = Client::serving(server, None);
+    let repo = sandbox.repo("mcp-stack");
+    repo.commit("init", |t| t.file("a.txt", "a\n"));
+    client.open(&repo).await;
+
+    let who = client.tool("whoami", json!({})).await["output"].clone();
+    assert!(who["identity"]["userEmail"].is_string(), "{who:#}");
+    assert!(who["account"].is_null());
+    let doctor = client.tool("doctor", json!({})).await["output"].clone();
+    let named: Vec<&str> = doctor["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["ok"] == false)
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(named, ["account"], "{doctor:#}");
+
+    let made = client.tool("stack_branch", json!({ "name": "one" })).await;
+    assert_eq!(made["output"]["ok"], true, "{made:#}");
+    let token = format!("ghp_{}", "k".repeat(36));
+    repo.commit("secret", |t| {
+        t.file("config.txt", format!("token = {token}\n"))
+    });
+    let guard = client.tool("guard", json!({ "range": "main..HEAD" })).await;
+    assert_eq!(guard["output"]["blocks"], true, "{guard:#}");
+    assert!(!guard.to_string().contains(&token));
+    assert_eq!(
+        client.tool("guard", json!({})).await["output"]["blocks"],
+        false
+    );
+
+    let stacks = client.tool("stack_show", json!({})).await["output"].clone();
+    assert_eq!(
+        stacks["stacks"][0]["branches"][0]["name"], "one",
+        "{stacks:#}"
+    );
+    let restacked = client
+        .tool("stack_restack", json!({ "branch": "one" }))
+        .await;
+    assert_eq!(restacked["output"]["ok"], true, "{restacked:#}");
+    let compared = client.tool("compare", json!({ "base": "main" })).await["output"].clone();
+    assert_eq!(compared["ahead"], 1, "{compared:#}");
+
+    client
+        .ok(
+            "graft.review.add",
+            json!({ "root": root(&repo), "branch": "one", "path": "a.txt", "line": 1, "text": "Rename this" }),
+        )
+        .await;
+    let feedback = client.tool("review_feedback", json!({})).await["output"].clone();
+    assert_eq!(feedback["comments"][0]["text"], "Rename this");
+    let id = feedback["comments"][0]["id"].clone();
+    client.tool("review_resolve", json!({ "id": id })).await;
+    let after = client.tool("review_feedback", json!({})).await["output"].clone();
+    assert_eq!(after["comments"].as_array().unwrap().len(), 0);
+
+    // No account: My Work says so and does not fail the call itself.
+    let work = client.tool("my_work", json!({})).await;
+    assert_eq!(work["isError"], true, "{work:#}");
 }
 
 #[tokio::test]

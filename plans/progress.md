@@ -376,3 +376,8 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S6-4): absorb splits only modified text files into hunks; new, deleted, binary and non-UTF-8-path files stay staged. Lines added next to code from below the base go to the one branch commit beside them. Cost if wrong: they stay staged instead.
 - Not done (S6-4): the graph does not group `fixup!` commits under their target.
 
+- S6-5 (the rest of the MCP tools, #248, 2026-12-28): 23 more `graft_*` tools for agents: whoami, doctor, guard (staged or `A..B`), shelves, changelists, Local History, review comments, stacks, compare, My Work. `graft.guardCheck` takes `scope: "range"`. A protocol test calls them through `mcp.call`.
+- Ruling (S6-5): Croft marks a tool only `read` or `act`, with no "destructive", so `history_restore` takes `confirm: true` (the note's way for clients without annotations) and named files only. Cost if wrong: drop `confirm` once Croft has the mark.
+- Ruling (S6-5): a tool that writes a changelist turns changelists on for the project. Cost if wrong: return an error that says to turn them on.
+- Ruling (S6-5): `unshelve` keeps the shelf, and no tool deletes one. `doctor` reports and fixes nothing.
+- Not done (S6-5): the `graft://` resources, the `graft` CLI and the Claude Code plugin (S6 ruling 3).

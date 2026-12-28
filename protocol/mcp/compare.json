@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_compare",
+  "description": "What `target` has that `base` doesn't: commits, files and whether a merge would conflict.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "base": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The revision compared against."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The revision compared; HEAD when left out."
+    },
+    "direct": {
+      "type": "boolean",
+      "description": "Compare the two trees instead of from the merge base."
+    }
+  },
+  "required": ["base"],
+  "additionalProperties": false
+}

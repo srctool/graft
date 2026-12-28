@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_stack_show",
+  "description": "The stacks of the project: each branch, its parent and whether it needs a restack.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    }
+  },
+  "additionalProperties": false
+}

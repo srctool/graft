@@ -19,7 +19,7 @@ use graft_core::diff::{read_diff, DiffId, DiffOptions, DiffTarget};
 use graft_core::file::{read_file_bytes, read_file_text, FileSource};
 use graft_core::git::{GitCommand, GitError};
 use graft_core::graph::{Kind, LaneLayout};
-use graft_core::guard::{check_staged, GuardConfig, Severity};
+use graft_core::guard::{check_range, check_staged, GuardConfig, Severity};
 use graft_core::history::{self, History};
 use graft_core::log::{
     lay_out, read_details, read_first_parent_log, read_log, search_log, CommitRow, LogScope,
@@ -705,21 +705,42 @@ impl Server {
         p: GuardParams,
         ctx: &Context,
     ) -> Result<Value, RpcError> {
-        if p.scope != "staged" {
-            return Err(RpcError::params(
-                "scope is staged (push waits for the sync guards)",
-            ));
-        }
+        let range = match (p.scope.as_str(), p.range) {
+            ("staged", None) => None,
+            ("range", Some(range)) => {
+                let (from, to) = range
+                    .split_once("..")
+                    .map(|(from, to)| (from.to_owned(), to.trim_start_matches('.').to_owned()))
+                    .filter(|(from, to)| {
+                        [from, to]
+                            .iter()
+                            .all(|rev| !rev.is_empty() && !rev.starts_with('-'))
+                    })
+                    .ok_or_else(|| RpcError::params("`range` is two revisions: A..B."))?;
+                Some((from, to))
+            }
+            _ => {
+                return Err(RpcError::params(
+                    "scope is staged, or range with `range` (push waits for the sync guards)",
+                ))
+            }
+        };
         let session = self.session(&p.root)?;
         let allowed: HashSet<String> = p.allow.into_iter().collect();
         read(session, ctx, move |r| {
-            let report = check_staged(
-                r.runner(),
-                r.cwd(),
-                &GuardConfig::default(),
-                &allowed,
-                r.cancel_token(),
-            )?;
+            let config = GuardConfig::default();
+            let report = match range {
+                None => check_staged(r.runner(), r.cwd(), &config, &allowed, r.cancel_token())?,
+                Some((from, to)) => check_range(
+                    r.runner(),
+                    r.cwd(),
+                    &from,
+                    &to,
+                    &config,
+                    &allowed,
+                    r.cancel_token(),
+                )?,
+            };
             Ok(json!({ "findings": findings_json(&report.findings), "blocks": report.blocks() }))
         })
         .await
