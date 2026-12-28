@@ -3,7 +3,7 @@
 
 /** The canvas: lanes, nodes, labels and the text columns for the rows in view. */
 
-import type { GraphRow } from "@srctool/graft-protocol";
+import type { GraphRow, PipelineState } from "@srctool/graft-protocol";
 import { chipsOf, dayOf, type PullBadges, shortHash } from "./format.ts";
 import { CHUNK, chunksFor, graphWidth, laneX, MAX_LANES, type Range, ROW_H } from "./geometry.ts";
 import type { GraphStore } from "./store.ts";
@@ -146,6 +146,7 @@ export function draw(ctx: CanvasRenderingContext2D, store: GraphStore, theme: Th
       continue;
     }
     let x = graphW + 8;
+    x = drawCheck(ctx, store.state.checks.get(row.hash), theme, x, mid);
     x = drawChips(ctx, row, store.state.pulls, theme, x, mid, Math.max(0, (textEnd - x) * 0.45));
     ctx.fillStyle = theme.fg;
     ctx.font = row.refs.some((r) => r.current) ? FONT_BOLD : FONT;
@@ -215,4 +216,21 @@ function clippedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: 
   let end = text.length;
   while (end > 1 && ctx.measureText(`${text.slice(0, end)}…`).width > max) end -= 1;
   ctx.fillText(`${text.slice(0, end)}…`, x, y);
+}
+
+/** The mark of a branch tip's checks before its names; a shape as well as a color says which. */
+function drawCheck(
+  ctx: CanvasRenderingContext2D,
+  check: PipelineState | undefined,
+  theme: Theme,
+  x: number,
+  mid: number,
+): number {
+  if (!check) return x;
+  const [sign, color] =
+    check === "success" ? ["✓", "#3fa34d"] : check === "failure" ? ["✗", "#d1453b"] : ["●", theme.dim];
+  ctx.font = FONT;
+  ctx.fillStyle = color;
+  ctx.fillText(sign, x, mid);
+  return x + 14;
 }

@@ -30,7 +30,7 @@ const branches: BranchesResult = {
 const tags: TagsResult = { tags: [{ name: "v1.0.0", commit: "c1" }], remotes: ["origin"] };
 const all = { local: true, remote: true, tags: true };
 
-const open = { ...all, worktrees: false, agents: false, pulls: false, issues: false, submodules: false };
+const open = { ...all, worktrees: false, agents: false, ci: false, pulls: false, issues: false, submodules: false };
 const shown = (refs: ReturnType<typeof refsOf>, filter: string, sections: Partial<Shown["open"]> = {}) =>
   rowsOf({
     refs,

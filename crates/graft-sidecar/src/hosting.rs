@@ -724,7 +724,7 @@ impl Server {
     }
 
     /// An answer with the allowance as of the last request beside it.
-    fn with_rate<T: serde::Serialize>(&self, value: &T) -> Result<Value, RpcError> {
+    pub(crate) fn with_rate<T: serde::Serialize>(&self, value: &T) -> Result<Value, RpcError> {
         let mut out =
             serde_json::to_value(value).map_err(|_| RpcError::internal("hosting answer"))?;
         out["rateLimit"] = rate_json(self.hosting.github.rate_limit());

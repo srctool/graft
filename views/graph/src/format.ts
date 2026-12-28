@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import type { CommitFile, DetailsResult, GraphRow, RefLabel, Signature } from "@srctool/graft-protocol";
+import type { CommitFile, DetailsResult, GraphRow, PipelineState, RefLabel, Signature } from "@srctool/graft-protocol";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -24,7 +24,13 @@ export function shortHash(hash: string): string {
 }
 
 /** What a screen reader says for a row: the subject first, then who, when, which refs, and the short hash. */
-export function rowLabel(row: GraphRow, pulls: PullBadges = NO_PULLS): string {
+const CHECK_WORDS: Partial<Record<PipelineState, string>> = {
+  success: "checks passed",
+  failure: "checks failed",
+  running: "checks running",
+};
+
+export function rowLabel(row: GraphRow, pulls: PullBadges = NO_PULLS, check?: PipelineState): string {
   const refs = row.refs.map((r) =>
     r.kind === "tag" ? `tag ${r.name}` : r.current ? `${r.name}, checked out` : r.name,
   );
@@ -36,6 +42,7 @@ export function rowLabel(row: GraphRow, pulls: PullBadges = NO_PULLS): string {
   for (const number of new Set(chipsOf(row.refs, pulls).flatMap((c) => c.pull ?? []))) {
     parts.push(`pull request ${number}`);
   }
+  if (check && CHECK_WORDS[check]) parts.push(CHECK_WORDS[check]);
   parts.push(shortHash(row.hash));
   return parts.join(", ");
 }

@@ -617,6 +617,30 @@
       "params": "PagedParams",
       "result": "FilesPage"
     },
+    "graft.pipelines.list": {
+      "params": "PipelineListParams",
+      "result": "PipelineList"
+    },
+    "graft.pipelines.get": {
+      "params": "PipelineRunParams",
+      "result": "PipelineDetail"
+    },
+    "graft.pipelines.act": {
+      "params": "PipelineActParams",
+      "result": "EmptyResult"
+    },
+    "graft.pipelines.inputs": {
+      "params": "PipelineInputsParams",
+      "result": "PipelineInputs"
+    },
+    "graft.pipelines.dispatch": {
+      "params": "PipelineDispatchParams",
+      "result": "EmptyResult"
+    },
+    "graft.pipelines.states": {
+      "params": "PipelineStatesParams",
+      "result": "PipelineStates"
+    },
     "graft.pulls.checks": {
       "params": "NumberParams",
       "result": "ChecksResult"
@@ -2300,6 +2324,23 @@
       "required": ["root", "id"],
       "additionalProperties": false
     },
+    "PipelineListParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" }, "workflow": { "type": "integer" }, "branch": { "type": "string" }, "status": { "type": "string" }, "actor": { "type": "string" }, "event": { "type": "string" } }, "required": ["repo"], "additionalProperties": false },
+    "PipelineRunParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" }, "id": { "type": "integer" } }, "required": ["repo", "id"], "additionalProperties": false },
+    "PipelineActParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" }, "id": { "type": "integer" }, "action": { "type": "string", "enum": ["rerun", "rerunFailed", "rerunDebug", "cancel", "approve", "approveDeployment"] }, "environment": { "type": "integer" } }, "required": ["repo", "id", "action"], "additionalProperties": false },
+    "PipelineInputsParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" }, "path": { "type": "string" }, "ref": { "type": "string" } }, "required": ["repo", "path", "ref"], "additionalProperties": false },
+    "PipelineDispatchParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" }, "workflow": { "type": "integer" }, "ref": { "type": "string" }, "inputs": { "type": "object", "additionalProperties": { "type": "string" } } }, "required": ["repo", "workflow", "ref"], "additionalProperties": false },
+    "PipelineStatesParams": { "type": "object", "properties": { "repo": { "$ref": "#/$defs/HostedRepo" } }, "required": ["repo"], "additionalProperties": false },
+    "Pipeline": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "title": { "type": "string" }, "number": { "type": "integer" }, "branch": { "type": ["string", "null"] }, "sha": { "type": "string" }, "event": { "type": "string" }, "actor": { "type": ["string", "null"] }, "state": { "type": "string", "enum": ["queued", "running", "awaiting", "success", "failure", "cancelled", "skipped"] }, "url": { "type": "string" }, "createdAt": { "type": "string" }, "updatedAt": { "type": "string" } }, "required": ["id", "name", "title", "number", "branch", "sha", "event", "actor", "state", "url", "createdAt", "updatedAt"], "additionalProperties": false },
+    "PipelineStep": { "type": "object", "properties": { "name": { "type": "string" }, "state": { "type": "string", "enum": ["queued", "running", "awaiting", "success", "failure", "cancelled", "skipped"] }, "seconds": { "type": ["integer", "null"] } }, "required": ["name", "state", "seconds"], "additionalProperties": false },
+    "PipelineJob": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "state": { "type": "string", "enum": ["queued", "running", "awaiting", "success", "failure", "cancelled", "skipped"] }, "seconds": { "type": ["integer", "null"] }, "url": { "type": "string" }, "steps": { "type": "array", "items": { "$ref": "#/$defs/PipelineStep" } } }, "required": ["id", "name", "state", "seconds", "url", "steps"], "additionalProperties": false },
+    "PipelineAnnotation": { "type": "object", "properties": { "job": { "type": "string" }, "level": { "type": "string" }, "path": { "type": "string" }, "line": { "type": "integer" }, "message": { "type": "string" } }, "required": ["job", "level", "path", "line", "message"], "additionalProperties": false },
+    "PipelineWorkflow": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "path": { "type": "string" } }, "required": ["id", "name", "path"], "additionalProperties": false },
+    "PipelineDeployment": { "type": "object", "properties": { "environmentId": { "type": "integer" }, "environment": { "type": "string" }, "canApprove": { "type": "boolean" } }, "required": ["environmentId", "environment", "canApprove"], "additionalProperties": false },
+    "PipelineInput": { "type": "object", "properties": { "name": { "type": "string" }, "description": { "type": "string" }, "required": { "type": "boolean" }, "default": { "type": "string" }, "kind": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } } }, "required": ["name", "description", "required", "default", "kind", "options"], "additionalProperties": false },
+    "PipelineList": { "type": "object", "properties": { "pipelines": { "type": "array", "items": { "$ref": "#/$defs/Pipeline" } }, "workflows": { "type": "array", "items": { "$ref": "#/$defs/PipelineWorkflow" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["pipelines", "workflows"], "additionalProperties": false },
+    "PipelineDetail": { "type": "object", "properties": { "pipeline": { "$ref": "#/$defs/Pipeline" }, "jobs": { "type": "array", "items": { "$ref": "#/$defs/PipelineJob" } }, "annotations": { "type": "array", "items": { "$ref": "#/$defs/PipelineAnnotation" } }, "deployments": { "type": "array", "items": { "$ref": "#/$defs/PipelineDeployment" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["pipeline", "jobs", "annotations", "deployments"], "additionalProperties": false },
+    "PipelineInputs": { "type": "object", "properties": { "inputs": { "type": ["array", "null"], "items": { "$ref": "#/$defs/PipelineInput" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["inputs"], "additionalProperties": false },
+    "PipelineStates": { "type": "object", "properties": { "commits": { "type": "object", "additionalProperties": { "type": "string" } }, "rateLimit": {"$ref": "#/$defs/RateLimit"} }, "required": ["commits"], "additionalProperties": false },
     "AgentNewParams": {
       "type": "object",
       "properties": { "root": { "type": "string" }, "base": { "type": "string" }, "branch": { "type": "string" } },

@@ -174,7 +174,7 @@ export function mountGraph(
           spacer.append(node);
           options.set(i, node);
         }
-        const label = rowLabel(row, state.pulls);
+        const label = rowLabel(row, state.pulls, state.checks.get(row.hash));
         if (node.getAttribute("aria-label") !== label) {
           node.setAttribute("aria-label", label);
           node.textContent = label;
