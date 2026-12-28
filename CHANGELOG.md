@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-28)
+
+- One window with three panels: branches and more on the left, the history in the middle, the selected commit's details on the right. Diffs and every other page open in the middle.
+- Stacked branches: make a stack, restack it, submit its pull requests and delete what was merged.
+- **Graft: CI runs**: a repository's runs and jobs, re-run or cancel them, run a workflow, approve a deployment.
+- Agent worktrees: give an agent a task in a worktree of its own, review its changes and merge them.
+- **Fixup and absorb**: put staged changes into the commits they belong to, amend into or reword an earlier commit, squash fixups.
+- **Bisect**: find the commit that broke something, in a working tree of its own.
+- **Patches**: make one from changes or commits, and apply one that was pasted, read from a file or fetched from GitHub.
+- **Config**: the git configuration with the file each value comes from, edited per scope.
+- **Rewrite history**: change an author, remove a path or a secret, drop large files or extract a folder, with every ref backed up first. Needs `git filter-repo`, and has not yet been run against it.
+- **Graft: Project boards** (read only): needs the `read:project` permission, and has not yet been tried against GitHub.
+- More tools for AI agents over MCP: status, diff, history, commit, stash, shelve, local history, worktrees and pull requests.
 - Fixed: a click on a Graft panel that did not have the focus could be lost, because the panel redrew itself while reading again.
 - A left panel with local branches, remote branches and tags: filter by typing, click to find a branch's commit in the history, double-click or `Enter` to check it out.
 - The left panel also lists worktrees, submodules, and, for a GitHub repository, pull requests and issues. A click on a pull request shows its state and checks in the right panel.

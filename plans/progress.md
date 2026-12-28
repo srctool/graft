@@ -406,3 +406,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S8): there is no feature note or Roadmap entry yet (the notes are Wiki's): this entry is the spec. Cost if wrong: the page is small and read only.
 - Ruling (S8): columns are the `Status` field only; other groupings and views of a project are not read. Items of other repositories show but do not open. At most 300 items. A board is read again only on Refresh.
 - Permission (S8): needs `read:project` (`gh auth refresh -s read:project`); without it the page says so and the rest of GitHub support is unchanged. Not verified against GitHub itself, nor with a fine-grained token.
+
+- Release 0.3.0 (2026-12-28): version and changelog for S2b and S6 to S8. Ruling: a minor version, published as a pre-release like 0.2.0 since its hand checks are not done; #242 (Graft 1.0) stays open.
