@@ -239,6 +239,8 @@ impl Server {
             "graft.diff" => self.diff(parse(params)?, &ctx).await,
             "graft.file" => self.file(parse(params)?, &ctx).await,
             "graft.file.image" => self.file_image(parse(params)?, &ctx).await,
+            "graft.blame" => self.blame(parse(params)?, &ctx).await,
+            "graft.fileHistory" => self.file_history(parse(params)?, &ctx).await,
             "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
             "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
             "graft.commit" => self.commit(parse(params)?, &ctx).await,

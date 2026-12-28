@@ -6,6 +6,7 @@
 
 mod agents;
 mod bisect;
+mod blame;
 mod changelists;
 mod compare;
 mod config;
@@ -53,6 +54,8 @@ pub const METHODS: &[&str] = &[
     "graft.diff",
     "graft.file",
     "graft.file.image",
+    "graft.blame",
+    "graft.fileHistory",
     "graft.stage",
     "graft.unstage",
     "graft.commit",

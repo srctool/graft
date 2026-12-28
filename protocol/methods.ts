@@ -131,6 +131,63 @@ export interface FileResult {
   size: number;
 }
 
+export interface BlameParams extends PathRef {
+  root: Root;
+  /** The commit to blame; the file on disk when absent. */
+  rev?: string;
+}
+
+export interface BlameCommit {
+  /** All zeros for lines that are not committed yet. */
+  hash: string;
+  author: string;
+  email: string;
+  /** Unix seconds. */
+  time: number;
+  subject: string;
+}
+
+export interface BlameLine {
+  /** Index into `commits`. */
+  commit: number;
+  originalLine: number;
+  finalLine: number;
+  /** The file's name in that commit. */
+  path: string;
+  pathB64?: string;
+  /** The version before the commit that wrote the line, for "blame before this commit". */
+  previous: { hash: string; path: string; pathB64?: string } | null;
+  text: string;
+}
+
+/** Errors: those of `graft.file`, and `GRAFT-S-FILE-BINARY` (-32021). */
+export interface BlameResult {
+  commits: BlameCommit[];
+  lines: BlameLine[];
+}
+
+export interface FileHistoryParams extends PathRef {
+  root: Root;
+  /** Where the history starts; `HEAD` when absent. */
+  rev?: string;
+  /** 500 when absent, at most 5000. */
+  limit?: number;
+}
+
+export interface FileCommit extends BlameCommit {
+  /** git's letter: `A`, `M`, `D`, `R`, `C` or `T`. */
+  status: string;
+  path: string;
+  pathB64?: string;
+  previousPath: string | null;
+  previousPathB64?: string;
+}
+
+export interface FileHistoryResult {
+  /** Newest first, following renames. */
+  commits: FileCommit[];
+}
+
 /** An image of the repository (png, jpg, gif, webp, svg), for a rendered Markdown file. */
 export interface FileImageResult {
   base64: string;
@@ -2300,6 +2357,8 @@ export interface GraftMethods {
   "graft.diff": { params: DiffParams; result: DiffResult };
   "graft.file": { params: FileParams; result: FileResult };
   "graft.file.image": { params: FileParams; result: FileImageResult };
+  "graft.blame": { params: BlameParams; result: BlameResult };
+  "graft.fileHistory": { params: FileHistoryParams; result: FileHistoryResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -2517,6 +2576,8 @@ export const METHODS = [
   "graft.diff",
   "graft.file",
   "graft.file.image",
+  "graft.blame",
+  "graft.fileHistory",
   "graft.stage",
   "graft.unstage",
   "graft.commit",

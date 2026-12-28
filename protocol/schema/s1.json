@@ -37,6 +37,14 @@
       "params": "FileParams",
       "result": "FileImageResult"
     },
+    "graft.blame": {
+      "params": "BlameParams",
+      "result": "BlameResult"
+    },
+    "graft.fileHistory": {
+      "params": "FileHistoryParams",
+      "result": "FileHistoryResult"
+    },
     "graft.stage": {
       "params": "StageParams",
       "result": "StageResult"
@@ -2994,6 +3002,10 @@
       ],
       "additionalProperties": false
     },
+    "BlameParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "rev": {"type": "string"}}, "required": ["root"]},
+    "BlameResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject"], "additionalProperties": false}}, "lines": {"type": "array", "items": {"type": "object", "properties": {"commit": {"type": "integer", "minimum": 0}, "originalLine": {"type": "integer", "minimum": 0}, "finalLine": {"type": "integer", "minimum": 0}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previous": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"hash": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": ["hash", "path"], "additionalProperties": false}]}, "text": {"type": "string"}}, "required": ["commit", "originalLine", "finalLine", "path", "previous", "text"], "additionalProperties": false}}}, "required": ["commits", "lines"], "additionalProperties": false},
+    "FileHistoryParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "rev": {"type": "string"}, "limit": {"type": "integer", "minimum": 0}}, "required": ["root"]},
+    "FileHistoryResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previousPath": {"type": ["string", "null"]}, "previousPathB64": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject", "status", "path", "previousPath"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
     "FileParams": {
       "type": "object",
       "properties": {
