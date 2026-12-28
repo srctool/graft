@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_doctor",
+  "description": "Looks for what would go wrong with a commit or push from here: identity, profile, detached HEAD, an unfinished operation, the GitHub account. It changes nothing.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    }
+  },
+  "additionalProperties": false
+}

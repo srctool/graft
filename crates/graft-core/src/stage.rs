@@ -271,6 +271,27 @@ pub fn build_patch(
     Ok(Some((patch, unidiff_zero)))
 }
 
+/// Takes the selected changes of `file` out of the files themselves. `file` is a diff whose new side the working
+/// tree still holds; git refuses, and nothing changes, when it no longer does. A mutating call.
+pub fn revert_selection(
+    runner: &GitRunner,
+    cwd: &Path,
+    file: &FileDiff,
+    selection: &Selection,
+    cancel: &CancelToken,
+) -> Result<bool, StageError> {
+    let Some((patch, unidiff_zero)) = build_patch(file, selection, Direction::Unstage)? else {
+        return Ok(false);
+    };
+    let mut args = vec!["apply", "-R", "--whitespace=nowarn"];
+    if unidiff_zero {
+        args.push("--unidiff-zero");
+    }
+    args.push("-");
+    runner.run(&GitCommand::write(args).with_input(patch), cwd, cancel)?;
+    Ok(true)
+}
+
 /// Moves the selected changes of `file` into or out of the index. `file` must come from the unstaged diff for
 /// [`Direction::Stage`] and from the staged diff for [`Direction::Unstage`], read just before. Returns whether
 /// anything was applied. A mutating call: the caller holds the repository's write queue (ADR-3).

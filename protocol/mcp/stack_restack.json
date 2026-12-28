@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_stack_restack",
+  "description": "Rebases the branches of a stack onto their parents. It pushes nothing; pushing stays with the user.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A branch of the stack."
+    }
+  },
+  "required": ["branch"],
+  "additionalProperties": false
+}

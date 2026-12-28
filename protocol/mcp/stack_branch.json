@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_stack_branch",
+  "description": "Creates a branch on the current one and records the current one as its parent.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The new branch's name."
+    }
+  },
+  "required": ["name"],
+  "additionalProperties": false
+}

@@ -4,27 +4,36 @@
 //! Graft's sidecar: JSON-RPC 2.0 over stdio with `Content-Length` framing, between Croft and `graft-core`.
 //! The methods and events are defined by `protocol/methods.ts` and `protocol/schema/s1.json`.
 
+mod agents;
+mod bisect;
 mod changelists;
 mod compare;
+mod config;
 mod conflict;
 mod contrib;
 pub mod error;
+mod fixups;
 pub mod frame;
 mod hosting;
 mod ignore;
 mod integrate;
 mod issues;
 mod mcp;
+mod mcp_tools;
 mod methods;
 mod oplog;
+mod patch;
+mod pipelines;
 mod profile;
 mod pulls;
 mod reflog;
 mod refs;
+mod rewrite;
 pub mod server;
 mod shelf;
 mod snapshots;
 mod ssh;
+mod stacks;
 mod stash;
 mod submodules;
 pub mod wire;
@@ -71,6 +80,12 @@ pub const METHODS: &[&str] = &[
     "graft.worktree.remove",
     "graft.worktree.prune",
     "graft.worktree.repair",
+    "graft.agents.list",
+    "graft.agents.new",
+    "graft.hunk.revert",
+    "graft.review.list",
+    "graft.review.add",
+    "graft.review.resolve",
     "graft.submodule.list",
     "graft.submodule.update",
     "graft.submodule.sync",
@@ -187,6 +202,48 @@ pub const METHODS: &[&str] = &[
     "graft.issues.list",
     "graft.issues.get",
     "graft.hosting.file",
+    "graft.fixup.commits",
+    "graft.fixup.commit",
+    "graft.fixup.squash",
+    "graft.absorb.plan",
+    "graft.absorb.run",
+    "graft.bisect.state",
+    "graft.bisect.start",
+    "graft.bisect.mark",
+    "graft.bisect.reset",
+    "graft.bisect.replay",
+    "graft.config.list",
+    "graft.config.set",
+    "graft.config.unset",
+    "graft.config.attributes",
+    "graft.config.hooks",
+    "graft.rewrite.state",
+    "graft.rewrite.preview",
+    "graft.rewrite.run",
+    "graft.rewrite.restore",
+    "graft.rewrite.forget",
+    "graft.rewrite.extract",
+    "graft.projects.list",
+    "graft.projects.board",
+    "graft.patch.create",
+    "graft.patch.preview",
+    "graft.patch.apply",
+    "graft.patch.fetch",
+    "graft.stack.list",
+    "graft.stack.new",
+    "graft.stack.parent",
+    "graft.stack.restack",
+    "graft.stack.sync",
+    "graft.stack.push",
+    "graft.stack.remove",
+    "graft.stack.pulls",
+    "graft.stack.submit",
+    "graft.pipelines.list",
+    "graft.pipelines.get",
+    "graft.pipelines.act",
+    "graft.pipelines.inputs",
+    "graft.pipelines.dispatch",
+    "graft.pipelines.states",
 ];
 
 /// The events it sends (notifications).
@@ -198,4 +255,32 @@ pub const EVENTS: &[&str] = &[
 
 /// The tools Graft adds to Croft's MCP server, as `sprout.toml` declares them (an agent sees `graft_` before each).
 /// A test compares this list with the manifest and the input schemas in `protocol/mcp/`.
-pub const MCP_TOOLS: &[&str] = &["status", "diff", "stage", "commit"];
+pub const MCP_TOOLS: &[&str] = &[
+    "status",
+    "diff",
+    "stage",
+    "commit",
+    "whoami",
+    "doctor",
+    "guard",
+    "shelf_list",
+    "shelf_show",
+    "shelve",
+    "unshelve",
+    "changelist_list",
+    "changelist_new",
+    "changelist_move",
+    "changelist_active",
+    "changelist_commit",
+    "snapshot",
+    "history_list",
+    "history_deleted",
+    "history_restore",
+    "review_feedback",
+    "review_resolve",
+    "stack_show",
+    "stack_branch",
+    "stack_restack",
+    "compare",
+    "my_work",
+];

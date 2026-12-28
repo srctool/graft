@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_changelist_move",
+  "description": "Moves changed files to the changelist with this id.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Files, relative to the project."
+    },
+    "to": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The changelist's id."
+    }
+  },
+  "required": ["paths", "to"],
+  "additionalProperties": false
+}

@@ -101,6 +101,7 @@ const shellPage = ({ views, openers }: Manifest) => {
   const pending = new Map();
   let next = 1;
   window.opened = [];
+  window.asked = [];
 
   const send = (frame, message) => frame.element.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (frame, method, params) => new Promise((resolve) => {
@@ -175,6 +176,10 @@ const shellPage = ({ views, openers }: Manifest) => {
       if (params.target !== "system") void window.openUri(params.uri);
       return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } });
     }
+    if (method === "projects.open" || method === "clipboard.write") {
+      window.asked.push({ method, params });
+      return send(frame, { id, result: null });
+    }
     if (method === "events.publish") {
       if (!String(params.topic).startsWith("srctool.graft.")) return send(frame, { id, error: { code: -32000, message: "Not Graft's topic" } });
       send(frame, { id, result: null });
@@ -217,8 +222,15 @@ type ShellWindow = Window & {
 };
 
 /** Opens Graft's first layout on `repo` in `page`; `others` are more projects, by id (see {@link startHost}). */
-export async function startShell(page: Page, repo: Repo, others: Record<string, Repo> = {}): Promise<Shell> {
+export async function startShell(
+  page: Page,
+  repo: Repo,
+  others: Record<string, Repo> = {},
+  /** Run before the views load, for what they ask at once. */
+  setup?: (host: Host) => void,
+): Promise<Shell> {
   const host = await startHost(repo, others);
+  setup?.(host);
   await page.exposeFunction("sidecarCall", host.sidecarCall);
   const url = `${host.url}shell-host`;
   const body = shellPage(readManifest());

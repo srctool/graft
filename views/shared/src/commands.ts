@@ -13,11 +13,16 @@ import type { ListName } from "./target.ts";
 const LISTS: Record<string, ListName> = {
   "srctool.graft.pulls": "pulls",
   "srctool.graft.issues": "issues",
+  "srctool.graft.projects": "projects",
   "srctool.graft.work": "work",
   "srctool.graft.signIn": "pulls",
   "srctool.graft.localHistory": "history",
   "srctool.graft.reflog": "reflog",
   "srctool.graft.compare": "compare",
+  "srctool.graft.agents": "agents",
+  "srctool.graft.ci": "pipelines",
+  "srctool.graft.stacks": "stacks",
+  "srctool.graft.bisect": "bisect",
 };
 
 export const COMMANDS = Object.keys(LISTS);

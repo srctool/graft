@@ -17,7 +17,9 @@ export type Page =
   | { kind: "graph" }
   | { kind: "diff"; target: Target }
   | { kind: "pull" | "issue"; number: number }
-  | { kind: ListName };
+  | { kind: Exclude<ListName, "agents"> }
+  /** `pick` is a worktree's path, `add` opens the new task form. */
+  | { kind: "agents"; pick: string | null; add: boolean };
 
 /**
  * `root` is the project's root even for a file in a submodule, whose target has the submodule's folder: pages are
@@ -34,6 +36,10 @@ export function routeOf(uri: string): { root: string; page: Page } | { root: str
   const issue = parseIssueUri(uri);
   if (issue) return { root, page: { kind: "issue", number: issue.number } };
   const list = parseListUri(uri);
+  if (list === "agents") {
+    const params = new URL(uri).searchParams;
+    return { root, page: { kind: list, pick: params.get("agent"), add: params.has("new") } };
+  }
   if (list) return { root, page: { kind: list } };
   const target = parseDiffUri(uri);
   return target ? { root, page: { kind: "diff", target } } : null;

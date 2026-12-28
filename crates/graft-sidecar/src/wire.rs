@@ -175,7 +175,13 @@ pub struct StatusParams {
 #[serde(untagged)]
 pub enum Side {
     Name(String),
-    Commit { commit: String },
+    Commit {
+        commit: String,
+    },
+    /// What was committed after `since`, up to `HEAD`.
+    Since {
+        since: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -360,6 +366,9 @@ pub struct GuardParams {
     pub root: String,
     #[serde(default = "default_scope")]
     pub scope: String,
+    /// With `scope: "range"`: `A..B`.
+    #[serde(default)]
+    pub range: Option<String>,
     #[serde(default)]
     pub allow: Vec<String>,
 }
@@ -805,6 +814,43 @@ pub struct SshTrustParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HunkRevertParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    pub hunk: String,
+    /// The hunk is of what was committed after this commit; without it, of what is not staged.
+    #[serde(default)]
+    pub since: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewAddParams {
+    pub root: String,
+    pub branch: String,
+    pub path: String,
+    pub line: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewResolveParams {
+    pub root: String,
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNewParams {
+    pub root: String,
+    pub base: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorktreeAddParams {
     pub root: String,
     pub mode: String,
@@ -1082,6 +1128,7 @@ pub(crate) fn operation_name(operation: Operation) -> &'static str {
     match operation {
         Operation::Merge => "merge",
         Operation::Rebase => "rebase",
+        Operation::Am => "am",
         Operation::CherryPick => "cherryPick",
         Operation::Revert => "revert",
         Operation::Bisect => "bisect",

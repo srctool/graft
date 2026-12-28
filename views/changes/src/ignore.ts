@@ -27,6 +27,14 @@ export interface Tools {
   profile?(slot: HTMLElement, done: () => void): void;
   /** The shelf dialog. */
   shelf?(slot: HTMLElement, done: () => void): void;
+  /** The fixup and absorb dialog. */
+  fixup?(slot: HTMLElement, done: () => void): void;
+  /** The dialog that makes and applies patches. */
+  patches?(slot: HTMLElement, done: () => void): void;
+  /** The history rewriting dialog. */
+  rewrite?(slot: HTMLElement, done: () => void): void;
+  /** The git config editor. */
+  config?(slot: HTMLElement, done: () => void): void;
   /** The stash dialog. */
   stash?(slot: HTMLElement, done: () => void): void;
   /** The editor of the three ignore files. */

@@ -376,10 +376,40 @@ pub fn check_staged(
     allowed: &HashSet<String>,
     cancel: &CancelToken,
 ) -> Result<Report, GuardError> {
+    check(runner, cwd, &DiffTarget::Staged, config, allowed, cancel)
+}
+
+/// Checks what `to` has that `from` didn't, the way a push of those commits would send it.
+pub fn check_range(
+    runner: &GitRunner,
+    cwd: &Path,
+    from: &str,
+    to: &str,
+    config: &GuardConfig,
+    allowed: &HashSet<String>,
+    cancel: &CancelToken,
+) -> Result<Report, GuardError> {
+    // From where the two parted, so what only `from` changed since is not read as something `to` adds.
+    let base = runner.run(&GitCommand::read(["merge-base", from, to]), cwd, cancel)?;
+    let target = DiffTarget::Between {
+        from: String::from_utf8_lossy(&base.stdout).trim().to_owned(),
+        to: to.to_owned(),
+    };
+    check(runner, cwd, &target, config, allowed, cancel)
+}
+
+fn check(
+    runner: &GitRunner,
+    cwd: &Path,
+    target: &DiffTarget,
+    config: &GuardConfig,
+    allowed: &HashSet<String>,
+    cancel: &CancelToken,
+) -> Result<Report, GuardError> {
     let diff = read_diff(
         runner,
         cwd,
-        &DiffTarget::Staged,
+        target,
         DiffOptions {
             context_lines: 0,
             ..DiffOptions::default()

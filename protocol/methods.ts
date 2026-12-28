@@ -38,7 +38,7 @@ export interface Snapshot {
   ahead: number;
   behind: number;
   upstreamGone: boolean;
-  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect" | null;
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "am" | "bisect" | null;
   /** Rises when HEAD, a ref, the counts or the operation change. */
   refsVersion: number;
   /** Rises when the list of changed files changes. */
@@ -108,7 +108,8 @@ export interface StatusResult {
 export interface DiffParams extends PathRef {
   root: Root;
   /** `index`: what is staged (HEAD against the index). `worktree`: what is not (index against files). */
-  side: "index" | "worktree" | { commit: string };
+  /** `{ since }`: what was committed after that commit, up to `HEAD`. */
+  side: "index" | "worktree" | { commit: string } | { since: string };
   /** Context lines, default 3. Pass the same value to `graft.stage` so hunk and line ids match. */
   context?: number;
 }
@@ -207,12 +208,259 @@ export interface Finding extends WirePath {
 
 export interface GuardParams {
   root: Root;
-  scope?: "staged";
+  scope?: "staged" | "range";
+  /** With `scope: "range"`: `A..B`. */
+  range?: string;
   allow?: string[];
 }
 export interface GuardResult {
   findings: Finding[];
   blocks: boolean;
+}
+
+// ------------------------------------------------------------- bisect
+
+export interface BisectStartParams {
+  root: Root;
+  bad: string;
+  good: string;
+  termOld?: string;
+  termNew?: string;
+  firstParent?: boolean;
+  /** In the current working tree rather than a temporary one. */
+  here?: boolean;
+}
+export interface BisectMarkParams {
+  root: Root;
+  mark: "good" | "bad" | "skip";
+  rev?: string;
+}
+export interface BisectReplayParams {
+  root: Root;
+  log: string;
+  here?: boolean;
+}
+export interface BisectCommit {
+  id: string;
+  subject: string;
+}
+export interface Bisect {
+  folder: string;
+  temporary: boolean;
+  termOld: string;
+  termNew: string;
+  current: BisectCommit | null;
+  /** Commits left to try after this one, and about how many steps that is. */
+  left: number;
+  steps: number;
+  range: BisectCommit[];
+  found: BisectCommit | null;
+  log: string;
+}
+export interface BisectState {
+  bisect: Bisect | null;
+}
+
+// ------------------------------------------------------------- project boards
+
+export interface ProjectsParams {
+  repo: HostedRepo;
+}
+export interface Project {
+  id: string;
+  number: number;
+  title: string;
+  closed: boolean;
+}
+export interface ProjectsResult {
+  projects: Project[];
+  rateLimit: RateLimit;
+}
+export interface BoardParams {
+  repo: HostedRepo;
+  id: string;
+}
+export interface BoardCard {
+  kind: "issue" | "pull" | "draft";
+  title: string;
+  number: number | null;
+  /** `owner/name` of where an issue or pull request is. */
+  repo: string | null;
+  state: string | null;
+}
+export interface BoardColumn {
+  name: string;
+  cards: BoardCard[];
+}
+export interface Board {
+  title: string;
+  columns: BoardColumn[];
+  hidden: number;
+  truncated: boolean;
+  rateLimit: RateLimit;
+}
+
+// ------------------------------------------------------------- history rewriting
+
+export interface RewriteOperationParams {
+  root: Root;
+  kind: "author" | "removePath" | "replaceText" | "stripLarge";
+  path?: string;
+  /** One expression a line: `old==>new`. */
+  text?: string;
+  size?: string;
+  /** The author's old email address. */
+  from?: string;
+  name?: string;
+  email?: string;
+}
+export interface RewriteBackup {
+  id: string;
+  time: number;
+  refs: number;
+}
+export interface RewriteState {
+  installed: boolean;
+  backups: RewriteBackup[];
+}
+export interface RewritePreview {
+  commits: number | null;
+  /** Branches that will need a force push. */
+  pushed: string[];
+}
+export interface RewriteDone {
+  backup: string;
+}
+export interface RewriteBackupParams {
+  root: Root;
+  backup: string;
+}
+export interface RewriteExtractParams {
+  root: Root;
+  folder: string;
+  /** The new repository's folder name, beside this one. */
+  name: string;
+}
+export interface RewriteExtracted {
+  path: string;
+}
+
+// ------------------------------------------------------------- git config
+
+export type ConfigScope = "system" | "global" | "local" | "worktree";
+export interface ConfigEntry {
+  scope: ConfigScope;
+  origin: string;
+  key: string;
+  value: string | null;
+  /** The value holds a password, which is not sent. */
+  masked: boolean;
+  overridden: boolean;
+  editable: boolean;
+  type: string | null;
+  doc: string | null;
+}
+export interface ConfigInclude {
+  condition: string | null;
+  path: string;
+  origin: string;
+  applies: boolean;
+}
+export interface ConfigListing {
+  entries: ConfigEntry[];
+  includes: ConfigInclude[];
+}
+export interface ConfigSetParams {
+  root: Root;
+  scope: "global" | "local" | "worktree";
+  key: string;
+  value: string;
+  add?: boolean;
+  /** The value this one takes the place of, when a key has several. */
+  replaces?: string;
+  enableWorktree?: boolean;
+}
+export interface ConfigUnsetParams {
+  root: Root;
+  scope: "global" | "local" | "worktree";
+  key: string;
+  value?: string;
+}
+export interface ConfigAttributesParams {
+  root: Root;
+  path: string;
+}
+export interface ConfigAttribute {
+  name: string;
+  value: string;
+}
+export interface ConfigAttributes {
+  attributes: ConfigAttribute[];
+}
+export interface ConfigHook {
+  name: string;
+  runs: boolean;
+  manager: string | null;
+}
+export interface ConfigHooks {
+  folder: string;
+  hooks: ConfigHook[];
+}
+
+// ------------------------------------------------------------- patches
+
+export interface PatchCreateParams {
+  root: Root;
+  from: "changes" | "commits" | "range";
+  /** With `commits`: oldest first, the order they apply in. */
+  commits?: string[];
+  /** With `changes`: only these; all changes when empty. */
+  paths?: PathRef[];
+  base?: string;
+  target?: string;
+  /** With `range`: one mail per commit, keeping authors, rather than one diff. */
+  mails?: boolean;
+  /** Write a file in the project instead of answering with the text. */
+  save?: boolean;
+}
+export interface PatchMade {
+  file: string | null;
+  patch: string | null;
+  size: number;
+}
+export interface PatchTextParams {
+  root: Root;
+  patch: string;
+}
+export interface PatchFile {
+  path: string;
+  pathB64?: string;
+  /** `null` for a binary file. */
+  added: number | null;
+  removed: number | null;
+}
+export interface PatchPreview {
+  kind: "mail" | "diff";
+  files: PatchFile[];
+  subjects: string[];
+  clean: boolean;
+}
+export interface PatchApplyParams {
+  root: Root;
+  patch: string;
+  as: "commits" | "worktree" | "shelf";
+  /** The shelf's name. */
+  name?: string;
+}
+export interface PatchApplied {
+  result: "done" | "conflicts";
+}
+export interface PatchFetchParams {
+  root: Root;
+  url: string;
+}
+export interface PatchFetched {
+  patch: string;
 }
 
 // ------------------------------------------------------------- sync, branches
@@ -564,7 +812,7 @@ export interface ResetPreviewResult {
 }
 
 export interface OperationProgress {
-  operation: "merge" | "rebase" | "cherryPick" | "revert" | "bisect";
+  operation: "merge" | "rebase" | "cherryPick" | "revert" | "am" | "bisect";
   step: number | null;
   steps: number | null;
   conflicts: number;
@@ -929,6 +1177,299 @@ export interface WorktreeDetail extends Worktree {
 
 export interface WorktreeDetails {
   worktrees: WorktreeDetail[];
+}
+
+export interface AgentFile {
+  path: string;
+  /** Null for a binary file. */
+  additions: number | null;
+  deletions: number | null;
+  untracked: boolean;
+  /** Another agent's worktree changes this file too. */
+  overlaps: boolean;
+}
+
+/** A linked working tree and what it has done against its base branch. */
+export interface AgentWorktree {
+  path: string;
+  branch: string | null;
+  base: string;
+  mergeBase: string;
+  commits: number;
+  files: AgentFile[];
+  /** Unix seconds of the last write to a changed file. */
+  changedAt: number | null;
+}
+
+export interface AgentList {
+  agents: AgentWorktree[];
+}
+
+export interface AgentNewParams {
+  root: string;
+  base: string;
+  branch: string;
+}
+
+export type HunkRevertParams = PathRef & {
+  root: string;
+  hunk: string;
+  /** The hunk is of what was committed after this commit; without it, of what is not staged. */
+  since?: string;
+};
+
+export interface ReviewComment {
+  id: number;
+  branch: string;
+  path: string;
+  line: number;
+  text: string;
+  resolved: boolean;
+}
+
+export interface ReviewComments {
+  comments: ReviewComment[];
+}
+
+export interface ReviewAddParams {
+  root: string;
+  branch: string;
+  path: string;
+  line: number;
+  text: string;
+}
+
+export interface ReviewResolveParams {
+  root: string;
+  id: number;
+}
+
+export type PipelineState = "queued" | "running" | "awaiting" | "success" | "failure" | "cancelled" | "skipped";
+
+export interface Pipeline {
+  id: number;
+  name: string;
+  title: string;
+  number: number;
+  branch: string | null;
+  sha: string;
+  event: string;
+  actor: string | null;
+  state: PipelineState;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PipelineStep {
+  name: string;
+  state: PipelineState;
+  seconds: number | null;
+}
+
+export interface PipelineJob {
+  id: number;
+  name: string;
+  state: PipelineState;
+  seconds: number | null;
+  url: string;
+  steps: PipelineStep[];
+}
+
+export interface PipelineAnnotation {
+  job: string;
+  level: string;
+  path: string;
+  line: number;
+  message: string;
+}
+
+export interface PipelineWorkflow {
+  id: number;
+  name: string;
+  path: string;
+}
+
+export interface PipelineDeployment {
+  environmentId: number;
+  environment: string;
+  canApprove: boolean;
+}
+
+export interface PipelineInput {
+  name: string;
+  description: string;
+  required: boolean;
+  default: string;
+  kind: string;
+  options: string[];
+}
+
+export interface PipelineListParams {
+  repo: HostedRepo;
+  workflow?: number;
+  branch?: string;
+  status?: string;
+  actor?: string;
+  event?: string;
+}
+
+export interface PipelineRunParams {
+  repo: HostedRepo;
+  id: number;
+}
+
+export interface PipelineActParams extends PipelineRunParams {
+  action: "rerun" | "rerunFailed" | "rerunDebug" | "cancel" | "approve" | "approveDeployment";
+  environment?: number;
+}
+
+export interface PipelineInputsParams {
+  repo: HostedRepo;
+  path: string;
+  ref: string;
+}
+
+export interface PipelineDispatchParams {
+  repo: HostedRepo;
+  workflow: number;
+  ref: string;
+  inputs?: Record<string, string>;
+}
+
+export interface StackNewParams {
+  root: Root;
+  name: string;
+}
+
+export interface StackParentParams {
+  root: Root;
+  branch: string;
+  /** Null takes the branch out of its stack. */
+  parent: string | null;
+}
+
+export interface StackBranchParams {
+  root: Root;
+  branch: string;
+}
+
+export interface StackHostedParams extends StackBranchParams {
+  repo: HostedRepo;
+}
+
+export interface StackBranch {
+  name: string;
+  parent: string;
+  head: string;
+  commits: number;
+  needsRestack: boolean;
+  upstream: "none" | "same" | "ahead" | "behind" | "diverged";
+  /** The other working tree it is checked out in. */
+  elsewhere: string | null;
+}
+
+export interface Stack {
+  trunk: string;
+  /** Each after its parent. */
+  branches: StackBranch[];
+}
+
+export interface StackList {
+  current: string | null;
+  stacks: Stack[];
+  /** What the last action did, or "". */
+  note: string;
+}
+
+export interface BranchPull {
+  number: number;
+  state: string;
+  base: string;
+  url: string;
+}
+
+export interface StackPulls {
+  pulls: Record<string, BranchPull>;
+}
+
+export interface StackSubmitted extends StackPulls {
+  note: string;
+}
+
+export interface FixupCommit {
+  id: string;
+  subject: string;
+  pushed: boolean;
+  /** A `fixup!`, `squash!` or `amend!` commit waiting to be squashed. */
+  fixup: boolean;
+}
+
+export interface FixupCommits {
+  /** The branch's own commits, newest first. */
+  commits: FixupCommit[];
+}
+
+export interface FixupCommitParams {
+  root: Root;
+  target: string;
+  mode: "fixup" | "amend" | "reword";
+  message?: string;
+}
+
+export interface FixupDone {
+  result: "done" | "conflicts";
+}
+
+export interface AbsorbHunk {
+  path: string;
+  /** The first line as HEAD has it; 0 for a whole file. */
+  line: number;
+  preview: string;
+  target: string | null;
+}
+
+export interface AbsorbPlan {
+  token: string;
+  hunks: AbsorbHunk[];
+  commits: FixupCommit[];
+}
+
+export interface AbsorbRunParams {
+  root: Root;
+  token: string;
+  /** One per hunk; null stays staged. */
+  targets: Array<string | null>;
+}
+
+export interface PipelineStatesParams {
+  repo: HostedRepo;
+}
+
+export interface PipelineList {
+  pipelines: Pipeline[];
+  workflows: PipelineWorkflow[];
+}
+
+export interface PipelineDetail {
+  pipeline: Pipeline;
+  jobs: PipelineJob[];
+  annotations: PipelineAnnotation[];
+  deployments: PipelineDeployment[];
+}
+
+export interface PipelineInputs {
+  /** Null: the workflow can't be started by hand. */
+  inputs: PipelineInput[] | null;
+}
+
+export interface PipelineStates {
+  /** The check rollup of branch tips, by commit. */
+  commits: Record<string, PipelineState>;
+}
+
+export interface AgentMade extends AgentList {
+  path: string;
 }
 
 export interface WorktreeAddParams {
@@ -1762,6 +2303,28 @@ export interface GraftMethods {
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
+  "graft.bisect.state": { params: RootParams; result: BisectState };
+  "graft.bisect.start": { params: BisectStartParams; result: BisectState };
+  "graft.bisect.mark": { params: BisectMarkParams; result: BisectState };
+  "graft.bisect.reset": { params: RootParams; result: BisectState };
+  "graft.bisect.replay": { params: BisectReplayParams; result: BisectState };
+  "graft.patch.create": { params: PatchCreateParams; result: PatchMade };
+  "graft.patch.preview": { params: PatchTextParams; result: PatchPreview };
+  "graft.patch.apply": { params: PatchApplyParams; result: PatchApplied };
+  "graft.patch.fetch": { params: PatchFetchParams; result: PatchFetched };
+  "graft.config.list": { params: RootParams; result: ConfigListing };
+  "graft.config.set": { params: ConfigSetParams; result: ConfigListing };
+  "graft.config.unset": { params: ConfigUnsetParams; result: ConfigListing };
+  "graft.config.attributes": { params: ConfigAttributesParams; result: ConfigAttributes };
+  "graft.config.hooks": { params: RootParams; result: ConfigHooks };
+  "graft.rewrite.state": { params: RootParams; result: RewriteState };
+  "graft.rewrite.preview": { params: RewriteOperationParams; result: RewritePreview };
+  "graft.rewrite.run": { params: RewriteOperationParams; result: RewriteDone };
+  "graft.rewrite.restore": { params: RewriteBackupParams; result: RewriteState };
+  "graft.rewrite.forget": { params: RewriteBackupParams; result: RewriteState };
+  "graft.rewrite.extract": { params: RewriteExtractParams; result: RewriteExtracted };
+  "graft.projects.list": { params: ProjectsParams; result: ProjectsResult };
+  "graft.projects.board": { params: BoardParams; result: Board };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
   "graft.fetch": { params: FetchParams; result: FetchResult };
   "graft.pull": { params: PullParams; result: PullResult };
@@ -1825,6 +2388,12 @@ export interface GraftMethods {
   "graft.ssh.test": { params: SshTestParams; result: SshTestResult };
   "graft.ssh.scan": { params: SshHostParams; result: SshHostKey };
   "graft.ssh.trust": { params: SshTrustParams; result: EmptyResult };
+  "graft.agents.list": { params: RootParams; result: AgentList };
+  "graft.agents.new": { params: AgentNewParams; result: AgentMade };
+  "graft.hunk.revert": { params: HunkRevertParams; result: EmptyResult };
+  "graft.review.list": { params: RootParams; result: ReviewComments };
+  "graft.review.add": { params: ReviewAddParams; result: ReviewComments };
+  "graft.review.resolve": { params: ReviewResolveParams; result: ReviewComments };
   "graft.worktree.details": { params: RootParams; result: WorktreeDetails };
   "graft.worktree.add": { params: WorktreeAddParams; result: WorktreeDetails };
   "graft.worktree.move": { params: WorktreeMoveParams; result: WorktreeDetails };
@@ -1898,6 +2467,26 @@ export interface GraftMethods {
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
   "graft.pulls.commits": { params: PagedParams; result: CommitsPage };
   "graft.pulls.files": { params: PagedParams; result: FilesPage };
+  "graft.pipelines.list": { params: PipelineListParams; result: PipelineList };
+  "graft.pipelines.get": { params: PipelineRunParams; result: PipelineDetail };
+  "graft.pipelines.act": { params: PipelineActParams; result: EmptyResult };
+  "graft.pipelines.inputs": { params: PipelineInputsParams; result: PipelineInputs };
+  "graft.pipelines.dispatch": { params: PipelineDispatchParams; result: EmptyResult };
+  "graft.pipelines.states": { params: PipelineStatesParams; result: PipelineStates };
+  "graft.stack.list": { params: RootParams; result: StackList };
+  "graft.stack.new": { params: StackNewParams; result: StackList };
+  "graft.stack.parent": { params: StackParentParams; result: StackList };
+  "graft.stack.restack": { params: StackBranchParams; result: StackList };
+  "graft.stack.sync": { params: StackBranchParams; result: StackList };
+  "graft.stack.push": { params: StackBranchParams; result: StackList };
+  "graft.stack.remove": { params: StackBranchParams; result: StackList };
+  "graft.stack.pulls": { params: StackHostedParams; result: StackPulls };
+  "graft.stack.submit": { params: StackHostedParams; result: StackSubmitted };
+  "graft.fixup.commits": { params: RootParams; result: FixupCommits };
+  "graft.fixup.commit": { params: FixupCommitParams; result: FixupDone };
+  "graft.fixup.squash": { params: RootParams; result: FixupDone };
+  "graft.absorb.plan": { params: RootParams; result: AbsorbPlan };
+  "graft.absorb.run": { params: AbsorbRunParams; result: FixupDone };
   "graft.pulls.checks": { params: NumberParams; result: ChecksResult };
   "graft.issues.list": { params: ListParams; result: IssuesPage };
   "graft.issues.get": { params: NumberParams; result: IssueDetailResult };
@@ -1931,6 +2520,28 @@ export const METHODS = [
   "graft.stage",
   "graft.unstage",
   "graft.commit",
+  "graft.bisect.state",
+  "graft.bisect.start",
+  "graft.bisect.mark",
+  "graft.bisect.reset",
+  "graft.bisect.replay",
+  "graft.patch.create",
+  "graft.patch.preview",
+  "graft.patch.apply",
+  "graft.patch.fetch",
+  "graft.config.list",
+  "graft.config.set",
+  "graft.config.unset",
+  "graft.config.attributes",
+  "graft.config.hooks",
+  "graft.rewrite.state",
+  "graft.rewrite.preview",
+  "graft.rewrite.run",
+  "graft.rewrite.restore",
+  "graft.rewrite.forget",
+  "graft.rewrite.extract",
+  "graft.projects.list",
+  "graft.projects.board",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",
@@ -1955,6 +2566,12 @@ export const METHODS = [
   "graft.worktree.remove",
   "graft.worktree.prune",
   "graft.worktree.repair",
+  "graft.agents.list",
+  "graft.agents.new",
+  "graft.hunk.revert",
+  "graft.review.list",
+  "graft.review.add",
+  "graft.review.resolve",
   "graft.submodule.list",
   "graft.submodule.update",
   "graft.submodule.sync",
@@ -2067,6 +2684,26 @@ export const METHODS = [
   "graft.pulls.get",
   "graft.pulls.commits",
   "graft.pulls.files",
+  "graft.pipelines.list",
+  "graft.pipelines.get",
+  "graft.pipelines.act",
+  "graft.pipelines.inputs",
+  "graft.pipelines.dispatch",
+  "graft.pipelines.states",
+  "graft.stack.list",
+  "graft.stack.new",
+  "graft.stack.parent",
+  "graft.stack.restack",
+  "graft.stack.sync",
+  "graft.stack.push",
+  "graft.stack.remove",
+  "graft.stack.pulls",
+  "graft.stack.submit",
+  "graft.fixup.commits",
+  "graft.fixup.commit",
+  "graft.fixup.squash",
+  "graft.absorb.plan",
+  "graft.absorb.run",
   "graft.pulls.checks",
   "graft.issues.list",
   "graft.issues.get",

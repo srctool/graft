@@ -60,6 +60,18 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
       case "issue":
         hooks.page(`?issue=${action.number}`);
         break;
+      case "agent":
+        hooks.page(`?agents=open&${action.path === null ? "new=1" : `agent=${encodeURIComponent(action.path)}`}`);
+        break;
+      case "stacks":
+        hooks.page("?stacks=open");
+        break;
+      case "bisect":
+        hooks.page("?bisect=open");
+        break;
+      case "ci":
+        hooks.page("?pipelines=open");
+        break;
       case "list":
         hooks.page(`?${action.list}=open`);
         break;

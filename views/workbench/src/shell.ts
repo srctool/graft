@@ -9,6 +9,8 @@
  * resource of a project that is not on screen is shown over the current one until the user goes back or switches.
  */
 
+import { agentsPage } from "@srctool/graft-agents/page";
+import { bisectPage } from "@srctool/graft-bisect/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
@@ -17,6 +19,8 @@ import { GraphPanel } from "@srctool/graft-graph/panel";
 import { historyPage } from "@srctool/graft-history/page";
 import { IssuePanel } from "@srctool/graft-issue/page";
 import { issuesPage } from "@srctool/graft-issues/page";
+import { pipelinesPage } from "@srctool/graft-pipelines/page";
+import { projectsPage } from "@srctool/graft-projects/page";
 import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
@@ -34,6 +38,7 @@ import {
   type Target,
   type ViewHost,
 } from "@srctool/graft-shared";
+import { stacksPage } from "@srctool/graft-stacks/page";
 import { WorkPanel } from "@srctool/graft-work/page";
 import { PullSummary } from "./pull-summary.ts";
 import { type Page, routeOf } from "./route.ts";
@@ -247,6 +252,11 @@ export class Shell {
       else this.#pages.set(route.root, page.kind === "diff" ? { target: page.target, cursor: 0 } : { page });
       this.#peek = route.root === this.#root ? null : route.root;
       await this.#render();
+      if (page.kind === "agents") {
+        const { store } = this.#panel(route.root, page) as ReturnType<typeof agentsPage>;
+        if (page.add) store.add(true);
+        else store.pick(page.pick);
+      }
       return true;
     }
     return false;
@@ -394,6 +404,18 @@ export class Shell {
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
         break;
+      case "bisect":
+        panel = bisectPage(host, sidecar, root);
+        break;
+      case "projects":
+        panel = projectsPage(host, sidecar, root, (uri) => void this.open([uri]));
+        break;
+      case "stacks":
+        panel = stacksPage(host, sidecar, root, (uri) => void this.open([uri]));
+        break;
+      case "pipelines":
+        panel = pipelinesPage(host, sidecar, root, (uri) => void this.open([uri]));
+        break;
       default:
         panel = {
           pulls: pullsPage,
@@ -401,6 +423,7 @@ export class Shell {
           history: historyPage,
           reflog: reflogPage,
           compare: comparePage,
+          agents: agentsPage,
         }[page.kind](host, sidecar, root);
     }
     this.#others.set(key, panel);

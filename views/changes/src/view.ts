@@ -84,6 +84,26 @@ export function mountChanges(
   };
   const shelve = button("Shelve…", "Shelve changes", openShelf);
   shelve.hidden = !tools?.shelf;
+  const fixup = button("Fixup…", "Fixup and absorb", () => {
+    asking = null;
+    tools?.fixup?.(confirm, closeTool);
+  });
+  fixup.hidden = !tools?.fixup;
+  const patches = button("Patches…", "Make or apply a patch", () => {
+    asking = null;
+    tools?.patches?.(confirm, closeTool);
+  });
+  patches.hidden = !tools?.patches;
+  const config = button("Config…", "Edit the git configuration", () => {
+    asking = null;
+    tools?.config?.(confirm, closeTool);
+  });
+  config.hidden = !tools?.config;
+  const rewrite = button("Rewrite history…", "Rewrite history", () => {
+    asking = null;
+    tools?.rewrite?.(confirm, closeTool);
+  });
+  rewrite.hidden = !tools?.rewrite;
   const openProfile = () => {
     asking = null;
     tools?.profile?.(confirm, closeTool);
@@ -136,6 +156,10 @@ export function mountChanges(
           manage,
           stash,
           shelve,
+          fixup,
+          patches,
+          config,
+          rewrite,
           worktrees,
           submodules,
           profile,

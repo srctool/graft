@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+.page > .agents {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+
+.page > .agents > * {
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.page > .agents > [hidden] {
+  display: none;
+}
+
+.page > .agents .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.page > .agents .new label,
+.page > .agents .detail label {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+
+.page > .agents .columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.page > .agents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page > .agents ul.agents {
+  flex: 1 1 220px;
+}
+
+.page > .agents ul.agents button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  height: auto;
+  text-align: left;
+}
+
+.page > .agents ul.agents button[aria-pressed="true"] {
+  outline: 2px solid currentcolor;
+}
+
+.page > .agents .work {
+  flex-basis: 100%;
+  opacity: 0.75;
+}
+
+.page > .agents .badge {
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 0.85em;
+}
+
+.page > .agents .picked {
+  flex: 2 1 320px;
+  min-width: 0;
+}
+
+.page > .agents .path,
+.page > .agents .command {
+  overflow-wrap: anywhere;
+}
+
+.page > .agents .launch,
+.page > .agents .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.page > .agents .files li {
+  display: flex;
+  gap: 8px;
+}
+
+.page > .agents .files button {
+  flex: 1;
+  height: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.page > .agents .review [hidden] {
+  display: none;
+}
+
+.page > .agents .hunk header,
+.page > .agents .comments li,
+.page > .agents .comment-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page > .agents .hunk pre {
+  margin: 4px 0 12px;
+  overflow-x: auto;
+}
+
+.page > .agents .hunk pre span {
+  display: block;
+}
+
+.page > .agents .hunk pre .added {
+  background: color-mix(in srgb, green 18%, transparent);
+}
+
+.page > .agents .hunk pre .removed {
+  background: color-mix(in srgb, red 18%, transparent);
+}

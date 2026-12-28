@@ -9,7 +9,16 @@
  * after a reload or after the selection moved on.
  */
 
-import type { DetailsResult, GraphParams, GraphRow, Rewrite, Root, Run, SearchKind } from "@srctool/graft-protocol";
+import type {
+  DetailsResult,
+  GraphParams,
+  GraphRow,
+  PipelineState,
+  Rewrite,
+  Root,
+  Run,
+  SearchKind,
+} from "@srctool/graft-protocol";
 import { RpcFailure, type Sidecar } from "@srctool/graft-shared";
 import { CHUNK, chunkOf, chunksFor, MAX_CHUNKS, type Range } from "./geometry.ts";
 
@@ -102,6 +111,8 @@ export interface State {
   rewriteProblem: Problem | null;
   /** Open pull requests by head branch. */
   pulls: ReadonlyMap<string, number>;
+  /** The checks of branch tips, by commit. */
+  checks: ReadonlyMap<string, PipelineState>;
 }
 
 export type Move = "next" | "previous" | "first" | "last" | "pageDown" | "pageUp";
@@ -138,6 +149,7 @@ export class GraphStore {
     rewrites: [],
     rewriteProblem: null,
     pulls: new Map(),
+    checks: new Map(),
   };
 
   constructor(sidecar: Sidecar, root: Root, options: StoreOptions = {}) {
@@ -162,6 +174,9 @@ export class GraphStore {
           const list = await this.#sidecar.call("graft.pulls.list", { repo: target });
           // A fork's branch of the same name is not this one.
           for (const pull of list.items) if (!pull.headRepo) pulls.set(pull.headRef, pull.number);
+          const { commits } = await this.#sidecar.call("graft.pipelines.states", { repo: target });
+          const checks = new Map(Object.entries(commits));
+          if (checks.size > 0 || this.#state.checks.size > 0) this.#set({ checks });
         }
       }
     } catch {

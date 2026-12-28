@@ -1,0 +1,19 @@
+{
+  "name": "@srctool/graft-bisect",
+  "version": "0.0.0",
+  "description": "The Bisect page: start one, mark each commit, read what was found",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./page": "./src/page.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@srctool/graft-protocol": "workspace:*",
+    "@srctool/graft-shared": "workspace:*"
+  }
+}

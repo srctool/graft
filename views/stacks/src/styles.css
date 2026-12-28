@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+.page > .stacks {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+
+.page > .stacks > * {
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.page > .stacks [hidden] {
+  display: none;
+}
+
+.page > .stacks .bar,
+.page > .stacks .actions,
+.page > .stacks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page > .stacks ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.page > .stacks li {
+  padding: 4px 0 4px 8px;
+  border-left: 2px solid currentcolor;
+}
+
+.page > .stacks .about {
+  opacity: 0.75;
+}
+
+.page > .stacks .badge {
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 0.85em;
+}

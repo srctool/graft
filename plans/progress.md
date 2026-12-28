@@ -352,3 +352,59 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Ruling (S2b-7): the single-page `index.html` and `main.ts` of the old views stay, though the plan deletes them: about 40 browser tests drive each view through them. The packer ships only the folders `sprout.toml` names, so they are not in the sprout (except the companion's neighbour `index.html`). Cost if wrong: port those tests to the shell and delete the pages.
 - Not done (S2b-7): view memory before and after, the F6 order and the states table need a real Croft; they are in `release-checks.md`.
 
+- S6-1 (agent worktrees and review, #244, 2026-12-28): `graft.agents.list` and `graft.agents.new`, an Agents section in the left panel, the agents page (new task, launch command, open as project, discard) and its review (reject a hunk, accept by staging, comment, copy feedback, commit, merge into base).
+- Ruling (S6-1): review comments are kept in `$GIT_COMMON_DIR/graft/review.json` (`{version: 1, comments: [{id, branch, path, line, text, resolved}]}`); the Storage Formats note has no entry for them. Why: every worktree and the MCP tools must read one list. Cost if wrong: move the file.
+- Ruling (S6-1): a committed hunk is not rewritten. Rejecting it takes it out of the files as an uncommitted change, to be accepted and committed, so the agent's commits and their trailers stay. Comment and reject work on committed hunks; accept is for what is not committed. Cost if wrong: a history-rewriting review.
+- Ruling (S6-1): the launchers are Claude Code and Cursor (no custom template, which needs a settings page), a new task starts from a branch (an issue's **Start work** stays on its page), and finishing by pull request is opening the worktree as a project and using **Create pull request** there. Cost if wrong: small view changes.
+- Not done (S6-1): the "base moved" badge with its rebase action and the "external rewrite" banner from the feature note; a hunk that changed under the review is read again instead. Open in editor and Stop depend on running the agent, which Graft does not (see `plans/S6.md`).
+
+- S6-2 (CI and Actions, #245, 2026-12-28): `graft.pipelines.list/get/act/inputs/dispatch/states`, a CI page (from the left panel's CI section or **Graft: CI runs**) with filters, a run's jobs, steps and annotations, re-run (all, failed, with debug logging), cancel, approve a run or a deployment, and **Run workflow** with its inputs; branch tips in the history carry their checks. A run in progress is read again every 10 s while the page is visible.
+- Ruling (S6-2): a job's full log opens on GitHub. GitHub redirects the log to another host, and Croft follows redirects only to the same host, and the sprout may only reach `api.github.com`. Why: reading it needs the log hosts in the manifest or a Croft change. Cost if wrong: add the hosts and a log view.
+- Ruling (S6-2): the inputs of a workflow are read from its file with a small reader for the `on: workflow_dispatch: inputs:` block, not a YAML library (`Libraries` lists none). Cost if wrong: an input in an unusual layout is missing from the form; GitHub refuses the run if it was required.
+- Ruling (S6-2): the history marks the tips of the first 100 branches (one request), not every commit on screen. Cost if wrong: one more query per window of commits.
+- Not done (S6-2): in-app logs (streaming, search, colors, groups), artifacts (list, download), the `needs:` graph, the required mark on a run (the pull request's Checks tab has it), and the 60 s refresh of your own pull requests when the page is not open.
+
+- S6-3 (stacked branches, #246, 2026-12-28): a Stacks page (left panel **Stacks**, or **Graft: Stacks**): new branch on top, set or clear a parent, restack, sync, push with lease, submit one pull request per branch with the stack list in each description, retarget, and delete a merged branch. `graft.stack.*`; parents are `branch.<name>.graftParent` and `graftParentTip`.
+- Ruling (S6-3): restack rebases each branch with `git rebase --onto <parent> <graftParentTip> <branch>`, lowest first, not one `--update-refs` rebase. Why: the same command drops a squash-merged parent's commits and handles a parent with two children. Cost if wrong: one command changes.
+- Ruling (S6-3): after conflicts you resolve, continue in Changes, then press **Restack** again for the branches above; the normal Continue does not know about stacks. Cost if wrong: a resume hook on Continue.
+- Ruling (S6-3): sync treats an upstream tip that is in the branch's reflog as your own older state; any other diverged upstream stops the sync before anything changes (it names the branches instead of asking per branch).
+- Not done (S6-3): the graph does not highlight a stack along one lane, and inserting a branch in the middle is two steps (new branch on the parent, then set the child's parent).
+
+- S6-4 (fixup and absorb, #247, 2026-12-28): a **Fixup…** dialog in Changes: fixup, amend into or reword a commit of the branch, squash the waiting fixups (with the resulting list), and absorb staged hunks by blame with an editable preview. `graft.fixup.*`, `graft.absorb.*`; a Local History snapshot first, and Undo takes a whole absorb or squash back.
+- Ruling (S6-4): fixup acts on what is staged (stage a file, hunk or selection first), not from a file's or changelist's menu. Cost if wrong: menu entries that stage, then open the dialog.
+- Ruling (S6-4): a branch's base is its stack parent or agent base, else `origin/HEAD`, `main` or `master`, else its upstream; at most 100 commits are offered. **Amend into** squashes, so other waiting fixups of those commits are squashed with it. Cost if wrong: a base picker in the dialog.
+- Ruling (S6-4): absorb splits only modified text files into hunks; new, deleted, binary and non-UTF-8-path files stay staged. Lines added next to code from below the base go to the one branch commit beside them. Cost if wrong: they stay staged instead.
+- Not done (S6-4): the graph does not group `fixup!` commits under their target.
+
+- S6-5 (the rest of the MCP tools, #248, 2026-12-28): 23 more `graft_*` tools for agents: whoami, doctor, guard (staged or `A..B`), shelves, changelists, Local History, review comments, stacks, compare, My Work. `graft.guardCheck` takes `scope: "range"`. A protocol test calls them through `mcp.call`.
+- Ruling (S6-5): Croft marks a tool only `read` or `act`, with no "destructive", so `history_restore` takes `confirm: true` (the note's way for clients without annotations) and named files only. Cost if wrong: drop `confirm` once Croft has the mark.
+- Ruling (S6-5): a tool that writes a changelist turns changelists on for the project. Cost if wrong: return an error that says to turn them on.
+- Ruling (S6-5): `unshelve` keeps the shelf, and no tool deletes one. `doctor` reports and fixes nothing.
+- Not done (S6-5): the `graft://` resources, the `graft` CLI and the Claude Code plugin (S6 ruling 3).
+
+- S7-1 (bisect, #250, 2026-12-28): a Bisect page (left panel, **Graft: Bisect**, and **Bisect from here** on a commit in the graph): bad and good commit, own words, first parent, a temporary working tree by default or this one, good, bad, skip, abort, the range left, the first bad commit with copy, revert and log, and replay of a saved log. `graft.bisect.*`; bisect steps are not in the undo log.
+- Ruling (S7-1): an automatic bisect is `git bisect run` in the user's terminal, with the line to copy; the page follows it (S7 ruling 1).
+- Ruling (S7-1): the temporary tree is `$GIT_COMMON_DIR/graft/bisect`, one per repository, removed on finish or abort with whatever a test run left in it. Cost if wrong: a folder setting.
+- Not done (S7-1): shading the range in the graph (the page lists it), and "create issue" from the result.
+
+- S7-2 (patches, #251, 2026-12-28): a **Patches…** dialog in Changes: save or copy all changes or a range of commits (keeping authors), and apply a pasted, picked or fetched patch after a preview: as commits (`am --3way`), into the working tree, or as a shelf. **Save patch** on commits in the graph. `graft.patch.*`; `git am` that stops shows in the banner as **Apply patches**.
+- Ruling (S7-2): a patch saved to a file goes to the project folder as `changes.patch` (never over a file), like a shelf export. Cost if wrong: a save dialog when Croft has one.
+- Ruling (S7-2): only `github.com` pull request and commit addresses are fetched, through the signed-in account (S7 ruling 3).
+- Not done (S7-2): a patch of picked files or one changelist from the dialog (the method takes `paths`; shelve them and export), dropping a file on the window (a file picker instead), and export from Compare.
+
+- S7-3 (Git config editor, #252, 2026-12-28): a **Config…** dialog in Changes: every value with its scope and file, what is overridden, a short note on common keys, add, change and remove (several values too) in global, local and worktree, turning `extensions.worktreeConfig` on when asked; included files and whether they apply, hooks and their manager, a file's attributes. `graft.config.*`, left out of the operation log.
+- Ruling (S7-3): the key notes are Graft's own words, not Git's manual (GPL-2.0-only text). Passwords and tokens are masked and never sent to the view.
+- Ruling (S7-3): a change that would touch Graft's managed block in the global file is taken back; profile files are read-only. Command-line settings (Graft's own) are not listed. Aliases are edited as keys, with no "try it" (S7 ruling 1).
+
+- S7-4 (history rewriting, #253, 2026-12-28): a **Rewrite history…** dialog in Changes: change an author, remove a path, replace text, strip large files, extract a folder into a new repository beside this one; preview with the pushed-branch and rotate-the-secret warnings; every ref copied to `refs/graft/backup/<time>/` and a Local History snapshot first; restore and delete backups. `graft.rewrite.*`, not offered to agents and left out of the operation log.
+- Ruling (S7-4): `git filter-repo --refs <branches and tags> --replace-refs=delete-no-add`, so the backups, remote-tracking refs, the stash, `origin` and the reflog are kept. Cost if wrong: old commits stay reachable until the user deletes the backup and git collects them; the dialog says so.
+- Ruling (S7-4): a rewrite needs a clean tree and no other worktree. Author change is by old email over all history, not for picked commits (a rebase `exec` would run a shell line). Without filter-repo only backups are offered; Graft does not install it (S7 ruling 2).
+- Not done (S7-4): `git lfs migrate`, listing the open pull requests that would break.
+- Not verified (S7-4): a real `git filter-repo` run; it is not installed on the machine or, probably, in CI. The test for it passes without running when it is missing.
+
+- S8 (GitHub project boards, #353, 2026-12-28): a read-only **Project boards** page (command **Graft: Project boards**, and a button on Issues): the repository's and owner's projects, one board's `Status` columns and cards; an issue or pull request of this repository opens in Graft. `graft.projects.list`, `graft.projects.board`.
+- Ruling (S8): there is no feature note or Roadmap entry yet (the notes are Wiki's): this entry is the spec. Cost if wrong: the page is small and read only.
+- Ruling (S8): columns are the `Status` field only; other groupings and views of a project are not read. Items of other repositories show but do not open. At most 300 items. A board is read again only on Refresh.
+- Permission (S8): needs `read:project` (`gh auth refresh -s read:project`); without it the page says so and the rest of GitHub support is unchanged. Not verified against GitHub itself, nor with a fine-grained token.
+
+- Release 0.3.0 (2026-12-28): version and changelog for S2b and S6 to S8. Ruling: a minor version, published as a pre-release like 0.2.0 since its hand checks are not done; #242 (Graft 1.0) stays open.

@@ -22,8 +22,8 @@ use crate::error::HostError;
 use crate::github::{self, MapError};
 use crate::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::model::{
-    ChangeDetail, ChangeRequest, ChangedFile, Check, ChecksSummary, Commit, FileStatus, HostedRepo,
-    Issue, IssueDetail, Page, RateLimit,
+    BranchPull, ChangeDetail, ChangeRequest, ChangedFile, Check, ChecksSummary, Commit, FileStatus,
+    HostedRepo, Issue, IssueDetail, Page, RateLimit,
 };
 
 const API: &str = "https://api.github.com";
@@ -480,6 +480,16 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
         String::from_utf8(answer.body).map_err(|_| HostError::NotText)
     }
 
+    /// The patch of a pull request or a commit, one mail per commit. `route` is `pulls/<n>` or `commits/<id>`.
+    pub async fn patch_of(&self, repo: &HostedRepo, route: &str) -> Result<Vec<u8>, HostError> {
+        let route = format!("/repos/{}/{}/{route}", seg(&repo.owner), seg(&repo.name));
+        let answer = self.rest(&route, "application/vnd.github.patch").await?;
+        if answer.body.len() > MAX_FILE_BYTES {
+            return Err(HostError::TooLarge);
+        }
+        Ok(answer.body)
+    }
+
     // ------------------------------------------------------------------ transport
 
     fn authorised(&self, request: HttpRequest, accept: &str) -> Result<HttpRequest, HostError> {
@@ -491,7 +501,7 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             .with_header("User-Agent", "Graft"))
     }
 
-    async fn graphql(&self, query: &str, variables: Value) -> Result<Value, HostError> {
+    pub(crate) async fn graphql(&self, query: &str, variables: Value) -> Result<Value, HostError> {
         let request = HttpRequest::post_json(
             &format!("{API}/graphql"),
             &json!({ "query": query, "variables": variables }),
@@ -513,7 +523,12 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
     }
 
     /// A change on the host. It is never retried or answered from the cache.
-    async fn write(&self, method: &str, route: &str, body: &Value) -> Result<Value, HostError> {
+    pub(crate) async fn write(
+        &self,
+        method: &str,
+        route: &str,
+        body: &Value,
+    ) -> Result<Value, HostError> {
         let mut request = HttpRequest::post_json(&format!("{API}{route}"), body);
         request.method = method.to_owned();
         let request = self.authorised(request, "application/vnd.github+json")?;
@@ -597,6 +612,58 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
             )
             .await?;
         answer["number"].as_u64().ok_or(HostError::Unexpected)
+    }
+
+    /// The newest pull request whose head is `owner:branch`, in any state.
+    pub async fn pull_of_branch(
+        &self,
+        repo: &HostedRepo,
+        owner: &str,
+        branch: &str,
+    ) -> Result<Option<BranchPull>, HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls?state=all&sort=created&direction=desc&per_page=1&head={}",
+            seg(&repo.owner),
+            seg(&repo.name),
+            seg(&format!("{owner}:{branch}"))
+        );
+        let answer = self.rest(&route, "application/vnd.github+json").await?;
+        let list: Value =
+            serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+        let Some(pull) = list.as_array().ok_or(HostError::Unexpected)?.first() else {
+            return Ok(None);
+        };
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let state = match (pull["state"].as_str(), pull["merged_at"].is_null()) {
+            (Some("open"), _) => "open",
+            (_, false) => "merged",
+            _ => "closed",
+        };
+        Ok(Some(BranchPull {
+            number: pull["number"].as_u64().ok_or(HostError::Unexpected)?,
+            state: state.to_owned(),
+            base: text(&pull["base"]["ref"]),
+            url: text(&pull["html_url"]),
+            body: text(&pull["body"]),
+        }))
+    }
+
+    /// Changes a pull request's base branch and description.
+    pub async fn update_pull(
+        &self,
+        repo: &HostedRepo,
+        number: u64,
+        base: &str,
+        body: &str,
+    ) -> Result<(), HostError> {
+        let route = format!(
+            "/repos/{}/{}/pulls/{number}",
+            seg(&repo.owner),
+            seg(&repo.name)
+        );
+        self.write("PATCH", &route, &json!({ "base": base, "body": body }))
+            .await?;
+        Ok(())
     }
 
     /// Opens an issue and returns its number.
@@ -715,7 +782,7 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
 
     /// A conditional GET: the `ETag` of the last answer to the same route goes back as `If-None-Match`, and a
     /// `304` gives the kept body.
-    async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
+    pub(crate) async fn rest(&self, route: &str, accept: &str) -> Result<RestAnswer, HostError> {
         let url = format!("{API}{route}");
         let kept = self
             .state
@@ -781,8 +848,8 @@ impl<'a, H: HttpClient> GitHubClient<'a, H> {
     }
 }
 
-struct RestAnswer {
-    body: Vec<u8>,
+pub(crate) struct RestAnswer {
+    pub(crate) body: Vec<u8>,
     headers: Vec<(String, String)>,
 }
 
@@ -870,7 +937,7 @@ fn graphql_error(errors: &[Value], response: &HttpResponse) -> Option<HostError>
     if kinds.contains(&"NOT_FOUND") {
         return Some(HostError::NotFound);
     }
-    if kinds.contains(&"FORBIDDEN") {
+    if kinds.contains(&"FORBIDDEN") || kinds.contains(&"INSUFFICIENT_SCOPES") {
         return Some(HostError::Forbidden {
             sso: response.header("x-github-sso").is_some(),
         });
@@ -951,7 +1018,7 @@ fn link_has_next(headers: &[(String, String)]) -> bool {
 }
 
 /// Percent-encodes one path segment or query value: everything but unreserved characters.
-fn seg(text: &str) -> String {
+pub(crate) fn seg(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {

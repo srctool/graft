@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graft_changelist_commit",
+  "description": "Commits the files of one changelist, after the commit guard. It cannot amend, skip hooks, allow a finding or push.",
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project: a croft:// URI or a folder path. Left out when exactly one project is open."
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The changelist's id."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The commit message."
+    }
+  },
+  "required": ["id", "message"],
+  "additionalProperties": false
+}
