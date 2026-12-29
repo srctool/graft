@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The history list has columns: branch and tag names, graph, commit message, author, date and SHA, with a header. A wide graph no longer pushes the messages away, and a row shows its names and message in full on hover.
+
 ## 0.4.0 (2026-12-29)
 
 - **Blame and file history**: who last changed each line and every commit of a file, following renames, from a diff, a commit's files, the changed files or **Graft: Blame file** and **Graft: File history**.
