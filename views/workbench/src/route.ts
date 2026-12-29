@@ -8,6 +8,7 @@ import {
   type ListName,
   parseBlameUri,
   parseDiffUri,
+  parseFileHistoryUri,
   parseIssueUri,
   parseListUri,
   parsePullUri,
@@ -18,7 +19,7 @@ import {
 export type Page =
   | { kind: "graph" }
   | { kind: "diff"; target: Target }
-  | { kind: "blame"; file: FileTarget }
+  | { kind: "blame" | "fileHistory"; file: FileTarget }
   | { kind: "pull" | "issue"; number: number }
   | { kind: Exclude<ListName, "agents"> }
   /** `pick` is a worktree's path, `add` opens the new task form. */
@@ -47,6 +48,8 @@ export function routeOf(uri: string): { root: string; page: Page } | { root: str
   // Before the diff, whose address it shares.
   const blame = parseBlameUri(uri);
   if (blame) return { root, page: { kind: "blame", file: blame } };
+  const history = parseFileHistoryUri(uri);
+  if (history) return { root, page: { kind: "fileHistory", file: history } };
   const target = parseDiffUri(uri);
   return target ? { root, page: { kind: "diff", target } } : null;
 }

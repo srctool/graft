@@ -25,6 +25,7 @@ export function mountChanges(
   tools?: Tools,
   /** Beside another sprout: the list's own actions only (#330). */
   companion = false,
+  trace?: (row: Row, what: "blame" | "history") => void,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -297,6 +298,12 @@ export function mountChanges(
           if (row && canDiscard(row)) ask(row);
           return true;
         }
+        case "b":
+        case "h": {
+          const row = store.state.rows.find((r) => r.key === store.state.cursor);
+          if (row && row.letter !== "?") trace?.(row, event.key === "b" ? "blame" : "history");
+          return true;
+        }
         case "i": {
           const row = store.state.rows.find((r) => r.key === store.state.cursor);
           if (row?.letter === "?") askIgnore(row);
@@ -430,6 +437,19 @@ export function mountChanges(
         askIgnore(row);
       });
       node.append(skip);
+    }
+    if (trace && row.letter !== "?") {
+      // Mouse only: B and H on the row are the keyboard path.
+      const past = el("button", {
+        class: "act",
+        text: "◷",
+        attrs: { type: "button", tabindex: "-1", "aria-hidden": "true", title: `File history of ${row.name}` },
+      });
+      past.addEventListener("click", (event) => {
+        event.stopPropagation();
+        trace(row, "history");
+      });
+      node.append(past);
     }
     if (canDiscard(row)) {
       // Mouse only, like the button above: Delete on the row is the keyboard path.

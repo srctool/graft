@@ -37,6 +37,8 @@ export interface GraphHooks {
   wip?: Wip;
   /** A changed file of the commit on screen was chosen. */
   openFile?: (file: CommitFile, commit: string) => void;
+  blameFile?: (file: CommitFile, commit: string) => void;
+  fileHistory?: (file: CommitFile, commit: string) => void;
 }
 
 /** `page` is how many rows fit; `dispose` stops drawing and listening (the store, and what it holds, stay). */
@@ -248,7 +250,7 @@ export function mountGraph(
       aside.append(problemBlock("The commit couldn't be read.", d.problem, () => void store.retryDetails()));
     } else {
       if (actions) aside.append(actions.node);
-      aside.append(...detailsNodes(d.commit, hooks.openFile));
+      aside.append(...detailsNodes(d.commit, hooks));
     }
   }
 
@@ -311,7 +313,8 @@ function section(title: string, ...nodes: Node[]): HTMLElement {
   return el("section", { class: "block" }, [el("h3", { text: title }), ...nodes]);
 }
 
-function detailsNodes(c: DetailsResult, openFile?: GraphHooks["openFile"]): HTMLElement[] {
+function detailsNodes(c: DetailsResult, hooks: GraphHooks): HTMLElement[] {
+  const { openFile, blameFile, fileHistory } = hooks;
   const out: HTMLElement[] = [];
   const body = c.message.startsWith(c.subject) ? c.message.slice(c.subject.length).replace(/^\n+/, "") : c.message;
   out.push(el("h2", { class: "subject", text: c.subject || "(no message)" }));
@@ -355,6 +358,16 @@ function detailsNodes(c: DetailsResult, openFile?: GraphHooks["openFile"]): HTML
       open.append(...li.childNodes);
       open.addEventListener("click", () => openFile(f, c.id));
       li.append(open);
+    }
+    if (!f.submodule) {
+      const act = (text: string, label: string, run: () => void) => {
+        const b = button(text, label, run);
+        b.className = "trace";
+        li.append(b);
+      };
+      // A deleted file has no lines to blame at this commit.
+      if (blameFile && f.status !== "deleted") act("Blame", `Blame ${f.path}`, () => blameFile(f, c.id));
+      if (fileHistory) act("History", `History of ${f.path}`, () => fileHistory(f, c.id));
     }
     list.append(li);
   }

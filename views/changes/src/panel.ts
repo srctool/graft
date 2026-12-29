@@ -10,8 +10,11 @@
  */
 
 import {
+  blameUri,
   conflictUri,
   diffUri,
+  fileHistoryUri,
+  folderRoot,
   onHostEvent,
   opening,
   rootOf,
@@ -173,6 +176,7 @@ export class ProjectPanel {
         () => openList("reflog"),
         this.#tools,
         this.#companion,
+        (row, what) => this.openPast(row, what),
       ),
     );
     // What was typed for a list is kept when the panel is put away.
@@ -242,6 +246,15 @@ export class ProjectPanel {
     if (!this.attached) return;
     if (this.store.state.phase === "ready") void this.store.load();
     void this.toolbar.refresh();
+  }
+
+  /** The file's blame as it is on disk, or the commits that changed it. */
+  openPast(row: Row, what: "blame" | "history"): void {
+    const group = this.store.state.groups.find((g) => g.key === row.groupKey);
+    if (!group || group.rootIsBytes) return;
+    const root = folderRoot(this.root, group.root);
+    const uri = what === "blame" ? blameUri(root, row.file, "worktree") : fileHistoryUri(root, row.file);
+    void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
   }
 
   /** Enter or a double click opens the file's diff in the host's diff view: the staged side for a staged row. */

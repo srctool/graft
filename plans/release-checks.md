@@ -5,6 +5,7 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 ## v0.4.0 (S9)
 
 - Blame (S9): open a file of 10,000 lines or more and scroll it; click a commit and see it selected in the history; **↶** goes to the version before that commit.
+- File history (S9): select a file in Croft's tree and run **Graft: File history** and **Graft: Blame file**; with nothing selected a message says to select one. On a renamed file the list goes back past the rename.
 
 ## v0.3.0 (S2b and S6 to S8)
 

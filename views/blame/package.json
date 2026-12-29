@@ -1,12 +1,13 @@
 {
   "name": "@srctool/graft-blame",
   "version": "0.0.0",
-  "description": "Who last changed each line of a file, shown over the history",
+  "description": "A file's past: who last changed each line, and the commits that changed it",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "private": true,
   "exports": {
     "./page": "./src/page.ts",
+    "./history": "./src/history-page.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

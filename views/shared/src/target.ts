@@ -121,24 +121,53 @@ export interface FileTarget {
   rev: string;
 }
 
-/** `croft://local/<id>/<path>?blame=worktree|<hash>[&pathB64=<bytes>]`. */
-export function blameUri(root: string, file: { path: string; pathB64?: string | undefined }, rev: string): string {
+/** A project root with a submodule's folder on it, as the project's own root and that folder. */
+function splitRoot(root: string): [string, string] {
   const base = root.endsWith("/") ? root : `${root}/`;
+  const found = /^(croft:\/\/local\/[^/]+\/)(.*)$/.exec(base);
+  if (!found?.[1]) return [base, ""];
+  const folder = (found[2] ?? "").split("/").filter((part) => part !== "");
+  return [found[1], folder.map(decodeURIComponent).join("/")];
+}
+
+function fileUri(
+  root: string,
+  file: { path: string; pathB64?: string | undefined },
+  name: string,
+  rev: string,
+): string {
+  const [base, folder] = splitRoot(root);
   const path = file.path.split("/").map(encodeURIComponent).join("/");
-  const query = new URLSearchParams({ blame: rev });
+  const query = new URLSearchParams({ [name]: rev });
   if (file.pathB64) query.set("pathB64", file.pathB64);
+  if (folder !== "") query.set("folder", folder);
   return `${base}${path}?${query}`;
 }
 
-export function parseBlameUri(uri: string): FileTarget | null {
-  const rev = /[?&]blame=([^&#]*)/.exec(uri)?.[1];
-  if (!rev || !(rev === "worktree" || HASH.test(rev))) return null;
+function parseFileUri(uri: string, name: string, revs: RegExp): FileTarget | null {
+  const rev = new RegExp(`[?&]${name}=([^&#]*)`).exec(uri)?.[1];
+  if (!rev || !revs.test(rev)) return null;
   // The same shape as a diff's address, which `side` defaults in.
   const target = parseDiffUri(uri);
   if (!target) return null;
   const { root, path, pathB64 } = target;
   return { root, path, ...(pathB64 ? { pathB64 } : {}), rev };
 }
+
+/** `croft://local/<id>/<path>?blame=worktree|<hash>[&pathB64=<bytes>][&folder=<submodule>]`. */
+export const blameUri = (root: string, file: { path: string; pathB64?: string | undefined }, rev: string): string =>
+  fileUri(root, file, "blame", rev);
+export const parseBlameUri = (uri: string): FileTarget | null =>
+  parseFileUri(uri, "blame", /^(worktree|[0-9a-f]{7,64})$/i);
+
+/** `croft://local/<id>/<path>?fileHistory=HEAD|<hash>`: the commits that changed the file, from there back. */
+export const fileHistoryUri = (
+  root: string,
+  file: { path: string; pathB64?: string | undefined },
+  rev = "HEAD",
+): string => fileUri(root, file, "fileHistory", rev);
+export const parseFileHistoryUri = (uri: string): FileTarget | null =>
+  parseFileUri(uri, "fileHistory", /^(HEAD|[0-9a-f]{7,64})$/i);
 
 /**
  * What "Review in Graft" hands over (S1-17): all of a chat's changes as one resource,
