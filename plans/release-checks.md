@@ -2,6 +2,10 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
+## v0.4.0 (S9)
+
+- Blame (S9): open a file of 10,000 lines or more and scroll it; click a commit and see it selected in the history; **↶** goes to the version before that commit.
+
 ## v0.3.0 (S2b and S6 to S8)
 
 - Left panel: it sits beside the history, stays usable at the side area's narrowest width, and clicking a branch selects its commit (the two views talk through `events.publish`, tried only in the fake shell).

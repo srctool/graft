@@ -111,6 +111,35 @@ export function parseDiffUri(uri: string): Target | null {
   };
 }
 
+/** A file of a project at one commit, or as it is on disk: what a blame or a history is of. */
+export interface FileTarget {
+  /** The project root, `croft://local/<projectId>/`. */
+  root: string;
+  path: string;
+  pathB64?: string;
+  /** A commit hash, or `worktree`. */
+  rev: string;
+}
+
+/** `croft://local/<id>/<path>?blame=worktree|<hash>[&pathB64=<bytes>]`. */
+export function blameUri(root: string, file: { path: string; pathB64?: string | undefined }, rev: string): string {
+  const base = root.endsWith("/") ? root : `${root}/`;
+  const path = file.path.split("/").map(encodeURIComponent).join("/");
+  const query = new URLSearchParams({ blame: rev });
+  if (file.pathB64) query.set("pathB64", file.pathB64);
+  return `${base}${path}?${query}`;
+}
+
+export function parseBlameUri(uri: string): FileTarget | null {
+  const rev = /[?&]blame=([^&#]*)/.exec(uri)?.[1];
+  if (!rev || !(rev === "worktree" || HASH.test(rev))) return null;
+  // The same shape as a diff's address, which `side` defaults in.
+  const target = parseDiffUri(uri);
+  if (!target) return null;
+  const { root, path, pathB64 } = target;
+  return { root, path, ...(pathB64 ? { pathB64 } : {}), rev };
+}
+
 /**
  * What "Review in Graft" hands over (S1-17): all of a chat's changes as one resource,
  *

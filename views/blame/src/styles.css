@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.blame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.blame-body {
+  flex: 1;
+  overflow: auto;
+}
+.blame-body .run {
+  display: flex;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--g-line);
+  content-visibility: auto;
+}
+.blame-body .who {
+  width: 30em;
+  height: 1.6em;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-right: 1px solid var(--g-line);
+}
+.blame-body .who button {
+  height: 1.5em;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.blame-body .who .commit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.blame-body .commit > * {
+  flex: none;
+}
+.blame-body .commit .author {
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blame-body .commit .subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.blame-body .who button:hover,
+.blame-body .who button:focus-visible {
+  background: var(--g-active);
+}
+.blame-body .run > :last-child {
+  flex: 1;
+  min-width: max-content;
+}
+.blame-body .line {
+  display: flex;
+  height: 1.6em;
+  align-items: center;
+  font-family: var(--g-mono, monospace);
+}
+.blame-body .number {
+  width: 4em;
+  flex: none;
+  padding-right: 8px;
+  text-align: right;
+  color: var(--g-dim);
+  user-select: none;
+}
+.blame-body .code {
+  white-space: pre;
+}
+.blame-body .empty,
+.blame-body .problem {
+  padding: 8px 12px;
+}
