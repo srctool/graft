@@ -177,3 +177,24 @@ fn a_first_commit_that_fails_leaves_no_repository() {
     assert!(init(sandbox.runner(), &folder, &options, &cancel).is_err());
     assert!(!folder.exists());
 }
+
+#[test]
+fn a_password_in_the_address_is_not_kept() {
+    let sandbox = Sandbox::new();
+    let origin = sandbox.repo("origin");
+    origin.commit("one", |t| t.file("a.txt", "a\n"));
+    let url = "https://me:hunter2@example.invalid/origin";
+    let path = origin.path().to_str().unwrap().replace('\\', "/");
+    let mut config = std::fs::read_to_string(sandbox.global_config()).unwrap();
+    config.push_str(&format!("[url \"{path}\"]\n\tinsteadOf = {url}\n"));
+    std::fs::write(sandbox.global_config(), config).unwrap();
+
+    let folder = sandbox.work_dir().join("copy");
+    let cancel = CancelToken::new();
+    let all = CloneOptions::default();
+    clone(sandbox.runner(), url, &folder, &all, None, &cancel).unwrap();
+
+    let kept = std::fs::read_to_string(folder.join(".git/config")).unwrap();
+    assert!(kept.contains("https://me@example.invalid/origin"), "{kept}");
+    assert!(!kept.contains("hunter2"));
+}

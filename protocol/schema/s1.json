@@ -349,6 +349,18 @@
       "params": "ShelfImportParams",
       "result": "ShelfIdResult"
     },
+    "graft.clone": {
+      "params": "CloneParams",
+      "result": "FolderResult"
+    },
+    "graft.clone.defaults": {
+      "params": "CloneDefaultsParams",
+      "result": "CloneDefaults"
+    },
+    "graft.init": {
+      "params": "InitParams",
+      "result": "FolderResult"
+    },
     "graft.profile.list": {
       "params": "RootParams",
       "result": "ProfileState"
@@ -2296,9 +2308,10 @@
         "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
         "signingKey": { "type": "string" },
         "sshKey": { "type": "string" },
+        "cloneFolder": { "type": "string" },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
       },
-      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "rules"],
+      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "cloneFolder", "rules"],
       "additionalProperties": false
     },
     "ProfileRule": {
@@ -2317,6 +2330,7 @@
         "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
         "signingKey": { "type": "string" },
         "sshKey": { "type": "string" },
+        "cloneFolder": { "type": "string" },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
       },
       "required": ["name", "userName", "userEmail"],
@@ -3006,6 +3020,11 @@
     "BlameResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject"], "additionalProperties": false}}, "lines": {"type": "array", "items": {"type": "object", "properties": {"commit": {"type": "integer", "minimum": 0}, "originalLine": {"type": "integer", "minimum": 0}, "finalLine": {"type": "integer", "minimum": 0}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previous": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"hash": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": ["hash", "path"], "additionalProperties": false}]}, "text": {"type": "string"}}, "required": ["commit", "originalLine", "finalLine", "path", "previous", "text"], "additionalProperties": false}}}, "required": ["commits", "lines"], "additionalProperties": false},
     "FileHistoryParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "rev": {"type": "string"}, "limit": {"type": "integer", "minimum": 0}}, "required": ["root"]},
     "FileHistoryResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previousPath": {"type": ["string", "null"]}, "previousPathB64": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject", "status", "path", "previousPath"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
+    "CloneParams": {"type": "object", "properties": {"url": {"type": "string"}, "folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"depth": {"type": "integer", "minimum": 0}, "singleBranch": {"type": "boolean"}, "submodules": {"type": "boolean"}, "blobless": {"type": "boolean"}}, "additionalProperties": false}, "progressToken": {"type": ["string", "integer"]}}, "required": ["url", "folder"]},
+    "InitParams": {"type": "object", "properties": {"folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"branch": {"type": "string"}, "gitignore": {"type": "string"}, "readme": {"type": "boolean"}, "firstCommit": {"type": "boolean"}}, "additionalProperties": false}}, "required": ["folder"]},
+    "FolderResult": {"type": "object", "properties": {"folder": {"type": "string"}}, "required": ["folder"], "additionalProperties": false},
+    "CloneDefaultsParams": {"type": "object"},
+    "CloneDefaults": {"type": "object", "properties": {"profiles": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "cloneFolder": {"type": "string"}}, "required": ["id", "name", "cloneFolder"], "additionalProperties": false}}, "gitignores": {"type": "array", "items": {"type": "string"}}}, "required": ["profiles", "gitignores"], "additionalProperties": false},
     "FileParams": {
       "type": "object",
       "properties": {
