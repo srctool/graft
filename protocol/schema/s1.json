@@ -5304,6 +5304,7 @@
       "type": "object",
       "description": "error.data",
       "properties": {
+        "command": {"type": "string"},
         "code": {
           "type": "string"
         },

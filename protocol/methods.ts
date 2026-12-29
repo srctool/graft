@@ -2872,6 +2872,8 @@ export interface ErrorData {
   code: string;
   /** For logs and "Show output": argv, exit code and redacted stderr. */
   detail?: unknown;
+  /** With `GIT-R-REPO-UNTRUSTED`: the command that trusts the folder, when it is safe to paste. */
+  command?: string;
   /** With `ERRORS.guardBlocked`. */
   findings?: Finding[];
   /** With `GRAFT-S-HOSTING-GITHUB`: the HTTP status GitHub answered with. */

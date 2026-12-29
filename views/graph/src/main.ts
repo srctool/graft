@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
+import "@srctool/graft-shared/setup.css";
 import { hostSidecar, ProjectContext, ViewHost } from "@srctool/graft-shared";
 import { GraphPanel } from "./panel.ts";
 import "./styles.css";
