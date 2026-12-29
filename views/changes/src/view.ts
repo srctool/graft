@@ -26,6 +26,8 @@ export function mountChanges(
   /** Beside another sprout: the list's own actions only (#330). */
   companion = false,
   trace?: (row: Row, what: "blame" | "history") => void,
+  /** Makes a repository in this folder, which is not one. */
+  create?: () => void,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -624,6 +626,7 @@ export function mountChanges(
     } else if (state.phase === "notRepo") {
       list.replaceChildren(
         el("p", { class: "empty", text: "This folder isn't a Git repository, so there are no changes to show." }),
+        ...(create ? [el("div", { class: "setup-start" }, [button("New repository…", "New repository", create)])] : []),
       );
     } else if (state.rows.length === 0 && !state.groups.some((g) => g.lists)) {
       list.replaceChildren(

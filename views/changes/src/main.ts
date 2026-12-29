@@ -3,13 +3,18 @@
 
 import {
   commandUri,
+  el,
   fileCommandUri,
   hostSidecar,
+  openSetup,
   ProjectContext,
   parseReviewUri,
+  setupButtons,
+  setupCommand,
   ViewHost,
 } from "@srctool/graft-shared";
 import { ProjectPanel } from "./panel.ts";
+import "@srctool/graft-shared/setup.css";
 import "./styles.css";
 
 const host = new ViewHost();
@@ -34,7 +39,10 @@ function show(project: { root: string } | null): void {
   shown = null;
   if (!app) return;
   if (!project) {
-    app.textContent = "No project is open. Open a folder to see its changes.";
+    app.replaceChildren(
+      el("p", { class: "empty", text: "No project is open. Open a folder to see its changes." }),
+      setupButtons({ host, sidecar }),
+    );
     return;
   }
   // The status item and the dock badge speak for the active project: whichever the user selects. The sidecar can't ask
@@ -57,7 +65,9 @@ function show(project: { root: string } | null): void {
 if (companion) {
   host.handle("commands.execute", async (params) => {
     const { id } = params as { id: string };
-    if (!shown) return null;
+    const setup = setupCommand(id);
+    if (setup) openSetup(setup, { host, sidecar });
+    if (setup || !shown) return null;
     const file = await fileCommandUri(host, id, shown.root);
     const uri = file === undefined ? commandUri(id, shown.root) : file;
     if (uri) void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});

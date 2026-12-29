@@ -39,6 +39,7 @@ import {
   rootOf,
   type Sidecar,
   STATUS_CHANGED,
+  setupButtons,
   type Target,
   type ViewHost,
 } from "@srctool/graft-shared";
@@ -104,7 +105,11 @@ export class Shell {
   readonly #changes = new Map<string, ProjectPanel>();
   #shownChanges: ProjectPanel | null = null;
   #stopSelection: (() => void) | null = null;
-  readonly #empty = el("p", { class: "no-project", text: "No project is open. Open a folder to see its history." });
+  #stopBare: (() => void) | null = null;
+  readonly #empty = el("p", { class: "no-project" });
+  readonly #start: HTMLElement;
+  /** The project on screen is a folder that is not a repository. */
+  #bare = false;
   /** A panel for every project shown, by root: switching back finds the selection where it was left. */
   readonly #panels = new Map<string, GraphPanel>();
   /** A project with no entry shows its graph. */
@@ -140,7 +145,8 @@ export class Shell {
       this.#over,
       this.#toggle,
     );
-    app.replaceChildren(this.#top, this.#area, this.#empty);
+    this.#start = setupButtons({ host, sidecar });
+    app.replaceChildren(this.#top, this.#area, this.#empty, this.#start);
     new ResizeObserver(() => this.#area.classList.toggle("narrow", this.#area.clientWidth < NARROW)).observe(
       this.#area,
     );
@@ -197,6 +203,9 @@ export class Shell {
     this.#shownChanges = null;
     this.#stopSelection?.();
     this.#stopSelection = null;
+    this.#stopBare?.();
+    this.#stopBare = null;
+    this.#bare = false;
     this.#top.replaceChildren();
     if (root) {
       // The status item and the dock badge speak for the active project; the sidecar can't ask which one it is.
@@ -215,6 +224,8 @@ export class Shell {
         this.#tellFilters(panel);
       }
       const { store } = changes;
+      this.#stopBare = store.subscribe((state) => this.#setBare(state.phase === "notRepo"));
+      this.#bare = store.state.phase === "notRepo";
       panel.attach(this.#graphPage, {
         wip: {
           files: () => new Set(store.state.rows.map((r) => `${r.groupKey}/${r.file.path}`)).size,
@@ -447,12 +458,35 @@ export class Shell {
     return panel;
   }
 
+  #setBare(bare: boolean): void {
+    if (bare === this.#bare) return;
+    this.#bare = bare;
+    void this.#render();
+  }
+
+  #create(): void {
+    const panel = this.#shown;
+    this.#shownChanges?.create(() => void panel?.store.load());
+  }
+
   async #render(): Promise<void> {
     const root = this.#peek ?? this.#root;
     const open = (root && this.#pages.get(root)) || null;
     this.#over.hidden = !open;
-    this.#empty.hidden = open !== null || this.#root !== null;
-    this.#area.hidden = open === null && this.#root === null;
+    const none = open === null && this.#root === null;
+    const bare = open === null && this.#bare;
+    this.#empty.textContent = bare
+      ? "This folder isn't a Git repository."
+      : "No project is open. Open a folder to see its history.";
+    this.#empty.hidden = !none && !bare;
+    this.#start.hidden = !none && !bare;
+    this.#start.replaceChildren(
+      ...(bare
+        ? [button("New repository…", "New repository", () => this.#create())]
+        : setupButtons({ host: this.#host, sidecar: this.#sidecar }).children),
+    );
+    this.#area.hidden = none || bare;
+    this.#top.hidden = bare;
     this.#layout(open);
     this.#diffPage.hidden = !!open && !("target" in open);
     this.#otherPage.hidden = !open || "target" in open;

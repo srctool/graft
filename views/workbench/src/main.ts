@@ -8,7 +8,9 @@ import {
   onFilter,
   onReveal,
   onShow,
+  openSetup,
   ProjectContext,
+  setupCommand,
   ViewHost,
 } from "@srctool/graft-shared";
 import { type SavedState, Shell } from "./shell.ts";
@@ -17,6 +19,7 @@ import "@srctool/graft-shared/markdown.css";
 import "@srctool/graft-shared/conversation.css";
 import "@srctool/graft-shared/hosting.css";
 import "@srctool/graft-shared/list.css";
+import "@srctool/graft-shared/setup.css";
 import "@srctool/graft-agents/styles.css";
 import "@srctool/graft-compare/styles.css";
 import "@srctool/graft-history/styles.css";
@@ -59,7 +62,9 @@ onShow(host, (show) => {
 host.handle("commands.execute", async (params) => {
   await ready;
   const { id } = params as { id: string };
-  if (!shell.root) return null;
+  const setup = setupCommand(id);
+  if (setup) openSetup(setup, { host, sidecar: hostSidecar(host) });
+  if (setup || !shell.root) return null;
   const file = await fileCommandUri(host, id, shell.root);
   const uri = file === undefined ? commandUri(id, shell.root) : file;
   if (uri) await shell.open([uri]);

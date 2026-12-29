@@ -21,5 +21,6 @@ export * from "./markdown-pane.ts";
 export * from "./markdown-view.ts";
 export * from "./patch.ts";
 export * from "./project.ts";
+export * from "./setup.ts";
 export * from "./sidecar.ts";
 export * from "./target.ts";

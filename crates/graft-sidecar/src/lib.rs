@@ -66,6 +66,7 @@ pub const METHODS: &[&str] = &[
     "graft.push",
     "graft.branches",
     "graft.clone",
+    "graft.clone.cancel",
     "graft.clone.defaults",
     "graft.init",
     "graft.profile.list",

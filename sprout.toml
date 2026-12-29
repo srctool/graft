@@ -111,6 +111,16 @@ part = "graft"
 title = "Graft: File history"
 
 [[contributes.commands]]
+id = "srctool.graft.clone"
+part = "graft"
+title = "Graft: Clone…"
+
+[[contributes.commands]]
+id = "srctool.graft.newRepository"
+part = "graft"
+title = "Graft: New repository…"
+
+[[contributes.commands]]
 id = "srctool.graft.compare"
 part = "graft"
 title = "Graft: Compare branches"

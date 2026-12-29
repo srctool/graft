@@ -286,6 +286,7 @@ impl Server {
             "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
             "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
             "graft.clone" => self.clone_repository(parse(params)?, &ctx).await,
+            "graft.clone.cancel" => Ok(self.clone_cancel(parse(params)?)),
             "graft.clone.defaults" => self.clone_defaults().await,
             "graft.init" => self.init_repository(parse(params)?, &ctx).await,
             "graft.profile.list" => self.profile_list(parse(params)?, &ctx).await,

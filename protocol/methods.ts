@@ -137,8 +137,16 @@ export interface CloneParams {
   folder: string;
   profile?: string;
   options?: { depth?: number; singleBranch?: boolean; submodules?: boolean; blobless?: boolean };
+  /** The view's own id for this clone, to stop it with `graft.clone.cancel`. */
+  operation?: string;
   /** Progress arrives as `$/progress` with the same value as a `fetch`'s. */
   progressToken?: string | number;
+}
+
+export type NoResult = null;
+
+export interface CloneCancelParams {
+  operation: string;
 }
 
 export interface InitParams {
@@ -2467,6 +2475,7 @@ export interface GraftMethods {
   "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
   "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
   "graft.clone": { params: CloneParams; result: FolderResult };
+  "graft.clone.cancel": { params: CloneCancelParams; result: NoResult };
   "graft.clone.defaults": { params: CloneDefaultsParams; result: CloneDefaults };
   "graft.init": { params: InitParams; result: FolderResult };
   "graft.profile.list": { params: RootParams; result: ProfileState };
@@ -2643,6 +2652,7 @@ export const METHODS = [
   "graft.push",
   "graft.branches",
   "graft.clone",
+  "graft.clone.cancel",
   "graft.clone.defaults",
   "graft.init",
   "graft.profile.list",
