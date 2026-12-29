@@ -61,3 +61,52 @@ export function scrollToShow(index: number, top: number, height: number): number
   if (y + ROW_H > top + height) return y + ROW_H - height;
   return top;
 }
+
+export interface Span {
+  x: number;
+  w: number;
+}
+
+/** Where each column of the history starts and how wide it is. A column there is no room for is null. */
+export interface Columns {
+  refs: Span;
+  graph: Span;
+  message: Span;
+  author: Span | null;
+  date: Span | null;
+  hash: Span | null;
+}
+
+const AUTHOR_W = 118;
+const DATE_W = 82;
+const HASH_W = 70;
+/** The message keeps this much before another column is added beside it. */
+const MESSAGE_MIN = 240;
+
+/**
+ * The columns of a list `width` wide with a graph `lanes` wide. The graph is cut off rather than let push the
+ * message to the right, and the columns after the message come in one by one as there is room.
+ */
+export function columnsOf(width: number, lanes: number): Columns {
+  const refs = { x: 0, w: Math.min(220, Math.max(90, Math.round(width * 0.2))) };
+  const graph = { x: refs.w, w: Math.min(graphWidth(lanes), Math.max(64, Math.round(width * 0.18))) };
+  const rest = width - refs.w - graph.w;
+  const hasDate = rest - DATE_W >= MESSAGE_MIN;
+  const hasAuthor = hasDate && rest - DATE_W - AUTHOR_W >= MESSAGE_MIN;
+  const hasHash = hasAuthor && rest - DATE_W - AUTHOR_W - HASH_W >= MESSAGE_MIN;
+  const message = {
+    x: graph.x + graph.w,
+    w: rest - (hasDate ? DATE_W : 0) - (hasAuthor ? AUTHOR_W : 0) - (hasHash ? HASH_W : 0),
+  };
+  let x = message.x + message.w;
+  const next = (has: boolean, w: number): Span | null => {
+    if (!has) return null;
+    const span = { x, w };
+    x += w;
+    return span;
+  };
+  const author = next(hasAuthor, AUTHOR_W);
+  const date = next(hasDate, DATE_W);
+  const hash = next(hasHash, HASH_W);
+  return { refs, graph, message, author, date, hash };
+}

@@ -422,3 +422,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - S9-10 done: **Graft: Repositories** (`graft.repos.overview/fetch/pull`, `views/repos`), four at a time, as a Croft job for fetch and pull. Rulings: **Pull all** fetches first, since "behind" is only known after it; "clean" means no change to tracked files (git itself refuses to overwrite an untracked one); a project that isn't a repository is listed and left alone; stopping is from Croft's job list only; repositories in a project's subfolders are not looked for.
 
 - Release 0.4.0 (2026-12-29): version and changelog for S9. Ruling: a minor version, published as a pre-release like 0.3.0 since its hand checks are not done.
+
+- History columns (2026-12-30): branch/tag, graph, message, author, date, SHA. Ruling: the graph column is capped at 18% of the list (64 px at least) and cuts further lanes; columns are not resizable yet. The first-row ring of the WIP row sits on lane 0.
