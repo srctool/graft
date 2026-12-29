@@ -80,6 +80,8 @@ pub struct Profile {
     pub signing_key: String,
     /// A private key file for this profile; empty leaves SSH as the system has it.
     pub ssh_key: String,
+    /// Where this profile's clones go; empty leaves it to the user.
+    pub clone_folder: String,
     pub rules: Vec<Rule>,
 }
 
@@ -155,6 +157,7 @@ impl Profile {
             &self.user_email,
             &self.signing_key,
             &self.ssh_key,
+            &self.clone_folder,
         ] {
             single_line(value)?;
         }

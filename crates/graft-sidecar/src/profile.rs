@@ -88,7 +88,7 @@ fn new_id(name: &str, taken: &[Profile]) -> String {
 }
 
 impl Server {
-    fn profile_store(&self) -> Result<Store, RpcError> {
+    pub(crate) fn profile_store(&self) -> Result<Store, RpcError> {
         self.profiles.get().cloned().ok_or_else(|| {
             RpcError::new(
                 error::CONFLICT,
@@ -143,6 +143,7 @@ impl Server {
             signing: p.profile.signing,
             signing_key: p.profile.signing_key,
             ssh_key: p.profile.ssh_key,
+            clone_folder: p.profile.clone_folder,
             rules,
             ..Profile::default()
         };

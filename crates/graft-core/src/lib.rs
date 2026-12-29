@@ -5,8 +5,10 @@
 
 pub mod agents;
 pub mod bisect;
+pub mod blame;
 pub mod branch;
 pub mod changelists;
+pub mod clone;
 pub mod commit;
 pub mod compare;
 pub mod config;
@@ -21,6 +23,7 @@ pub mod history;
 pub mod ignore;
 pub mod integrate;
 pub mod log;
+pub mod many;
 pub mod oplog;
 pub mod patch;
 pub mod profile;

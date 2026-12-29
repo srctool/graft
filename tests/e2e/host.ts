@@ -516,6 +516,10 @@ export async function startHost(
     // The page asks for the events that arrived since it last asked, and delivers them to its frames.
     if (method === "host.events") return { ok: true, result: queued.splice(0) };
     if (method === "host.active") return { ok: true, result: { id: active, name: active } };
+    if (method === "host.projects") {
+      const ids = [...folders.keys()].map((root) => /local\/([^/]+)\//.exec(root)?.[1] ?? "");
+      return { ok: true, result: ids.map((id) => ({ id, name: id })) };
+    }
     if (method === "host.subscribe") {
       subscribed.add(String((params as { topic: string }).topic));
       return { ok: true, result: null };

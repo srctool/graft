@@ -19,7 +19,7 @@
 //! | -32016 | nothing to commit, or no message | `GIT-C-COMMIT-NOTHING`, `GIT-C-COMMIT-NOMSG` |
 //! | -32017 | cannot be staged in parts | `GIT-S-STAGE-UNSUPPORTED`, `GIT-S-STAGE-NEWLINE` |
 //! | -32018 | the branch is in another worktree | `GIT-R-BRANCH-OTHERWT` |
-//! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL` |
+//! | -32019 | git failed or its output was not understood | `GIT-X-RUN-FAIL`, `GIT-X-PARSE-FAIL`, `GIT-R-REPO-UNTRUSTED` (`data.command`) |
 //! | -32020 | git is missing or too old | `GIT-X-GIT-OLD`, `GIT-X-GIT-SPAWN` |
 //! | -32021 | a file cannot be shown as text | `GRAFT-S-FILE-NOTAFILE`, `GRAFT-S-FILE-NOTIMAGE`, `GRAFT-S-FILE-NOTTEXT`, `GRAFT-S-FILE-TOOLARGE` (`data.size`, `data.limit`) |
 //! | -32030 | the hosting account cannot be used | `GRAFT-S-HOSTING-BADTOKEN`, `-NETWORK`, `-DENIED`, `-NOKEYCHAIN`, `-NOGH`, `-GITHUB` (a status in `data.status`), `-SIGNEDOUT`, `-RATELIMIT` (`data.resetsAt`), `-FORBIDDEN` (`data.sso`), `-NOTFOUND`, `-NOTTEXT`, `-TOOLARGE`, `-CANCELLED` |
@@ -170,6 +170,23 @@ impl From<&GitError> for RpcError {
     fn from(error: &GitError) -> Self {
         match error {
             GitError::Cancelled => RpcError::cancelled(),
+            GitError::Failed { args, code, stderr } if error.untrusted().is_some() => {
+                let command = error.untrusted().and_then(|u| u.command);
+                let message = match &command {
+                    Some(command) => format!(
+                        "Git won't open this folder because another user owns it. If you trust it, run: {command}"
+                    ),
+                    None => "Git won't open this folder because another user owns it. Show the output for what \
+                             it said."
+                        .to_owned(),
+                };
+                let out = RpcError::new(GIT_FAILED, "GIT-R-REPO-UNTRUSTED", message)
+                    .with("detail", git_detail(args, *code, stderr));
+                match command {
+                    Some(command) => out.with("command", json!(command)),
+                    None => out,
+                }
+            }
             GitError::Failed { args, code, stderr } => RpcError::new(
                 GIT_FAILED,
                 "GIT-X-RUN-FAIL",

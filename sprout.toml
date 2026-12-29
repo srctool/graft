@@ -101,6 +101,31 @@ part = "graft"
 title = "Graft: Reflog"
 
 [[contributes.commands]]
+id = "srctool.graft.blameFile"
+part = "graft"
+title = "Graft: Blame file"
+
+[[contributes.commands]]
+id = "srctool.graft.fileHistory"
+part = "graft"
+title = "Graft: File history"
+
+[[contributes.commands]]
+id = "srctool.graft.clone"
+part = "graft"
+title = "Graft: Clone…"
+
+[[contributes.commands]]
+id = "srctool.graft.newRepository"
+part = "graft"
+title = "Graft: New repository…"
+
+[[contributes.commands]]
+id = "srctool.graft.repositories"
+part = "graft"
+title = "Graft: Repositories"
+
+[[contributes.commands]]
 id = "srctool.graft.compare"
 part = "graft"
 title = "Graft: Compare branches"
@@ -347,8 +372,11 @@ input = "protocol/mcp/my_work.json"
 #   issues: croft://local/<id>/?issues=open                              the list of issues
 #   history: croft://local/<id>/?history=open                            local history
 #   reflog: croft://local/<id>/?reflog=open                              the reflog
+#   repos:   croft://local/<id>/?repos=open                              every project's repository
 #   compare: croft://local/<id>/?compare=open                            compare branches
 #   work:    croft://local/<id>/?work=open                               My Work
+#   blame:   croft://local/<id>/<path>?blame=worktree|<hash>             who last changed each line
+#   history of a file: croft://local/<id>/<path>?fileHistory=HEAD|<hash>
 [[contributes.openers]]
 part = "graft"
 id = "diff"
@@ -399,6 +427,14 @@ access = "read"
 
 [[contributes.openers]]
 part = "graft"
+id = "repos"
+view = "workbench"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
 id = "reflog"
 view = "workbench"
 patterns = ["*"]
@@ -408,6 +444,22 @@ access = "read"
 [[contributes.openers]]
 part = "graft"
 id = "compare"
+view = "workbench"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "blame"
+view = "workbench"
+patterns = ["*"]
+rank = -10
+access = "read"
+
+[[contributes.openers]]
+part = "graft"
+id = "file-history"
 view = "workbench"
 patterns = ["*"]
 rank = -10

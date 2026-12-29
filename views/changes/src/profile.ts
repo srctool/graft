@@ -86,6 +86,7 @@ export function profileDialog(sidecar: Sidecar, root: string): (slot: HTMLElemen
       signing.value = profile?.signing ?? "none";
       const signingKey = input("Signing key", profile?.signingKey);
       const sshKey = input("SSH private key file (optional)", profile?.sshKey);
+      const cloneFolder = input("Folder for clones (optional)", profile?.cloneFolder);
       const rules = el("textarea", { attrs: { "aria-label": "Rules", rows: "3", spellcheck: "false" } });
       rules.value = (profile?.rules ?? []).map((r) => r.pattern).join("\n");
       form.replaceChildren(
@@ -110,6 +111,7 @@ export function profileDialog(sidecar: Sidecar, root: string): (slot: HTMLElemen
                   signing: signing.value as SigningFormat,
                   signingKey: signingKey.value.trim(),
                   sshKey: sshKey.value.trim(),
+                  cloneFolder: cloneFolder.value.trim(),
                   rules: parseRules(rules.value),
                 },
               }),

@@ -1009,6 +1009,82 @@ fn changed_file(node: &Value) -> Result<ChangedFile, MapError> {
     })
 }
 
+/// One of the account's repositories, as far as cloning it needs.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoChoice {
+    pub full_name: String,
+    pub description: String,
+    pub private: bool,
+    pub clone_url: String,
+    pub ssh_url: String,
+}
+
+/// A page of [`RepoChoice`]s. `truncated`: a search stopped before the account's last repository.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoChoices {
+    pub items: Vec<RepoChoice>,
+    pub next: Option<u32>,
+    pub truncated: bool,
+}
+
+const REPOS_PER_PAGE: u32 = 50;
+/// A search reads the whole list, so it stops somewhere.
+const SEARCH_PAGES: u32 = 10;
+
+impl<H: HttpClient> GitHubClient<'_, H> {
+    /// The repositories the account can reach, the last pushed first. GitHub can't search this list, so with
+    /// `query` it is read page by page (up to 1,000 repositories) and matched by name here.
+    pub async fn user_repos(
+        &self,
+        query: Option<&str>,
+        page: u32,
+    ) -> Result<RepoChoices, HostError> {
+        let needle = query.map(|q| q.trim().to_lowercase()).unwrap_or_default();
+        let (first, last, per_page) = if needle.is_empty() {
+            (page.max(1), page.max(1), REPOS_PER_PAGE)
+        } else {
+            (1, SEARCH_PAGES, 100)
+        };
+        let mut items = Vec::new();
+        let mut more = false;
+        for page in first..=last {
+            let route = format!("/user/repos?sort=pushed&per_page={per_page}&page={page}");
+            let answer = self.rest(&route, "application/vnd.github+json").await?;
+            let list: Value =
+                serde_json::from_slice(&answer.body).map_err(|_| HostError::Unexpected)?;
+            for repo in list.as_array().ok_or(HostError::Unexpected)? {
+                let choice = repo_choice(repo).ok_or(HostError::Unexpected)?;
+                if choice.full_name.to_lowercase().contains(&needle) {
+                    items.push(choice);
+                }
+            }
+            more = link_has_next(&answer.headers);
+            if !more {
+                break;
+            }
+        }
+        let searching = !needle.is_empty();
+        Ok(RepoChoices {
+            items,
+            next: (more && !searching).then(|| first + 1),
+            truncated: more && searching,
+        })
+    }
+}
+
+fn repo_choice(node: &Value) -> Option<RepoChoice> {
+    let text = |key: &str| node[key].as_str().map(str::to_owned);
+    Some(RepoChoice {
+        full_name: text("full_name")?,
+        description: text("description").unwrap_or_default(),
+        private: node["private"].as_bool().unwrap_or(false),
+        clone_url: text("clone_url")?,
+        ssh_url: text("ssh_url")?,
+    })
+}
+
 /// Whether a `Link` header names a next page.
 fn link_has_next(headers: &[(String, String)]) -> bool {
     headers

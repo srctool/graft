@@ -10,6 +10,7 @@
     "./conversation.css": "./src/conversation.css",
     "./diff.css": "./src/diff.css",
     "./list.css": "./src/list.css",
+    "./setup.css": "./src/setup.css",
     "./markdown.css": "./src/markdown.css",
     "./hosting.css": "./src/hosting.css"
   },

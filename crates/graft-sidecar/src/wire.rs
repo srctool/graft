@@ -204,6 +204,30 @@ pub struct FileParams {
     pub side: Side,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    /// The commit to blame; the file on disk when absent.
+    #[serde(default)]
+    pub rev: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHistoryParams {
+    pub root: String,
+    #[serde(flatten)]
+    pub path: PathRef,
+    /// Where the history starts; `HEAD` when absent.
+    #[serde(default)]
+    pub rev: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
 fn default_context() -> u32 {
     3
 }
@@ -743,6 +767,8 @@ pub struct ProfileInput {
     pub signing_key: String,
     #[serde(default)]
     pub ssh_key: String,
+    #[serde(default)]
+    pub clone_folder: String,
     #[serde(default)]
     pub rules: Vec<graft_core::profile::Rule>,
 }
@@ -1454,4 +1480,61 @@ pub fn details_json(details: &CommitDetails) -> Value {
         "message": meta.message,
         "files": details.files.iter().map(changed_file_json).collect::<Vec<_>>(),
     })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneParams {
+    pub url: String,
+    /// A full path, or one under `~/`.
+    pub folder: String,
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub options: CloneChoices,
+    /// The view's own id for this clone, to cancel it by.
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub progress_token: Option<Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CloneChoices {
+    pub depth: Option<u32>,
+    pub single_branch: bool,
+    pub submodules: bool,
+    pub blobless: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitParams {
+    /// A full path, one under `~/`, or a `croft://` folder that is open.
+    pub folder: String,
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub options: InitChoices,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InitChoices {
+    pub branch: Option<String>,
+    pub gitignore: Option<String>,
+    pub readme: bool,
+    pub first_commit: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneCancelParams {
+    pub operation: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReposParams {
+    pub roots: Vec<String>,
 }

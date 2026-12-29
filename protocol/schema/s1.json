@@ -37,6 +37,14 @@
       "params": "FileParams",
       "result": "FileImageResult"
     },
+    "graft.blame": {
+      "params": "BlameParams",
+      "result": "BlameResult"
+    },
+    "graft.fileHistory": {
+      "params": "FileHistoryParams",
+      "result": "FileHistoryResult"
+    },
     "graft.stage": {
       "params": "StageParams",
       "result": "StageResult"
@@ -129,6 +137,9 @@
       "params": "RewriteExtractParams",
       "result": "RewriteExtracted"
     },
+    "graft.repos.overview": {"params": "ReposParams", "result": "ReposResult"},
+    "graft.repos.fetch": {"params": "ReposParams", "result": "ReposResult"},
+    "graft.repos.pull": {"params": "ReposParams", "result": "ReposResult"},
     "graft.projects.list": {
       "params": "ProjectsParams",
       "result": "ProjectsResult"
@@ -340,6 +351,22 @@
     "graft.shelf.import": {
       "params": "ShelfImportParams",
       "result": "ShelfIdResult"
+    },
+    "graft.clone": {
+      "params": "CloneParams",
+      "result": "FolderResult"
+    },
+    "graft.clone.cancel": {
+      "params": "CloneCancelParams",
+      "result": "NoResult"
+    },
+    "graft.clone.defaults": {
+      "params": "CloneDefaultsParams",
+      "result": "CloneDefaults"
+    },
+    "graft.init": {
+      "params": "InitParams",
+      "result": "FolderResult"
     },
     "graft.profile.list": {
       "params": "RootParams",
@@ -684,6 +711,10 @@
     "graft.hosting.signOut": {
       "params": "AccountParams",
       "result": "HostingAccount"
+    },
+    "graft.hosting.repos": {
+      "params": "HostingReposParams",
+      "result": "HostingReposResult"
     },
     "graft.hosting.repo": {
       "params": "RootParams",
@@ -2288,9 +2319,10 @@
         "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
         "signingKey": { "type": "string" },
         "sshKey": { "type": "string" },
+        "cloneFolder": { "type": "string" },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
       },
-      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "rules"],
+      "required": ["version", "id", "name", "userName", "userEmail", "signing", "signingKey", "sshKey", "cloneFolder", "rules"],
       "additionalProperties": false
     },
     "ProfileRule": {
@@ -2309,6 +2341,7 @@
         "signing": { "type": "string", "enum": ["none", "gpg", "ssh"] },
         "signingKey": { "type": "string" },
         "sshKey": { "type": "string" },
+        "cloneFolder": { "type": "string" },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/ProfileRule" } }
       },
       "required": ["name", "userName", "userEmail"],
@@ -2994,6 +3027,24 @@
       ],
       "additionalProperties": false
     },
+    "BlameParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "rev": {"type": "string"}}, "required": ["root"]},
+    "BlameResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject"], "additionalProperties": false}}, "lines": {"type": "array", "items": {"type": "object", "properties": {"commit": {"type": "integer", "minimum": 0}, "originalLine": {"type": "integer", "minimum": 0}, "finalLine": {"type": "integer", "minimum": 0}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previous": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"hash": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}}, "required": ["hash", "path"], "additionalProperties": false}]}, "text": {"type": "string"}}, "required": ["commit", "originalLine", "finalLine", "path", "previous", "text"], "additionalProperties": false}}}, "required": ["commits", "lines"], "additionalProperties": false},
+    "FileHistoryParams": {"type": "object", "properties": {"root": {"$ref": "#/$defs/Root"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "rev": {"type": "string"}, "limit": {"type": "integer", "minimum": 0}}, "required": ["root"]},
+    "FileHistoryResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previousPath": {"type": ["string", "null"]}, "previousPathB64": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject", "status", "path", "previousPath"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
+    "CloneParams": {"type": "object", "properties": {"url": {"type": "string"}, "folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"depth": {"type": "integer", "minimum": 0}, "singleBranch": {"type": "boolean"}, "submodules": {"type": "boolean"}, "blobless": {"type": "boolean"}}, "additionalProperties": false}, "operation": {"type": "string"}, "progressToken": {"type": ["string", "integer"]}}, "required": ["url", "folder"]},
+    "NoResult": {"type": "null"},
+    "ReposParams": {"type": "object", "properties": {"roots": {"type": "array", "items": {"type": "string"}}}, "required": ["roots"]},
+    "ReposState": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}, "upstream": {"type": ["string", "null"]}, "ahead": {"type": "integer"}, "behind": {"type": "integer"}, "upstreamGone": {"type": "boolean"}, "changes": {"type": "integer"}, "operation": {"type": ["string", "null"]}}, "required": ["branch", "upstream", "ahead", "behind", "upstreamGone", "changes", "operation"]},
+    "ReposRow": {"type": "object", "properties": {"root": {"type": "string"}, "isRepo": {"type": "boolean"}, "state": {"$ref": "#/definitions/ReposState"}, "outcome": {"type": "string", "enum": ["fetched", "pulled", "upToDate", "skipped", "failed"]}, "reason": {"type": "string"}}, "required": ["root", "isRepo"]},
+    "ReposResult": {"type": "object", "properties": {"repos": {"type": "array", "items": {"$ref": "#/definitions/ReposRow"}}}, "required": ["repos"]},
+    "HostingReposParams": {"type": "object", "properties": {"query": {"type": "string"}, "page": {"type": "integer"}}},
+    "RepoChoice": {"type": "object", "properties": {"fullName": {"type": "string"}, "description": {"type": "string"}, "private": {"type": "boolean"}, "cloneUrl": {"type": "string"}, "sshUrl": {"type": "string"}}, "required": ["fullName", "description", "private", "cloneUrl", "sshUrl"]},
+    "HostingReposResult": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/definitions/RepoChoice"}}, "next": {"type": ["integer", "null"]}, "truncated": {"type": "boolean"}}, "required": ["items", "next", "truncated"]},
+    "CloneCancelParams": {"type": "object", "properties": {"operation": {"type": "string"}}, "required": ["operation"]},
+    "InitParams": {"type": "object", "properties": {"folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"branch": {"type": "string"}, "gitignore": {"type": "string"}, "readme": {"type": "boolean"}, "firstCommit": {"type": "boolean"}}, "additionalProperties": false}}, "required": ["folder"]},
+    "FolderResult": {"type": "object", "properties": {"folder": {"type": "string"}}, "required": ["folder"], "additionalProperties": false},
+    "CloneDefaultsParams": {"type": "object"},
+    "CloneDefaults": {"type": "object", "properties": {"profiles": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "cloneFolder": {"type": "string"}}, "required": ["id", "name", "cloneFolder"], "additionalProperties": false}}, "gitignores": {"type": "array", "items": {"type": "string"}}}, "required": ["profiles", "gitignores"], "additionalProperties": false},
     "FileParams": {
       "type": "object",
       "properties": {
@@ -5260,6 +5311,7 @@
       "type": "object",
       "description": "error.data",
       "properties": {
+        "command": {"type": "string"},
         "code": {
           "type": "string"
         },

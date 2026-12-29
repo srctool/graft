@@ -1,22 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { commandUri, hostSidecar, onFilter, onReveal, onShow, ProjectContext, ViewHost } from "@srctool/graft-shared";
+import {
+  commandUri,
+  fileCommandUri,
+  hostSidecar,
+  onFilter,
+  onReveal,
+  onShow,
+  openSetup,
+  ProjectContext,
+  setupCommand,
+  ViewHost,
+} from "@srctool/graft-shared";
 import { type SavedState, Shell } from "./shell.ts";
 import "@srctool/graft-shared/diff.css";
 import "@srctool/graft-shared/markdown.css";
 import "@srctool/graft-shared/conversation.css";
 import "@srctool/graft-shared/hosting.css";
 import "@srctool/graft-shared/list.css";
+import "@srctool/graft-shared/setup.css";
 import "@srctool/graft-agents/styles.css";
 import "@srctool/graft-compare/styles.css";
 import "@srctool/graft-history/styles.css";
 import "@srctool/graft-bisect/styles.css";
+import "@srctool/graft-blame/styles.css";
 import "@srctool/graft-projects/styles.css";
 import "@srctool/graft-pipelines/styles.css";
 import "@srctool/graft-pull/styles.css";
 import "@srctool/graft-stacks/styles.css";
 import "@srctool/graft-reflog/styles.css";
+import "@srctool/graft-repos/styles.css";
 import "@srctool/graft-work/styles.css";
 import "@srctool/graft-changes/styles.css";
 import "@srctool/graft-graph/styles.css";
@@ -48,7 +62,12 @@ onShow(host, (show) => {
 // A command from the palette or the menu opens its page on the project on screen.
 host.handle("commands.execute", async (params) => {
   await ready;
-  const uri = shell.root && commandUri((params as { id: string }).id, shell.root);
+  const { id } = params as { id: string };
+  const setup = setupCommand(id);
+  if (setup) openSetup(setup, { host, sidecar: hostSidecar(host) });
+  if (setup || !shell.root) return null;
+  const file = await fileCommandUri(host, id, shell.root);
+  const uri = file === undefined ? commandUri(id, shell.root) : file;
   if (uri) await shell.open([uri]);
   return null;
 });

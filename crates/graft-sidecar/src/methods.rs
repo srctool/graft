@@ -40,6 +40,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
 use crate::error::{findings_json, guard_blocked, RpcError};
+use crate::repos::ReposAction;
 use crate::server::{Context, Server};
 use crate::wire::*;
 
@@ -168,7 +169,7 @@ pub(crate) fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
         .collect()
 }
 
-fn progress_json(p: &Progress) -> Value {
+pub(crate) fn progress_json(p: &Progress) -> Value {
     json!({
         "phase": p.phase,
         "remote": p.remote,
@@ -239,6 +240,8 @@ impl Server {
             "graft.diff" => self.diff(parse(params)?, &ctx).await,
             "graft.file" => self.file(parse(params)?, &ctx).await,
             "graft.file.image" => self.file_image(parse(params)?, &ctx).await,
+            "graft.blame" => self.blame(parse(params)?, &ctx).await,
+            "graft.fileHistory" => self.file_history(parse(params)?, &ctx).await,
             "graft.stage" => self.stage(parse(params)?, Direction::Stage, &ctx).await,
             "graft.unstage" => self.stage(parse(params)?, Direction::Unstage, &ctx).await,
             "graft.commit" => self.commit(parse(params)?, &ctx).await,
@@ -283,6 +286,10 @@ impl Server {
             "graft.stash.restore" => self.stash_restore(parse(params)?, &ctx).await,
             "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
             "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
+            "graft.clone" => self.clone_repository(parse(params)?, &ctx).await,
+            "graft.clone.cancel" => Ok(self.clone_cancel(parse(params)?)),
+            "graft.clone.defaults" => self.clone_defaults().await,
+            "graft.init" => self.init_repository(parse(params)?, &ctx).await,
             "graft.profile.list" => self.profile_list(parse(params)?, &ctx).await,
             "graft.profile.save" => self.profile_save(parse(params)?, &ctx).await,
             "graft.profile.delete" => self.profile_delete(parse(params)?, &ctx).await,
@@ -381,6 +388,7 @@ impl Server {
             "graft.hosting.account" => self.hosting_account(parse(params)?).await,
             "graft.hosting.signIn" => self.hosting_sign_in(parse(params)?, &ctx).await,
             "graft.hosting.signOut" => self.hosting_sign_out(parse(params)?, &ctx).await,
+            "graft.hosting.repos" => self.hosting_repos(parse(params)?, &ctx).await,
             "graft.hosting.repo" => self.hosting_repo(parse(params)?, &ctx).await,
             "graft.pulls.list" => self.pulls_list(parse(params)?, &ctx).await,
             "graft.pulls.get" => self.pulls_get(parse(params)?, &ctx).await,
@@ -429,6 +437,12 @@ impl Server {
             "graft.rewrite.restore" => self.rewrite_restore(parse(params)?, &ctx).await,
             "graft.rewrite.forget" => self.rewrite_forget(parse(params)?, &ctx).await,
             "graft.rewrite.extract" => self.rewrite_extract(parse(params)?, &ctx).await,
+            "graft.repos.overview" => {
+                self.repos(parse(params)?, ReposAction::Overview, &ctx)
+                    .await
+            }
+            "graft.repos.fetch" => self.repos(parse(params)?, ReposAction::Fetch, &ctx).await,
+            "graft.repos.pull" => self.repos(parse(params)?, ReposAction::Pull, &ctx).await,
             "graft.projects.list" => self.projects_list(parse(params)?, &ctx).await,
             "graft.projects.board" => self.projects_board(parse(params)?, &ctx).await,
             "graft.hosting.file" => self.hosting_file(parse(params)?, &ctx).await,

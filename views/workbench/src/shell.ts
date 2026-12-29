@@ -11,6 +11,8 @@
 
 import { agentsPage } from "@srctool/graft-agents/page";
 import { bisectPage } from "@srctool/graft-bisect/page";
+import { fileHistoryPage } from "@srctool/graft-blame/history";
+import { blamePage } from "@srctool/graft-blame/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
@@ -24,17 +26,21 @@ import { projectsPage } from "@srctool/graft-projects/page";
 import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
+import { reposPage } from "@srctool/graft-repos/page";
 import {
+  blameUri,
   button,
   diffUri,
   el,
   type Filter,
+  fileHistoryUri,
   type Mode,
   onHostEvent,
   publishRefsState,
   rootOf,
   type Sidecar,
   STATUS_CHANGED,
+  setupButtons,
   type Target,
   type ViewHost,
 } from "@srctool/graft-shared";
@@ -100,7 +106,11 @@ export class Shell {
   readonly #changes = new Map<string, ProjectPanel>();
   #shownChanges: ProjectPanel | null = null;
   #stopSelection: (() => void) | null = null;
-  readonly #empty = el("p", { class: "no-project", text: "No project is open. Open a folder to see its history." });
+  #stopBare: (() => void) | null = null;
+  readonly #empty = el("p", { class: "no-project" });
+  readonly #start: HTMLElement;
+  /** The project on screen is a folder that is not a repository. */
+  #bare = false;
   /** A panel for every project shown, by root: switching back finds the selection where it was left. */
   readonly #panels = new Map<string, GraphPanel>();
   /** A project with no entry shows its graph. */
@@ -136,11 +146,13 @@ export class Shell {
       this.#over,
       this.#toggle,
     );
-    app.replaceChildren(this.#top, this.#area, this.#empty);
+    this.#start = setupButtons({ host, sidecar });
+    app.replaceChildren(this.#top, this.#area, this.#empty, this.#start);
     new ResizeObserver(() => this.#area.classList.toggle("narrow", this.#area.clientWidth < NARROW)).observe(
       this.#area,
     );
     mountDiff(this.#diffPage, this.#diff, {
+      openFile: (uri) => void this.open([uri]),
       // A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
       openExternal: async (url) => {
         await host.request("openers.open", { uri: url, target: "system" }).catch(() => {});
@@ -192,6 +204,9 @@ export class Shell {
     this.#shownChanges = null;
     this.#stopSelection?.();
     this.#stopSelection = null;
+    this.#stopBare?.();
+    this.#stopBare = null;
+    this.#bare = false;
     this.#top.replaceChildren();
     if (root) {
       // The status item and the dock badge speak for the active project; the sidecar can't ask which one it is.
@@ -210,6 +225,8 @@ export class Shell {
         this.#tellFilters(panel);
       }
       const { store } = changes;
+      this.#stopBare = store.subscribe((state) => this.#setBare(state.phase === "notRepo"));
+      this.#bare = store.state.phase === "notRepo";
       panel.attach(this.#graphPage, {
         wip: {
           files: () => new Set(store.state.rows.map((r) => `${r.groupKey}/${r.file.path}`)).size,
@@ -219,6 +236,8 @@ export class Shell {
           const uri = diffUri(root, file, { commit });
           void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
         },
+        blameFile: (file, commit) => void this.open([blameUri(root, file, commit)]),
+        fileHistory: (file, commit) => void this.open([fileHistoryUri(root, file, commit)]),
       });
       this.#shown = panel;
       this.#stopSelection = panel.store.subscribe(() => this.#layout());
@@ -383,7 +402,8 @@ export class Shell {
   }
 
   #panel(root: string, page: Exclude<Page, { kind: "graph" } | { kind: "diff" }>): Panel {
-    const key = `${root}|${page.kind}|${"number" in page ? page.number : ""}`;
+    const file = "file" in page ? `${page.file.rev}|${page.file.pathB64 ?? page.file.path}` : "";
+    const key = `${root}|${page.kind}|${"number" in page ? page.number : file}`;
     let panel = this.#others.get(key);
     if (panel) return panel;
     const host = this.#host;
@@ -404,6 +424,15 @@ export class Shell {
       case "work":
         panel = new WorkPanel(host, sidecar, () => root);
         break;
+      case "blame":
+        panel = blamePage(host, sidecar, page.file, {
+          open: (uri) => void this.open([uri]),
+          reveal: (hash) => void this.reveal(root, hash),
+        });
+        break;
+      case "fileHistory":
+        panel = fileHistoryPage(host, sidecar, page.file, (uri) => void this.open([uri]));
+        break;
       case "bisect":
         panel = bisectPage(host, sidecar, root);
         break;
@@ -422,6 +451,7 @@ export class Shell {
           issues: issuesPage,
           history: historyPage,
           reflog: reflogPage,
+          repos: reposPage,
           compare: comparePage,
           agents: agentsPage,
         }[page.kind](host, sidecar, root);
@@ -430,12 +460,35 @@ export class Shell {
     return panel;
   }
 
+  #setBare(bare: boolean): void {
+    if (bare === this.#bare) return;
+    this.#bare = bare;
+    void this.#render();
+  }
+
+  #create(): void {
+    const panel = this.#shown;
+    this.#shownChanges?.create(() => void panel?.store.load());
+  }
+
   async #render(): Promise<void> {
     const root = this.#peek ?? this.#root;
     const open = (root && this.#pages.get(root)) || null;
     this.#over.hidden = !open;
-    this.#empty.hidden = open !== null || this.#root !== null;
-    this.#area.hidden = open === null && this.#root === null;
+    const none = open === null && this.#root === null;
+    const bare = open === null && this.#bare;
+    this.#empty.textContent = bare
+      ? "This folder isn't a Git repository."
+      : "No project is open. Open a folder to see its history.";
+    this.#empty.hidden = !none && !bare;
+    this.#start.hidden = !none && !bare;
+    this.#start.replaceChildren(
+      ...(bare
+        ? [button("New repository…", "New repository", () => this.#create())]
+        : setupButtons({ host: this.#host, sidecar: this.#sidecar }).children),
+    );
+    this.#area.hidden = none || bare;
+    this.#top.hidden = bare;
     this.#layout(open);
     this.#diffPage.hidden = !!open && !("target" in open);
     this.#otherPage.hidden = !open || "target" in open;

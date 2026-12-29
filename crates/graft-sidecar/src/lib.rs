@@ -6,7 +6,9 @@
 
 mod agents;
 mod bisect;
+mod blame;
 mod changelists;
+mod clone;
 mod compare;
 mod config;
 mod conflict;
@@ -28,6 +30,7 @@ mod profile;
 mod pulls;
 mod reflog;
 mod refs;
+mod repos;
 mod rewrite;
 pub mod server;
 mod shelf;
@@ -53,6 +56,8 @@ pub const METHODS: &[&str] = &[
     "graft.diff",
     "graft.file",
     "graft.file.image",
+    "graft.blame",
+    "graft.fileHistory",
     "graft.stage",
     "graft.unstage",
     "graft.commit",
@@ -61,6 +66,10 @@ pub const METHODS: &[&str] = &[
     "graft.pull",
     "graft.push",
     "graft.branches",
+    "graft.clone",
+    "graft.clone.cancel",
+    "graft.clone.defaults",
+    "graft.init",
     "graft.profile.list",
     "graft.profile.save",
     "graft.profile.delete",
@@ -194,6 +203,7 @@ pub const METHODS: &[&str] = &[
     "graft.hosting.signIn",
     "graft.hosting.signOut",
     "graft.hosting.repo",
+    "graft.hosting.repos",
     "graft.pulls.list",
     "graft.pulls.get",
     "graft.pulls.commits",
@@ -224,6 +234,9 @@ pub const METHODS: &[&str] = &[
     "graft.rewrite.forget",
     "graft.rewrite.extract",
     "graft.projects.list",
+    "graft.repos.fetch",
+    "graft.repos.overview",
+    "graft.repos.pull",
     "graft.projects.board",
     "graft.patch.create",
     "graft.patch.preview",
