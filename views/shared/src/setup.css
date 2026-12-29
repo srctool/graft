@@ -86,6 +86,12 @@ p.setup-problem:empty {
   width: 100%;
   text-align: left;
 }
+.setup-command {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .setup-actions {
   display: flex;
   justify-content: flex-end;

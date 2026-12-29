@@ -148,6 +148,53 @@ pub enum GitError {
     Io(#[source] io::Error),
 }
 
+impl GitError {
+    /// git's refusal to read a folder another user owns: `Some`, with the command git printed to allow it when
+    /// that command is safe to paste into a shell. git runs with `LC_ALL=C`, so the wording is English.
+    #[must_use]
+    pub fn untrusted(&self) -> Option<Untrusted> {
+        let Self::Failed { stderr, .. } = self else {
+            return None;
+        };
+        let text = String::from_utf8_lossy(stderr);
+        // "unsafe repository" is how git said it before 2.36.
+        if !text.contains("detected dubious ownership") && !text.contains("unsafe repository (") {
+            return None;
+        }
+        const COMMAND: &str = "git config --global --add safe.directory ";
+        let command = text
+            .lines()
+            .map(str::trim)
+            .find(|line| line.strip_prefix(COMMAND).is_some_and(one_word))
+            .map(str::to_owned);
+        Some(Untrusted { command })
+    }
+}
+
+/// See [`GitError::untrusted`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Untrusted {
+    pub command: Option<String>,
+}
+
+/// Whether a shell reads `text` as one plain argument. A folder's name is someone else's text, and the user is
+/// about to paste it.
+fn one_word(text: &str) -> bool {
+    if text.is_empty() || text.chars().any(char::is_control) {
+        return false;
+    }
+    match text.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) {
+        // git writes a quote inside quotes as '\''  and a bang as '\!'
+        Some(inside) => !inside
+            .replace("'\\''", "")
+            .replace("'\\!'", "")
+            .contains('\''),
+        None => text
+            .chars()
+            .all(|c| c.is_alphanumeric() || "/._-+=:,@%~".contains(c)),
+    }
+}
+
 /// git's output did not have the shape a parser expects. Carries what was wrong, not the output (it may hold
 /// file names and messages).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -407,5 +454,50 @@ fn kill_tree(child: &mut Child) {
         .unwrap_or(false);
     if !killed {
         let _ = child.kill();
+    }
+}
+
+#[cfg(test)]
+mod untrusted_tests {
+    use super::*;
+
+    fn refusal(stderr: &str) -> Option<Untrusted> {
+        GitError::Failed {
+            args: Vec::new(),
+            code: Some(128),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+        .untrusted()
+    }
+
+    fn command(path: &str) -> String {
+        format!("git config --global --add safe.directory {path}")
+    }
+
+    #[test]
+    fn the_refusal_is_read_on_each_system() {
+        for (before, path) in [
+            ("fatal: detected dubious ownership in repository at '/home/a/r'\nTo add an exception for this directory, call:\n\n\t", "/home/a/r"),
+            ("fatal: detected dubious ownership in repository at '/Volumes/My Disk/r'\nTo add an exception for this directory, call:\n\n\t", "'/Volumes/My Disk/r'"),
+            ("fatal: detected dubious ownership in repository at 'C:/work/r'\n'C:/work/r' is owned by:\n\t'S-1-5-32-544'\nbut the current user is:\n\t'S-1-5-21-1'\nTo add an exception for this directory, call:\n\n\t", "C:/work/r"),
+            ("fatal: detected dubious ownership in repository at '//server/share/r'\nTo add an exception for this directory, call:\n\n\t", "'%(prefix)///server/share/r'"),
+            ("fatal: unsafe repository ('/srv/r' is owned by someone else)\nTo add an exception for this directory, call:\n\n\t", "/srv/r"),
+        ] {
+            let found = refusal(&format!("{before}{}\n", command(path))).unwrap();
+            assert_eq!(found.command, Some(command(path)));
+        }
+    }
+
+    #[test]
+    fn a_name_that_a_shell_would_run_is_not_offered() {
+        for path in ["/tmp/x;rm", "/tmp/$(id)", "'/tmp/a' ; id ; 'b'", "/tmp/a b"] {
+            let found = refusal(&format!(
+                "fatal: detected dubious ownership in repository at 'x'\n\t{}\n",
+                command(path)
+            ))
+            .unwrap();
+            assert_eq!(found.command, None, "{path}");
+        }
+        assert_eq!(refusal("fatal: not a git repository"), None);
     }
 }

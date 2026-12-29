@@ -24,3 +24,4 @@ export * from "./project.ts";
 export * from "./setup.ts";
 export * from "./sidecar.ts";
 export * from "./target.ts";
+export * from "./trust.ts";
