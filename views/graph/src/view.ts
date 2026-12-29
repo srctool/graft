@@ -94,7 +94,7 @@ export function mountGraph(
   const showWip = () => {
     const files = hooks.wip?.files() ?? 0;
     wip.hidden = files === 0;
-    wip.textContent = `// WIP (${files} ${files === 1 ? "file" : "files"})`;
+    wip.textContent = `Uncommitted changes (${files} ${files === 1 ? "file" : "files"})`;
     wip.setAttribute("aria-pressed", String(store.state.selected === null));
   };
   const selectWip = () => void store.select(null);

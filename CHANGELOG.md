@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.
+
 ## 0.4.0 (2026-12-29)
 
 - **Blame and file history**: who last changed each line and every commit of a file, following renames, from a diff, a commit's files, the changed files or **Graft: Blame file** and **Graft: File history**.

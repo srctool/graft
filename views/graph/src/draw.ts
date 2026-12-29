@@ -177,7 +177,9 @@ function drawChips(
   let hidden = 0;
   for (const chip of chips) {
     ctx.font = chip.current ? FONT_BOLD : FONT;
-    const w = Math.ceil(ctx.measureText(chip.text).width) + 10;
+    // A tag is told apart by its mark; a dashed outline is kept for what is put aside (stashes, shelves).
+    const text = chip.kind === "tag" ? `◆ ${chip.text}` : chip.text;
+    const w = Math.ceil(ctx.measureText(text).width) + 10;
     if (x - start + w > room && x > start) {
       hidden += 1;
       continue;
@@ -186,14 +188,14 @@ function drawChips(
     ctx.strokeStyle = chip.kind !== "local" && chip.kind !== "remote" ? theme.dim : color(row.color);
     ctx.fillStyle = chip.kind === "local" ? `${color(row.color)}33` : "transparent";
     ctx.lineWidth = chip.current ? 2 : 1;
-    ctx.setLineDash(chip.kind !== "local" && chip.kind !== "remote" ? [3, 2] : []);
+    ctx.setLineDash(chip.kind === "stash" || chip.kind === "shelf" ? [3, 2] : []);
     ctx.beginPath();
     ctx.roundRect(x + 0.5, mid - 8.5, w2 - 1, 17, 3);
     if (chip.kind === "local") ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = theme.fg;
-    clippedText(ctx, chip.text, x + 5, mid, w2 - 10);
+    clippedText(ctx, text, x + 5, mid, w2 - 10);
     x += w2 + 4;
   }
   if (hidden > 0) {

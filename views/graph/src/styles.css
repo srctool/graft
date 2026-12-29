@@ -345,3 +345,15 @@ button.file {
   padding: 0 4px;
   font-size: 11px;
 }
+
+.graph-bar .filters[hidden] {
+  display: none;
+}
+/* Only what commits something stands out: the bar's controls have no outline until pointed at. */
+.graph-bar button {
+  border-color: transparent;
+}
+.graph-bar button:hover:not(:disabled),
+.graph-bar button[aria-expanded="true"] {
+  background: var(--g-active);
+}

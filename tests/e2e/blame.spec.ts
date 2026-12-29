@@ -64,7 +64,7 @@ test("a file's history follows a rename, from the diff, the commit's files and a
     await view.getByRole("button", { name: "History ›" }).click();
 
     // From the changed files.
-    await view.getByRole("button", { name: "// WIP (1 file)" }).click();
+    await view.getByRole("button", { name: "Uncommitted changes (1 file)" }).click();
     await view.getByTitle("File history of new.txt").click();
     await expect(heading).toBeVisible();
     await view.getByRole("button", { name: "History ›" }).click();

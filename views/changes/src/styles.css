@@ -708,3 +708,31 @@ button:focus-visible,
   flex-basis: 100%;
   opacity: 0.75;
 }
+
+/* One button stands out: Commit. The bars above have no outlines until pointed at. */
+.changes .toolbar button,
+.changes .syncbar-row button,
+.changes .commit-row .commit-push {
+  border-color: transparent;
+}
+.changes .toolbar button:hover:not(:disabled),
+.changes .syncbar-row button:hover:not(:disabled),
+.changes .commit-row .commit-push:hover:not(:disabled) {
+  background: var(--g-active);
+}
+.changes .syncbar button.marked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The two commit buttons share a row, and the reason they are off sits under them. */
+.changes .commit-row {
+  flex-wrap: wrap;
+}
+.changes .commit-row button {
+  flex: 1;
+  white-space: nowrap;
+}
+.changes .commit-row .why {
+  flex-basis: 100%;
+}
