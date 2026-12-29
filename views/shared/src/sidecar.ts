@@ -4,7 +4,8 @@
 /** What a view needs from the sidecar: one method call at a time, typed by `GraftMethods`. */
 
 import type { GraftMethods } from "@srctool/graft-protocol";
-import type { ViewHost } from "./host.ts";
+import { RpcFailure, type ViewHost } from "./host.ts";
+import { showTrust } from "./trust.ts";
 
 export interface Sidecar {
   call<M extends keyof GraftMethods>(method: M, params: GraftMethods[M]["params"]): Promise<GraftMethods[M]["result"]>;
@@ -13,7 +14,17 @@ export interface Sidecar {
 /** The sidecar through the host: the host forwards `sidecar.call` to the sprout's own sidecar process. */
 export function hostSidecar(host: ViewHost): Sidecar {
   return {
-    call: (method, params) => host.request("sidecar.call", { method, params }),
+    async call(method, params) {
+      try {
+        return await host.request("sidecar.call", { method, params });
+      } catch (error) {
+        if (error instanceof RpcFailure && error.code === "GIT-R-REPO-UNTRUSTED") {
+          const command = error.data?.command;
+          if (typeof command === "string") showTrust(host, command);
+        }
+        throw error;
+      }
+    },
   };
 }
 

@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+dialog.setup {
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  background: var(--g-bg);
+  color: var(--g-fg);
+}
+dialog.setup::backdrop {
+  background: rgb(0 0 0 / 30%);
+}
+.setup h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.setup fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.setup-field input,
+.setup-field select {
+  min-width: 0;
+  font: inherit;
+}
+.setup-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setup-status,
+.setup-problem {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.setup-problem {
+  color: var(--g-del);
+}
+/* An empty one takes no room. */
+p.setup-status:empty,
+p.setup-problem:empty {
+  display: none;
+}
+.setup-github,
+.setup-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setup-github > button {
+  align-self: flex-start;
+}
+.setup-picker[hidden] {
+  display: none;
+}
+.setup-search {
+  display: flex;
+  gap: 4px;
+}
+.setup-search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+}
+.setup-repos {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-repos button {
+  width: 100%;
+  text-align: left;
+}
+.setup-command {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.setup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.setup-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 12px;
+}

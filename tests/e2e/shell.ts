@@ -101,6 +101,7 @@ const shellPage = ({ views, openers }: Manifest) => {
   const pending = new Map();
   let next = 1;
   window.opened = [];
+  window.selection = [];
   window.asked = [];
 
   const send = (frame, message) => frame.element.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -166,6 +167,12 @@ const shellPage = ({ views, openers }: Manifest) => {
     }
     if (id === undefined) return;
     if (method === "projects.active") return send(frame, { id, result: { project: (await window.sidecarCall("host.active")).result } });
+    if (method === "projects.list") {
+      return send(frame, { id, result: { projects: (await window.sidecarCall("host.projects")).result } });
+    }
+    if (method === "projects.roots") {
+      return send(frame, { id, result: { roots: ["croft://local/" + params.projectId + "/"] } });
+    }
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       frame.topics.add(params.topic);
@@ -176,7 +183,8 @@ const shellPage = ({ views, openers }: Manifest) => {
       if (params.target !== "system") void window.openUri(params.uri);
       return send(frame, { id, result: { opened: true, sproutId: "srctool.graft" } });
     }
-    if (method === "projects.open" || method === "clipboard.write") {
+    if (method === "projects.selection") return send(frame, { id, result: { selection: { uris: window.selection } } });
+    if (method === "projects.open" || method === "clipboard.write" || method === "ui.notify") {
       window.asked.push({ method, params });
       return send(frame, { id, result: null });
     }

@@ -4009,3 +4009,128 @@ async fn pipelines_are_listed_opened_and_acted_on() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn blame_and_file_history_follow_a_rename() {
+    let sandbox = Sandbox::new();
+    let mut client = Client::start(&sandbox, quick()).await;
+    let repo = sandbox.repo("blame");
+    repo.commit("one", |t| t.file("old.txt", "a\nb\nc\n"));
+    repo.git(&["mv", "old.txt", "new.txt"]);
+    repo.git(&["commit", "-qm", "two"]);
+    repo.commit("three", |t| t.file("new.txt", "a\nb\nC\n"));
+    repo.commit("bin", |t| t.file("bin", b"a\0b".as_slice()));
+    client.open(&repo).await;
+    let r = root(&repo);
+
+    let blame = client
+        .ok("graft.blame", json!({ "root": r, "path": "new.txt" }))
+        .await;
+    check(&client.schema, "BlameResult", &blame, "blame");
+    assert_eq!(blame["lines"][0]["path"], "old.txt");
+    assert_eq!(blame["lines"][2]["previous"]["path"], "new.txt");
+    assert_eq!(blame["commits"][0]["subject"], "one");
+
+    let history = client
+        .ok("graft.fileHistory", json!({ "root": r, "path": "new.txt" }))
+        .await;
+    check(&client.schema, "FileHistoryResult", &history, "history");
+    assert_eq!(history["commits"].as_array().unwrap().len(), 3);
+    assert_eq!(history["commits"][1]["status"], "R");
+    assert_eq!(history["commits"][1]["previousPath"], "old.txt");
+
+    let binary = client
+        .err("graft.blame", json!({ "root": r, "path": "bin" }))
+        .await;
+    assert_eq!(binary["data"]["code"], "GRAFT-S-FILE-BINARY");
+    let unknown = client
+        .err(
+            "graft.blame",
+            json!({ "root": r, "path": "new.txt", "rev": "nope" }),
+        )
+        .await;
+    assert_eq!(unknown["data"]["code"], "GIT-R-REF-NOTFOUND");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clone_and_a_new_repository_take_the_chosen_profile() {
+    let sandbox = Sandbox::new();
+    let server = Server::new(sandbox.runner().clone(), quick());
+    server.keep_profiles(
+        sandbox.home().join(".config/graft"),
+        sandbox.global_config().to_owned(),
+    );
+    let mut client = Client::serving(server, None);
+    let origin = sandbox.repo("origin");
+    origin.commit("one", |t| t.file("a.txt", "a\n"));
+    let at = root(&origin);
+    client.open(&origin).await;
+    let profile = json!({
+        "name": "Work", "userName": "Work Person", "userEmail": "work@example.invalid",
+        "cloneFolder": "~/work",
+    });
+    client
+        .ok(
+            "graft.profile.save",
+            json!({ "root": at, "profile": profile }),
+        )
+        .await;
+
+    let start = client.ok("graft.clone.defaults", json!({})).await;
+    assert_eq!(start["profiles"][0]["cloneFolder"], "~/work");
+    assert!(start["gitignores"].as_array().unwrap().len() > 10);
+
+    let email = |folder: &Path| {
+        let args = ["config", "--local", "--get", "include.path"];
+        let command = graft_core::git::GitCommand::read(args);
+        let out = sandbox
+            .runner()
+            .run(&command, folder, &graft_core::git::CancelToken::new())
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let copy = sandbox.work_dir().join("copy");
+    let made = client
+        .ok(
+            "graft.clone",
+            json!({ "url": origin.path(), "folder": copy, "profile": "work" }),
+        )
+        .await;
+    assert_eq!(made["folder"], json!(copy));
+    assert!(email(&copy).contains("profile.gitconfig"));
+
+    let new = sandbox.work_dir().join("new");
+    let options = json!({ "readme": true, "firstCommit": true });
+    client
+        .ok(
+            "graft.init",
+            json!({ "folder": new, "profile": "work", "options": options }),
+        )
+        .await;
+    let args = ["log", "--format=%ae"];
+    let out = sandbox
+        .runner()
+        .run(
+            &graft_core::git::GitCommand::read(args),
+            &new,
+            &graft_core::git::CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(out.stdout, b"work@example.invalid\n");
+
+    let taken = client
+        .err(
+            "graft.clone",
+            json!({ "url": origin.path(), "folder": copy }),
+        )
+        .await;
+    assert_eq!(code(&taken), "GIT-R-CLONE-NOTEMPTY");
+    let secret = "https://me:hunter2@127.0.0.1:1/x";
+    let failed = client
+        .err(
+            "graft.clone",
+            json!({ "url": secret, "folder": sandbox.work_dir().join("no") }),
+        )
+        .await;
+    assert!(!failed.to_string().contains("hunter2"), "{failed}");
+}

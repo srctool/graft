@@ -131,6 +131,149 @@ export interface FileResult {
   size: number;
 }
 
+export interface CloneParams {
+  url: string;
+  /** A full path, or one under `~/`. It does not exist yet, or is empty. */
+  folder: string;
+  profile?: string;
+  options?: { depth?: number; singleBranch?: boolean; submodules?: boolean; blobless?: boolean };
+  /** The view's own id for this clone, to stop it with `graft.clone.cancel`. */
+  operation?: string;
+  /** Progress arrives as `$/progress` with the same value as a `fetch`'s. */
+  progressToken?: string | number;
+}
+
+export type NoResult = null;
+
+export interface ReposParams {
+  /** `croft://` roots, one for each repository. */
+  roots: string[];
+}
+
+export interface ReposState {
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  upstreamGone: boolean;
+  changes: number;
+  operation: string | null;
+}
+
+export interface ReposRow {
+  root: string;
+  isRepo: boolean;
+  state?: ReposState;
+  outcome?: "fetched" | "pulled" | "upToDate" | "skipped" | "failed";
+  /** Why it was skipped or failed. */
+  reason?: string;
+}
+
+export interface ReposResult {
+  repos: ReposRow[];
+}
+
+export interface HostingReposParams {
+  /** Part of a repository's name; with it, `page` is ignored. */
+  query?: string;
+  page?: number;
+}
+
+export interface RepoChoice {
+  fullName: string;
+  description: string;
+  private: boolean;
+  cloneUrl: string;
+  sshUrl: string;
+}
+
+export interface HostingReposResult {
+  items: RepoChoice[];
+  next: number | null;
+  /** The search stopped before the account's last repository. */
+  truncated: boolean;
+}
+
+export interface CloneCancelParams {
+  operation: string;
+}
+
+export interface InitParams {
+  /** A full path, one under `~/`, or a `croft://` folder. */
+  folder: string;
+  profile?: string;
+  options?: { branch?: string; gitignore?: string; readme?: boolean; firstCommit?: boolean };
+}
+
+/** Where the repository now is, as a path on this machine. */
+export interface FolderResult {
+  folder: string;
+}
+
+export type CloneDefaultsParams = Record<string, never>;
+
+export interface CloneDefaults {
+  profiles: { id: string; name: string; cloneFolder: string }[];
+  gitignores: string[];
+}
+
+export interface BlameParams extends PathRef {
+  root: Root;
+  /** The commit to blame; the file on disk when absent. */
+  rev?: string;
+}
+
+export interface BlameCommit {
+  /** All zeros for lines that are not committed yet. */
+  hash: string;
+  author: string;
+  email: string;
+  /** Unix seconds. */
+  time: number;
+  subject: string;
+}
+
+export interface BlameLine {
+  /** Index into `commits`. */
+  commit: number;
+  originalLine: number;
+  finalLine: number;
+  /** The file's name in that commit. */
+  path: string;
+  pathB64?: string;
+  /** The version before the commit that wrote the line, for "blame before this commit". */
+  previous: { hash: string; path: string; pathB64?: string } | null;
+  text: string;
+}
+
+/** Errors: those of `graft.file`, and `GRAFT-S-FILE-BINARY` (-32021). */
+export interface BlameResult {
+  commits: BlameCommit[];
+  lines: BlameLine[];
+}
+
+export interface FileHistoryParams extends PathRef {
+  root: Root;
+  /** Where the history starts; `HEAD` when absent. */
+  rev?: string;
+  /** 500 when absent, at most 5000. */
+  limit?: number;
+}
+
+export interface FileCommit extends BlameCommit {
+  /** git's letter: `A`, `M`, `D`, `R`, `C` or `T`. */
+  status: string;
+  path: string;
+  pathB64?: string;
+  previousPath: string | null;
+  previousPathB64?: string;
+}
+
+export interface FileHistoryResult {
+  /** Newest first, following renames. */
+  commits: FileCommit[];
+}
+
 /** An image of the repository (png, jpg, gif, webp, svg), for a rendered Markdown file. */
 export interface FileImageResult {
   base64: string;
@@ -1062,6 +1205,7 @@ export interface ProfileInput {
   signing?: SigningFormat;
   signingKey?: string;
   sshKey?: string;
+  cloneFolder?: string;
   rules?: ProfileRule[];
 }
 
@@ -1074,6 +1218,7 @@ export interface Profile {
   signing: SigningFormat;
   signingKey: string;
   sshKey: string;
+  cloneFolder: string;
   rules: ProfileRule[];
 }
 
@@ -2300,6 +2445,8 @@ export interface GraftMethods {
   "graft.diff": { params: DiffParams; result: DiffResult };
   "graft.file": { params: FileParams; result: FileResult };
   "graft.file.image": { params: FileParams; result: FileImageResult };
+  "graft.blame": { params: BlameParams; result: BlameResult };
+  "graft.fileHistory": { params: FileHistoryParams; result: FileHistoryResult };
   "graft.stage": { params: StageParams; result: StageResult };
   "graft.unstage": { params: StageParams; result: StageResult };
   "graft.commit": { params: CommitParams; result: CommitResult };
@@ -2323,6 +2470,9 @@ export interface GraftMethods {
   "graft.rewrite.restore": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.forget": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.extract": { params: RewriteExtractParams; result: RewriteExtracted };
+  "graft.repos.overview": { params: ReposParams; result: ReposResult };
+  "graft.repos.fetch": { params: ReposParams; result: ReposResult };
+  "graft.repos.pull": { params: ReposParams; result: ReposResult };
   "graft.projects.list": { params: ProjectsParams; result: ProjectsResult };
   "graft.projects.board": { params: BoardParams; result: Board };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
@@ -2376,6 +2526,10 @@ export interface GraftMethods {
   "graft.shelf.undelete": { params: ShelfParams; result: EmptyResult };
   "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
   "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
+  "graft.clone": { params: CloneParams; result: FolderResult };
+  "graft.clone.cancel": { params: CloneCancelParams; result: NoResult };
+  "graft.clone.defaults": { params: CloneDefaultsParams; result: CloneDefaults };
+  "graft.init": { params: InitParams; result: FolderResult };
   "graft.profile.list": { params: RootParams; result: ProfileState };
   "graft.profile.save": { params: ProfileSaveParams; result: ProfileState };
   "graft.profile.delete": { params: ProfileParams; result: ProfileState };
@@ -2462,6 +2616,7 @@ export interface GraftMethods {
   "graft.hosting.account": { params: AccountParams; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
   "graft.hosting.signOut": { params: AccountParams; result: HostingAccount };
+  "graft.hosting.repos": { params: HostingReposParams; result: HostingReposResult };
   "graft.hosting.repo": { params: RootParams; result: HostingRepoResult };
   "graft.pulls.list": { params: ListParams; result: PullsPage };
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
@@ -2517,6 +2672,8 @@ export const METHODS = [
   "graft.diff",
   "graft.file",
   "graft.file.image",
+  "graft.blame",
+  "graft.fileHistory",
   "graft.stage",
   "graft.unstage",
   "graft.commit",
@@ -2541,12 +2698,19 @@ export const METHODS = [
   "graft.rewrite.forget",
   "graft.rewrite.extract",
   "graft.projects.list",
+  "graft.repos.overview",
+  "graft.repos.fetch",
+  "graft.repos.pull",
   "graft.projects.board",
   "graft.guardCheck",
   "graft.fetch",
   "graft.pull",
   "graft.push",
   "graft.branches",
+  "graft.clone",
+  "graft.clone.cancel",
+  "graft.clone.defaults",
+  "graft.init",
   "graft.profile.list",
   "graft.profile.save",
   "graft.profile.delete",
@@ -2680,6 +2844,7 @@ export const METHODS = [
   "graft.hosting.signIn",
   "graft.hosting.signOut",
   "graft.hosting.repo",
+  "graft.hosting.repos",
   "graft.pulls.list",
   "graft.pulls.get",
   "graft.pulls.commits",
@@ -2741,6 +2906,8 @@ export interface ErrorData {
   code: string;
   /** For logs and "Show output": argv, exit code and redacted stderr. */
   detail?: unknown;
+  /** With `GIT-R-REPO-UNTRUSTED`: the command that trusts the folder, when it is safe to paste. */
+  command?: string;
   /** With `ERRORS.guardBlocked`. */
   findings?: Finding[];
   /** With `GRAFT-S-HOSTING-GITHUB`: the HTTP status GitHub answered with. */
