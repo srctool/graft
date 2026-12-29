@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-/** The canvas: lanes, nodes, labels and the text columns for the rows in view. */
+/** The canvas: for the rows in view, the ref labels, the lanes and nodes, and the text, each in its column. */
 
 import type { GraphRow, PipelineState } from "@srctool/graft-protocol";
 import { chipsOf, dayOf, type PullBadges, shortHash } from "./format.ts";
-import { CHUNK, chunksFor, graphWidth, laneX, MAX_LANES, type Range, ROW_H } from "./geometry.ts";
+import { CHUNK, chunksFor, columnsOf, laneX, MAX_LANES, type Range, ROW_H } from "./geometry.ts";
 import type { GraphStore } from "./store.ts";
 
 /** Lane colors, picked by the color number the sidecar gives a branch (stable per branch, not per lane). */
@@ -57,13 +57,15 @@ export interface Frame {
 
 const FONT = "12px system-ui, sans-serif";
 const FONT_BOLD = "600 12px system-ui, sans-serif";
+/** The space at each side of a column's text. */
+const PAD = 8;
 
 /** Draws one frame. Rows whose window isn't loaded yet are drawn as grey bars. */
 export function draw(ctx: CanvasRenderingContext2D, store: GraphStore, theme: Theme, frame: Frame): void {
   const { width, height, scrollTop, range } = frame;
   ctx.clearRect(0, 0, width, height);
   const y = (i: number) => i * ROW_H - scrollTop;
-  const graphW = graphWidth(store.state.widest);
+  const columns = columnsOf(width, store.state.widest);
 
   if (frame.selected !== null && frame.selected >= range.first && frame.selected <= range.last) {
     ctx.fillStyle = theme.active;
@@ -78,8 +80,9 @@ export function draw(ctx: CanvasRenderingContext2D, store: GraphStore, theme: Th
   // The graph column.
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, graphW, height);
+  ctx.rect(columns.graph.x, 0, columns.graph.w, height);
   ctx.clip();
+  ctx.translate(columns.graph.x, 0);
   ctx.lineWidth = 2;
   for (const c of chunksFor(range)) {
     for (const run of store.runs(c)) {
@@ -129,39 +132,37 @@ export function draw(ctx: CanvasRenderingContext2D, store: GraphStore, theme: Th
   }
   ctx.restore();
 
-  // The text columns: labels and subject, then (when there is room) hash, author and date from the right.
+  // The other columns. Each text is cut at its column's edge.
   ctx.font = FONT;
   ctx.textBaseline = "middle";
-  const wide = width >= 620;
-  const xDate = width - 8 - 74;
-  const xAuthor = xDate - 8 - 110;
-  const xHash = xAuthor - 8 - 62;
-  const textEnd = (wide ? xHash : width) - 12;
+  const { refs, message, author, date, hash } = columns;
   for (let i = range.first; i <= range.last; i++) {
     const mid = y(i) + ROW_H / 2;
     const row = store.row(i);
     if (!row) {
       ctx.fillStyle = theme.line;
-      ctx.fillRect(graphW + 8, mid - 4, 120 + (i % 7) * 30, 8);
+      ctx.fillRect(message.x + PAD, mid - 4, Math.min(120 + (i % 7) * 30, message.w - 2 * PAD), 8);
       continue;
     }
-    let x = graphW + 8;
-    x = drawCheck(ctx, store.state.checks.get(row.hash), theme, x, mid);
-    x = drawChips(ctx, row, store.state.pulls, theme, x, mid, Math.max(0, (textEnd - x) * 0.45));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(refs.x, y(i), refs.w, ROW_H);
+    ctx.clip();
+    const x = drawCheck(ctx, store.state.checks.get(row.hash), theme, refs.x + PAD, mid);
+    drawChips(ctx, row, store.state.pulls, theme, x, mid, refs.x + refs.w - 4 - x);
+    ctx.restore();
     ctx.fillStyle = theme.fg;
     ctx.font = row.refs.some((r) => r.current) ? FONT_BOLD : FONT;
-    clippedText(ctx, row.subject || "(no message)", x, mid, textEnd - x);
+    clippedText(ctx, row.subject || "(no message)", message.x + PAD, mid, message.w - 2 * PAD);
     ctx.font = FONT;
-    if (wide) {
-      ctx.fillStyle = theme.dim;
-      ctx.fillText(shortHash(row.hash), xHash, mid);
-      clippedText(ctx, row.author.name, xAuthor, mid, 110);
-      ctx.fillText(dayOf(row.authorTime), xDate, mid);
-    }
+    ctx.fillStyle = theme.dim;
+    if (author) clippedText(ctx, row.author.name, author.x + PAD, mid, author.w - 2 * PAD);
+    if (date) ctx.fillText(dayOf(row.authorTime), date.x + PAD, mid);
+    if (hash) ctx.fillText(shortHash(row.hash), hash.x + PAD, mid);
   }
 }
 
-/** Draws the row's ref labels from `x`; returns where the subject starts. */
+/** Draws the row's ref labels from `x` within `room`; the ones that don't fit are counted as `+N`. */
 function drawChips(
   ctx: CanvasRenderingContext2D,
   row: GraphRow,
@@ -170,9 +171,11 @@ function drawChips(
   x: number,
   mid: number,
   room: number,
-): number {
+): void {
   const chips = chipsOf(row.refs, pulls);
-  if (chips.length === 0) return x;
+  if (chips.length === 0) return;
+  // With more than one label the `+N` keeps its place.
+  if (chips.length > 1) room -= 22;
   const start = x;
   let hidden = 0;
   for (const chip of chips) {
@@ -203,9 +206,7 @@ function drawChips(
     ctx.fillStyle = theme.dim;
     const more = `+${hidden}`;
     ctx.fillText(more, x, mid);
-    x += ctx.measureText(more).width + 6;
   }
-  return x + 2;
 }
 
 /** Text cut with an ellipsis at `max` pixels. */

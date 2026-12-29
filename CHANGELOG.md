@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.
+- The history list has columns: branch and tag names, graph, commit message, author, date and SHA, with a header. A wide graph no longer pushes the messages away, and a row shows its names and message in full on hover.
 
 ## 0.4.0 (2026-12-29)
 

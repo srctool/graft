@@ -424,3 +424,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - Release 0.4.0 (2026-12-29): version and changelog for S9. Ruling: a minor version, published as a pre-release like 0.3.0 since its hand checks are not done.
 
 - Design pass (2026-12-30), section 3 of plans/ui-polish.md. Ruling: two bars, not one (the sync bar and the search row belong to different views, and one row does not fit the middle column). Ruling: hiding empty Agents, Stacks and Bisect waits, since they are reached from there until the menu of feat/commit-panel is merged.
+
+- History columns (2026-12-30): branch/tag, graph, message, author, date, SHA. Ruling: the graph column is capped at 18% of the list (64 px at least) and cuts further lanes; columns are not resizable yet. The first-row ring of the WIP row sits on lane 0.
