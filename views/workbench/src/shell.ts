@@ -11,6 +11,7 @@
 
 import { agentsPage } from "@srctool/graft-agents/page";
 import { bisectPage } from "@srctool/graft-bisect/page";
+import { fileHistoryPage } from "@srctool/graft-blame/history";
 import { blamePage } from "@srctool/graft-blame/page";
 import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
@@ -26,10 +27,12 @@ import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
 import {
+  blameUri,
   button,
   diffUri,
   el,
   type Filter,
+  fileHistoryUri,
   type Mode,
   onHostEvent,
   publishRefsState,
@@ -142,6 +145,7 @@ export class Shell {
       this.#area,
     );
     mountDiff(this.#diffPage, this.#diff, {
+      openFile: (uri) => void this.open([uri]),
       // A web link in a rendered file, after the view asked: the system browser, which the host asks about once more.
       openExternal: async (url) => {
         await host.request("openers.open", { uri: url, target: "system" }).catch(() => {});
@@ -220,6 +224,8 @@ export class Shell {
           const uri = diffUri(root, file, { commit });
           void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
         },
+        blameFile: (file, commit) => void this.open([blameUri(root, file, commit)]),
+        fileHistory: (file, commit) => void this.open([fileHistoryUri(root, file, commit)]),
       });
       this.#shown = panel;
       this.#stopSelection = panel.store.subscribe(() => this.#layout());
@@ -384,7 +390,7 @@ export class Shell {
   }
 
   #panel(root: string, page: Exclude<Page, { kind: "graph" } | { kind: "diff" }>): Panel {
-    const file = page.kind === "blame" ? `${page.file.rev}|${page.file.pathB64 ?? page.file.path}` : "";
+    const file = "file" in page ? `${page.file.rev}|${page.file.pathB64 ?? page.file.path}` : "";
     const key = `${root}|${page.kind}|${"number" in page ? page.number : file}`;
     let panel = this.#others.get(key);
     if (panel) return panel;
@@ -411,6 +417,9 @@ export class Shell {
           open: (uri) => void this.open([uri]),
           reveal: (hash) => void this.reveal(root, hash),
         });
+        break;
+      case "fileHistory":
+        panel = fileHistoryPage(host, sidecar, page.file, (uri) => void this.open([uri]));
         break;
       case "bisect":
         panel = bisectPage(host, sidecar, root);

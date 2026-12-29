@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { commandUri, hostSidecar, ProjectContext, parseReviewUri, ViewHost } from "@srctool/graft-shared";
+import {
+  commandUri,
+  fileCommandUri,
+  hostSidecar,
+  ProjectContext,
+  parseReviewUri,
+  ViewHost,
+} from "@srctool/graft-shared";
 import { ProjectPanel } from "./panel.ts";
 import "./styles.css";
 
@@ -48,8 +55,11 @@ function show(project: { root: string } | null): void {
 
 // The workbench answers commands; beside another sprout it may not be open, so the companion answers too.
 if (companion) {
-  host.handle("commands.execute", (params) => {
-    const uri = shown && commandUri((params as { id: string }).id, shown.root);
+  host.handle("commands.execute", async (params) => {
+    const { id } = params as { id: string };
+    if (!shown) return null;
+    const file = await fileCommandUri(host, id, shown.root);
+    const uri = file === undefined ? commandUri(id, shown.root) : file;
     if (uri) void host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
     return null;
   });

@@ -90,3 +90,36 @@
 .blame-body .problem {
   padding: 8px 12px;
 }
+.fileHistory {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.blame-body .change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--g-line);
+}
+.blame-body .entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: auto;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.blame-body .entry:hover,
+.blame-body .entry:focus-visible {
+  background: var(--g-active);
+}

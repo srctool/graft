@@ -4,11 +4,13 @@
 /** The diff view's DOM. It draws the store's state and sends keys and clicks back as store calls. */
 
 import {
+  blameUri,
   button,
   createMarkdownPane,
   type DiffRow,
   describe,
   el,
+  fileHistoryUri,
   hunkIds,
   lineCells,
   oldSide,
@@ -25,6 +27,8 @@ const SIDE_LABEL: Record<string, string> = { worktree: "Unstaged changes", index
 export interface DiffHooks {
   /** Opens a link from a rendered file in the system browser. The view has already asked the user. */
   openExternal?(url: string): Promise<void>;
+  /** Opens the file's blame or history; without it there are no buttons for them. */
+  openFile?(uri: string): void;
 }
 
 /** Draws the store into `host` and keeps drawing as it changes. Returns a function that stops it. */
@@ -42,6 +46,18 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     showPreview,
     showChanges,
   ]);
+  const blame = button("Blame", "Who last changed each line", () => {
+    const target = store.state.target;
+    if (!target) return;
+    const rev = typeof target.side === "string" ? "worktree" : target.side.commit;
+    hooks.openFile?.(blameUri(target.root, target, rev));
+  });
+  const past = button("File history", "The commits that changed this file", () => {
+    const target = store.state.target;
+    if (!target) return;
+    const rev = typeof target.side === "string" ? "HEAD" : target.side.commit;
+    hooks.openFile?.(fileHistoryUri(target.root, target, rev));
+  });
   const act = button("Stage", "Stage", () => void store.apply());
   const stash = button("Stash", "Stash the picked lines or the hunk", () => void store.stash());
   const unshelve = button("Unshelve", "Unshelve the picked lines or the hunk", () => void store.unshelve(true));
@@ -52,6 +68,8 @@ export function mountDiff(host: HTMLElement, store: DiffStore, hooks: DiffHooks 
     sideChip,
     views,
     modes,
+    blame,
+    past,
     act,
     stash,
     unshelve,

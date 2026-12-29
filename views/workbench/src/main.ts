@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Graft contributors
 
-import { commandUri, hostSidecar, onFilter, onReveal, onShow, ProjectContext, ViewHost } from "@srctool/graft-shared";
+import {
+  commandUri,
+  fileCommandUri,
+  hostSidecar,
+  onFilter,
+  onReveal,
+  onShow,
+  ProjectContext,
+  ViewHost,
+} from "@srctool/graft-shared";
 import { type SavedState, Shell } from "./shell.ts";
 import "@srctool/graft-shared/diff.css";
 import "@srctool/graft-shared/markdown.css";
@@ -49,7 +58,10 @@ onShow(host, (show) => {
 // A command from the palette or the menu opens its page on the project on screen.
 host.handle("commands.execute", async (params) => {
   await ready;
-  const uri = shell.root && commandUri((params as { id: string }).id, shell.root);
+  const { id } = params as { id: string };
+  if (!shell.root) return null;
+  const file = await fileCommandUri(host, id, shell.root);
+  const uri = file === undefined ? commandUri(id, shell.root) : file;
   if (uri) await shell.open([uri]);
   return null;
 });
