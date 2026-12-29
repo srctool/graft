@@ -165,3 +165,6 @@
   padding: 12px;
   color: var(--g-dim);
 }
+.setup-start[hidden] {
+  display: none;
+}

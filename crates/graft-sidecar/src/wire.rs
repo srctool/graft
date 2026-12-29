@@ -1492,6 +1492,9 @@ pub struct CloneParams {
     pub profile: Option<String>,
     #[serde(default)]
     pub options: CloneChoices,
+    /// The view's own id for this clone, to cancel it by.
+    #[serde(default)]
+    pub operation: Option<String>,
     #[serde(default)]
     pub progress_token: Option<Value>,
 }
@@ -1523,4 +1526,10 @@ pub struct InitChoices {
     pub gitignore: Option<String>,
     pub readme: bool,
     pub first_commit: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneCancelParams {
+    pub operation: String,
 }

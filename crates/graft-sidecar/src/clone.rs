@@ -3,8 +3,10 @@
 
 //! `graft.clone` and `graft.init`, and what their screens start from. None of them needs an open repository.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use graft_core::clone::{clone, init, CloneError, CloneOptions, InitOptions};
 use graft_core::git::{CancelToken, GitRunner};
@@ -17,7 +19,7 @@ use crate::error::{self, RpcError};
 use crate::methods::progress_json;
 use crate::profile::Store;
 use crate::server::{Context, Server};
-use crate::wire::{CloneParams, InitParams};
+use crate::wire::{CloneCancelParams, CloneParams, InitParams};
 
 impl From<CloneError> for RpcError {
     fn from(failure: CloneError) -> Self {
@@ -119,16 +121,95 @@ impl Server {
             blobless: p.options.blobless,
         };
         let runner = with_profile(self.sessions.runner(), profile.as_ref())?;
-        let (token, notifier, cancel) = (p.progress_token, ctx.clone(), ctx.cancel.clone());
+        let (token, notifier) = (p.progress_token, ctx.clone());
         let url = p.url;
-        blocking(move || {
-            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> =
-                Arc::new(move |p| notifier.progress(&token, progress_json(&p)));
+
+        // Stopped by the request's cancel, by `graft.clone.cancel` or by the job's Cancel in Croft. It is not the
+        // request's own token, which would answer before the half-made folder is gone.
+        let stop = CancelToken::new();
+        let operation = p.operation.map(|id| format!("op:{id}"));
+        let job = self.start_job(&folder).await;
+        let keys: Vec<String> = operation
+            .into_iter()
+            .chain(job.iter().map(|job| format!("job:{job}")))
+            .collect();
+        for key in &keys {
+            self.running().insert(key.clone(), stop.clone());
+        }
+        let watch = {
+            let (request, stop) = (ctx.cancel.clone(), stop.clone());
+            tokio::spawn(async move {
+                while !request.is_cancelled() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                stop.cancel();
+            })
+        };
+        let (reporter, update) = (ctx.clone(), job.clone());
+        let done = blocking(move || {
+            let shown = Mutex::new((String::new(), None));
+            let cancel = stop;
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
+                notifier.progress(&token, progress_json(&p));
+                let Some(job) = &update else { return };
+                // git reports far more often than anyone reads.
+                let mut shown = shown.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = (p.phase.clone(), p.percent);
+                if *shown == now {
+                    return;
+                }
+                *shown = now;
+                let mut params = json!({ "token": job, "message": p.phase });
+                if let Some(percent) = p.percent {
+                    params["fraction"] = json!(f64::from(percent) / 100.0);
+                }
+                reporter.notify_request("jobs.update", params);
+            });
             clone(&runner, &url, &folder, &options, Some(on_progress), &cancel)?;
             pin(&runner, &folder, profile.as_ref(), &cancel)?;
             Ok(json!({ "folder": folder.to_string_lossy() }))
         })
-        .await
+        .await;
+        watch.abort();
+        for key in &keys {
+            self.running().remove(key);
+        }
+        if let Some(job) = job {
+            ctx.notify_request("jobs.finish", json!({ "token": job }));
+        }
+        done
+    }
+
+    fn running(&self) -> std::sync::MutexGuard<'_, HashMap<String, CancelToken>> {
+        self.clones.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn stop_clone(&self, key: &str) {
+        if let Some(stop) = self.running().get(key) {
+            stop.cancel();
+        }
+    }
+
+    /// Stops the clone a view started, by the id it gave.
+    pub(crate) fn clone_cancel(&self, p: CloneCancelParams) -> Value {
+        self.stop_clone(&format!("op:{}", p.operation));
+        Value::Null
+    }
+
+    /// Croft's list of running work, so the clone is seen after the view or the project changes. The job is named
+    /// after the folder: the address may hold a password.
+    async fn start_job(&self, folder: &Path) -> Option<String> {
+        let name = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+        let title = format!("Cloning {}", name.as_deref().unwrap_or("a repository"));
+        let answer = self
+            .host_request(
+                "jobs.start",
+                json!({ "title": title, "cancellable": true }),
+                Duration::from_secs(2),
+            )
+            .await
+            .ok()?;
+        answer.get("token")?.as_str().map(str::to_owned)
     }
 
     pub(crate) async fn init_repository(

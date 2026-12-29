@@ -17,6 +17,7 @@ import {
   folderRoot,
   onHostEvent,
   opening,
+  openSetup,
   rootOf,
   type Sidecar,
   SNAPSHOT_CHANGED,
@@ -177,6 +178,7 @@ export class ProjectPanel {
         this.#tools,
         this.#companion,
         (row, what) => this.openPast(row, what),
+        () => this.create(),
       ),
     );
     // What was typed for a list is kept when the panel is put away.
@@ -246,6 +248,20 @@ export class ProjectPanel {
     if (!this.attached) return;
     if (this.store.state.phase === "ready") void this.store.load();
     void this.toolbar.refresh();
+  }
+
+  /** **New repository** in the project's folder. */
+  create(done?: () => void): void {
+    openSetup("init", {
+      host: this.#host,
+      sidecar: this.#sidecar,
+      folder: this.root,
+      done: () => {
+        void this.store.load();
+        void this.toolbar.refresh();
+        done?.();
+      },
+    });
   }
 
   /** The file's blame as it is on disk, or the commits that changed it. */

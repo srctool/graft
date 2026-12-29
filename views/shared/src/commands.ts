@@ -38,7 +38,12 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.bisect": "bisect",
 };
 
-export const COMMANDS = [...Object.keys(LISTS), ...Object.keys(FILE_COMMANDS)];
+export const COMMANDS = [
+  ...Object.keys(LISTS),
+  ...Object.keys(FILE_COMMANDS),
+  "srctool.graft.clone",
+  "srctool.graft.newRepository",
+];
 
 /**
  * The URI a file command opens, from the project's selection; `null` when no file of the project is selected (the
