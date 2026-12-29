@@ -28,6 +28,7 @@
     "@srctool/graft-stacks": "workspace:*",
     "@srctool/graft-pulls": "workspace:*",
     "@srctool/graft-reflog": "workspace:*",
+    "@srctool/graft-repos": "workspace:*",
     "@srctool/graft-shared": "workspace:*",
     "@srctool/graft-work": "workspace:*"
   }

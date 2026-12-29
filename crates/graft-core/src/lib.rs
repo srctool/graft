@@ -23,6 +23,7 @@ pub mod history;
 pub mod ignore;
 pub mod integrate;
 pub mod log;
+pub mod many;
 pub mod oplog;
 pub mod patch;
 pub mod profile;

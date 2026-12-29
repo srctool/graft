@@ -114,8 +114,8 @@ pub struct Server {
     pub(crate) sessions: Sessions,
     pub(crate) graphs: Mutex<HashMap<PathBuf, Arc<GraphData>>>,
     inflight: Mutex<HashMap<String, CancelToken>>,
-    /// The clones running now, by the view's operation id (`op:…`) and by Croft's job token (`job:…`).
-    pub(crate) clones: Mutex<HashMap<String, CancelToken>>,
+    /// The long operations running now (clones, fetch and pull all), by the view's operation id (`op:…`) and by Croft's job token (`job:…`).
+    pub(crate) stoppable: Mutex<HashMap<String, CancelToken>>,
     /// `croft://` roots the host has placed, by the root as the client wrote it.
     roots: Mutex<HashMap<String, PathBuf>>,
     /// The same, the other way round, for the events.
@@ -209,7 +209,7 @@ impl Server {
                 history_interval: Mutex::new(None),
                 graphs: Mutex::new(HashMap::new()),
                 inflight: Mutex::new(HashMap::new()),
-                clones: Mutex::default(),
+                stoppable: Mutex::default(),
                 roots: Mutex::new(HashMap::new()),
                 names,
                 closed: Mutex::default(),

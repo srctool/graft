@@ -128,7 +128,10 @@ impl Server {
         // request's own token, which would answer before the half-made folder is gone.
         let stop = CancelToken::new();
         let operation = p.operation.map(|id| format!("op:{id}"));
-        let job = self.start_job(&folder).await;
+        // Named after the folder: the address may hold a password.
+        let name = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+        let title = format!("Cloning {}", name.as_deref().unwrap_or("a repository"));
+        let job = self.start_job(&title).await;
         let keys: Vec<String> = operation
             .into_iter()
             .chain(job.iter().map(|job| format!("job:{job}")))
@@ -180,8 +183,10 @@ impl Server {
         done
     }
 
-    fn running(&self) -> std::sync::MutexGuard<'_, HashMap<String, CancelToken>> {
-        self.clones.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(crate) fn running(&self) -> std::sync::MutexGuard<'_, HashMap<String, CancelToken>> {
+        self.stoppable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn stop_clone(&self, key: &str) {
@@ -196,11 +201,8 @@ impl Server {
         Value::Null
     }
 
-    /// Croft's list of running work, so the clone is seen after the view or the project changes. The job is named
-    /// after the folder: the address may hold a password.
-    async fn start_job(&self, folder: &Path) -> Option<String> {
-        let name = folder.file_name().map(|n| n.to_string_lossy().into_owned());
-        let title = format!("Cloning {}", name.as_deref().unwrap_or("a repository"));
+    /// Croft's list of running work, so the work is seen after the view or the project changes.
+    pub(crate) async fn start_job(&self, title: &str) -> Option<String> {
         let answer = self
             .host_request(
                 "jobs.start",
