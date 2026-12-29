@@ -20,6 +20,14 @@ pub(crate) struct WorkParams {
     root: Option<String>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct ReposParams {
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    page: Option<u32>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct MarkReadParams {
     #[serde(default)]
@@ -40,6 +48,21 @@ impl Server {
             .my_work()
             .await
             .map_err(|e| self.read_failed(&e, ctx))
+    }
+
+    /// The signed-in account's repositories, to pick one to clone.
+    pub(crate) async fn hosting_repos(
+        self: &Arc<Self>,
+        p: ReposParams,
+        ctx: &Context,
+    ) -> Result<Value, RpcError> {
+        let token = self.reading_token().await?;
+        let http = HostHttp(self);
+        let found = GitHubClient::new(&http, Some(&token), &self.hosting.github)
+            .user_repos(p.query.as_deref(), p.page.unwrap_or(1))
+            .await
+            .map_err(|e| self.read_failed(&e, ctx))?;
+        serde_json::to_value(found).map_err(|_| RpcError::internal("hosting answer"))
     }
 
     pub(crate) async fn work_notifications(

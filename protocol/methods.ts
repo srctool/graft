@@ -145,6 +145,27 @@ export interface CloneParams {
 
 export type NoResult = null;
 
+export interface HostingReposParams {
+  /** Part of a repository's name; with it, `page` is ignored. */
+  query?: string;
+  page?: number;
+}
+
+export interface RepoChoice {
+  fullName: string;
+  description: string;
+  private: boolean;
+  cloneUrl: string;
+  sshUrl: string;
+}
+
+export interface HostingReposResult {
+  items: RepoChoice[];
+  next: number | null;
+  /** The search stopped before the account's last repository. */
+  truncated: boolean;
+}
+
 export interface CloneCancelParams {
   operation: string;
 }
@@ -2564,6 +2585,7 @@ export interface GraftMethods {
   "graft.hosting.account": { params: AccountParams; result: HostingAccount };
   "graft.hosting.signIn": { params: SignInParams; result: HostingAccount };
   "graft.hosting.signOut": { params: AccountParams; result: HostingAccount };
+  "graft.hosting.repos": { params: HostingReposParams; result: HostingReposResult };
   "graft.hosting.repo": { params: RootParams; result: HostingRepoResult };
   "graft.pulls.list": { params: ListParams; result: PullsPage };
   "graft.pulls.get": { params: NumberParams; result: PullDetailResult };
@@ -2788,6 +2810,7 @@ export const METHODS = [
   "graft.hosting.signIn",
   "graft.hosting.signOut",
   "graft.hosting.repo",
+  "graft.hosting.repos",
   "graft.pulls.list",
   "graft.pulls.get",
   "graft.pulls.commits",

@@ -86,3 +86,52 @@ test("a clone can be stopped, and leaves no folder", async ({ page }) => {
     await shell.close();
   }
 });
+
+test("Clone lists your repositories and a pick fills the address", async ({ page }) => {
+  const origin = makeRepo({ "a.txt": "one\n" });
+  const shell = await startShell(page, origin, {}, (host) => {
+    host.github.tokens.set("ghp_FakeTokenForTestsOnly", "octocat");
+    host.github.vault.set("github-token", "ghp_FakeTokenForTestsOnly");
+    host.github.routes.push({
+      needle: "/user/repos",
+      status: 200,
+      headers: {},
+      body: [
+        {
+          full_name: "octocat/hello",
+          description: "A greeting",
+          private: true,
+          clone_url: "https://github.com/octocat/hello.git",
+          ssh_url: "git@github.com:octocat/hello.git",
+        },
+      ],
+    });
+  });
+  const view = page.frameLocator("iframe[title=workbench]");
+  try {
+    await expect(view.getByRole("option", { name: /initial/ })).toBeVisible();
+    await shell.runCommand("srctool.graft.clone");
+    const dialog = view.getByRole("dialog", { name: "Clone a repository" });
+    await dialog.getByRole("button", { name: "Choose from GitHub" }).click();
+    await dialog.getByRole("button", { name: "octocat/hello" }).click();
+    await expect(dialog.getByLabel("Repository address")).toHaveValue("https://github.com/octocat/hello.git");
+    await expect(dialog.getByLabel("Folder", { exact: true })).toHaveValue(/\/hello$/);
+  } finally {
+    await shell.close();
+  }
+});
+
+test("Clone says to sign in when no one is", async ({ page }) => {
+  const origin = makeRepo({ "a.txt": "one\n" });
+  const shell = await startShell(page, origin);
+  const view = page.frameLocator("iframe[title=workbench]");
+  try {
+    await expect(view.getByRole("option", { name: /initial/ })).toBeVisible();
+    await shell.runCommand("srctool.graft.clone");
+    const dialog = view.getByRole("dialog", { name: "Clone a repository" });
+    await dialog.getByRole("button", { name: "Choose from GitHub" }).click();
+    await expect(dialog.locator(".setup-picker [role=status]")).toContainText(/sign/i);
+  } finally {
+    await shell.close();
+  }
+});

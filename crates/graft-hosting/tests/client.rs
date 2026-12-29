@@ -605,3 +605,54 @@ async fn an_issue_opened_and_a_page_of_commits() {
     assert!(commits.items[1].author.is_none());
     assert_eq!(commits.next, None);
 }
+
+fn user_repo(name: &str) -> Value {
+    json!({ "full_name": name, "description": null, "private": true,
+            "clone_url": format!("https://github.com/{name}.git"), "ssh_url": format!("git@github.com:{name}.git") })
+}
+
+#[tokio::test]
+async fn the_accounts_repositories_come_in_pages_and_a_search_reads_on() {
+    let next = [(
+        "link",
+        "<https://api.github.com/user/repos?page=2>; rel=\"next\"",
+    )];
+    let http = RecordedHttp::new()
+        .respond_with(200, &next, &json!([user_repo("o/alpha")]))
+        .respond_with(200, &next, &json!([user_repo("o/alpha")]))
+        .respond_json(200, &json!([user_repo("Org/Beta")]));
+    let state = GitHubState::default();
+    let client = GitHubClient::new(&http, Some(TOKEN), &state);
+
+    let first = client.user_repos(None, 1).await.unwrap();
+    assert_eq!(first.next, Some(2));
+    assert_eq!(first.items[0].ssh_url, "git@github.com:o/alpha.git");
+
+    let found = client.user_repos(Some("beta"), 1).await.unwrap();
+    assert_eq!(
+        found
+            .items
+            .iter()
+            .map(|r| r.full_name.as_str())
+            .collect::<Vec<_>>(),
+        ["Org/Beta"]
+    );
+    assert_eq!((found.next, found.truncated), (None, false));
+}
+
+#[tokio::test]
+async fn the_repository_list_says_when_github_limits_it() {
+    let http = RecordedHttp::new().respond_with(
+        403,
+        &[
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1766400000"),
+        ],
+        &json!({ "message": "API rate limit exceeded" }),
+    );
+    let state = GitHubState::default();
+    let client = GitHubClient::new(&http, Some(TOKEN), &state);
+
+    let error = client.user_repos(None, 1).await.unwrap_err();
+    assert!(matches!(error, HostError::RateLimited { .. }), "{error:?}");
+}
