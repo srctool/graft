@@ -1533,3 +1533,8 @@ pub struct InitChoices {
 pub struct CloneCancelParams {
     pub operation: String,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ReposParams {
+    pub roots: Vec<String>,
+}

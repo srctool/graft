@@ -9,6 +9,7 @@ What Wiki checks by hand on the release build. Each release's notes repeat its l
 - Clone (S9): clone a private repository over https and over ssh with a profile; watch it in Croft's job list, switch project meanwhile, and cancel one there; check no folder is left and that Croft asks before opening the new one.
 - Clone from GitHub (S9): pick a private repository with your own account, search for one by name, and check the wording when signed out.
 - A folder owned by another user (S9): open one on a shared drive, on each system you have; the dialog shows a command, and after running it the history loads.
+- Repositories (S9): with several projects open, including a private one and one that needs a password, fetch all and pull all; switch project meanwhile and come back; stop one run from Croft's job list.
 - New repository (S9): with no project open, and in a folder that is not a repository.
 
 ## v0.3.0 (S2b and S6 to S8)

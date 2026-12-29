@@ -26,6 +26,7 @@ import { projectsPage } from "@srctool/graft-projects/page";
 import { PullPanel } from "@srctool/graft-pull/page";
 import { pullsPage } from "@srctool/graft-pulls/page";
 import { reflogPage } from "@srctool/graft-reflog/page";
+import { reposPage } from "@srctool/graft-repos/page";
 import {
   blameUri,
   button,
@@ -450,6 +451,7 @@ export class Shell {
           issues: issuesPage,
           history: historyPage,
           reflog: reflogPage,
+          repos: reposPage,
           compare: comparePage,
           agents: agentsPage,
         }[page.kind](host, sidecar, root);

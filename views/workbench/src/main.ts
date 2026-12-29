@@ -30,6 +30,7 @@ import "@srctool/graft-pipelines/styles.css";
 import "@srctool/graft-pull/styles.css";
 import "@srctool/graft-stacks/styles.css";
 import "@srctool/graft-reflog/styles.css";
+import "@srctool/graft-repos/styles.css";
 import "@srctool/graft-work/styles.css";
 import "@srctool/graft-changes/styles.css";
 import "@srctool/graft-graph/styles.css";

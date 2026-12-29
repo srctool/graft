@@ -137,6 +137,9 @@
       "params": "RewriteExtractParams",
       "result": "RewriteExtracted"
     },
+    "graft.repos.overview": {"params": "ReposParams", "result": "ReposResult"},
+    "graft.repos.fetch": {"params": "ReposParams", "result": "ReposResult"},
+    "graft.repos.pull": {"params": "ReposParams", "result": "ReposResult"},
     "graft.projects.list": {
       "params": "ProjectsParams",
       "result": "ProjectsResult"
@@ -3030,6 +3033,10 @@
     "FileHistoryResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previousPath": {"type": ["string", "null"]}, "previousPathB64": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject", "status", "path", "previousPath"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
     "CloneParams": {"type": "object", "properties": {"url": {"type": "string"}, "folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"depth": {"type": "integer", "minimum": 0}, "singleBranch": {"type": "boolean"}, "submodules": {"type": "boolean"}, "blobless": {"type": "boolean"}}, "additionalProperties": false}, "operation": {"type": "string"}, "progressToken": {"type": ["string", "integer"]}}, "required": ["url", "folder"]},
     "NoResult": {"type": "null"},
+    "ReposParams": {"type": "object", "properties": {"roots": {"type": "array", "items": {"type": "string"}}}, "required": ["roots"]},
+    "ReposState": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}, "upstream": {"type": ["string", "null"]}, "ahead": {"type": "integer"}, "behind": {"type": "integer"}, "upstreamGone": {"type": "boolean"}, "changes": {"type": "integer"}, "operation": {"type": ["string", "null"]}}, "required": ["branch", "upstream", "ahead", "behind", "upstreamGone", "changes", "operation"]},
+    "ReposRow": {"type": "object", "properties": {"root": {"type": "string"}, "isRepo": {"type": "boolean"}, "state": {"$ref": "#/definitions/ReposState"}, "outcome": {"type": "string", "enum": ["fetched", "pulled", "upToDate", "skipped", "failed"]}, "reason": {"type": "string"}}, "required": ["root", "isRepo"]},
+    "ReposResult": {"type": "object", "properties": {"repos": {"type": "array", "items": {"$ref": "#/definitions/ReposRow"}}}, "required": ["repos"]},
     "HostingReposParams": {"type": "object", "properties": {"query": {"type": "string"}, "page": {"type": "integer"}}},
     "RepoChoice": {"type": "object", "properties": {"fullName": {"type": "string"}, "description": {"type": "string"}, "private": {"type": "boolean"}, "cloneUrl": {"type": "string"}, "sshUrl": {"type": "string"}}, "required": ["fullName", "description", "private", "cloneUrl", "sshUrl"]},
     "HostingReposResult": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/definitions/RepoChoice"}}, "next": {"type": ["integer", "null"]}, "truncated": {"type": "boolean"}}, "required": ["items", "next", "truncated"]},

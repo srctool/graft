@@ -40,6 +40,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
 use crate::error::{findings_json, guard_blocked, RpcError};
+use crate::repos::ReposAction;
 use crate::server::{Context, Server};
 use crate::wire::*;
 
@@ -436,6 +437,12 @@ impl Server {
             "graft.rewrite.restore" => self.rewrite_restore(parse(params)?, &ctx).await,
             "graft.rewrite.forget" => self.rewrite_forget(parse(params)?, &ctx).await,
             "graft.rewrite.extract" => self.rewrite_extract(parse(params)?, &ctx).await,
+            "graft.repos.overview" => {
+                self.repos(parse(params)?, ReposAction::Overview, &ctx)
+                    .await
+            }
+            "graft.repos.fetch" => self.repos(parse(params)?, ReposAction::Fetch, &ctx).await,
+            "graft.repos.pull" => self.repos(parse(params)?, ReposAction::Pull, &ctx).await,
             "graft.projects.list" => self.projects_list(parse(params)?, &ctx).await,
             "graft.projects.board" => self.projects_board(parse(params)?, &ctx).await,
             "graft.hosting.file" => self.hosting_file(parse(params)?, &ctx).await,

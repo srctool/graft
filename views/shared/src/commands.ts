@@ -36,6 +36,7 @@ const LISTS: Record<string, ListName> = {
   "srctool.graft.ci": "pipelines",
   "srctool.graft.stacks": "stacks",
   "srctool.graft.bisect": "bisect",
+  "srctool.graft.repositories": "repos",
 };
 
 export const COMMANDS = [

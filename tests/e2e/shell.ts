@@ -167,6 +167,12 @@ const shellPage = ({ views, openers }: Manifest) => {
     }
     if (id === undefined) return;
     if (method === "projects.active") return send(frame, { id, result: { project: (await window.sidecarCall("host.active")).result } });
+    if (method === "projects.list") {
+      return send(frame, { id, result: { projects: (await window.sidecarCall("host.projects")).result } });
+    }
+    if (method === "projects.roots") {
+      return send(frame, { id, result: { roots: ["croft://local/" + params.projectId + "/"] } });
+    }
     if (method === "events.subscribe") {
       await window.sidecarCall("host.subscribe", { topic: params.topic });
       frame.topics.add(params.topic);

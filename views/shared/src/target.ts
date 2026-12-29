@@ -243,6 +243,7 @@ export type ListName =
   | "pipelines"
   | "stacks"
   | "bisect"
+  | "repos"
   | "projects";
 
 /** The list a URI asks for, `croft://local/<id>/?pulls=open`, `?issues=open`, `?history=open`, `?reflog=open`, `?compare=open` or another list; `null` when it is something else. */
@@ -267,6 +268,7 @@ export function parseListUri(uri: string): ListName | null {
         "pipelines",
         "stacks",
         "bisect",
+        "repos",
         "projects",
       ] as const
     ).find((list) => url.searchParams.get(list) === "open") ?? null

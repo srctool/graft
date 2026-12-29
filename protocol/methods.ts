@@ -145,6 +145,34 @@ export interface CloneParams {
 
 export type NoResult = null;
 
+export interface ReposParams {
+  /** `croft://` roots, one for each repository. */
+  roots: string[];
+}
+
+export interface ReposState {
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  upstreamGone: boolean;
+  changes: number;
+  operation: string | null;
+}
+
+export interface ReposRow {
+  root: string;
+  isRepo: boolean;
+  state?: ReposState;
+  outcome?: "fetched" | "pulled" | "upToDate" | "skipped" | "failed";
+  /** Why it was skipped or failed. */
+  reason?: string;
+}
+
+export interface ReposResult {
+  repos: ReposRow[];
+}
+
 export interface HostingReposParams {
   /** Part of a repository's name; with it, `page` is ignored. */
   query?: string;
@@ -2442,6 +2470,9 @@ export interface GraftMethods {
   "graft.rewrite.restore": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.forget": { params: RewriteBackupParams; result: RewriteState };
   "graft.rewrite.extract": { params: RewriteExtractParams; result: RewriteExtracted };
+  "graft.repos.overview": { params: ReposParams; result: ReposResult };
+  "graft.repos.fetch": { params: ReposParams; result: ReposResult };
+  "graft.repos.pull": { params: ReposParams; result: ReposResult };
   "graft.projects.list": { params: ProjectsParams; result: ProjectsResult };
   "graft.projects.board": { params: BoardParams; result: Board };
   "graft.guardCheck": { params: GuardParams; result: GuardResult };
@@ -2667,6 +2698,9 @@ export const METHODS = [
   "graft.rewrite.forget",
   "graft.rewrite.extract",
   "graft.projects.list",
+  "graft.repos.overview",
+  "graft.repos.fetch",
+  "graft.repos.pull",
   "graft.projects.board",
   "graft.guardCheck",
   "graft.fetch",
