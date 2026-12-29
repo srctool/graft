@@ -709,6 +709,10 @@
       "params": "AccountParams",
       "result": "HostingAccount"
     },
+    "graft.hosting.repos": {
+      "params": "HostingReposParams",
+      "result": "HostingReposResult"
+    },
     "graft.hosting.repo": {
       "params": "RootParams",
       "result": "HostingRepoResult"
@@ -3026,6 +3030,9 @@
     "FileHistoryResult": {"type": "object", "properties": {"commits": {"type": "array", "items": {"type": "object", "properties": {"hash": {"type": "string"}, "author": {"type": "string"}, "email": {"type": "string"}, "time": {"type": "integer"}, "subject": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string"}, "pathB64": {"type": "string"}, "previousPath": {"type": ["string", "null"]}, "previousPathB64": {"type": "string"}}, "required": ["hash", "author", "email", "time", "subject", "status", "path", "previousPath"], "additionalProperties": false}}}, "required": ["commits"], "additionalProperties": false},
     "CloneParams": {"type": "object", "properties": {"url": {"type": "string"}, "folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"depth": {"type": "integer", "minimum": 0}, "singleBranch": {"type": "boolean"}, "submodules": {"type": "boolean"}, "blobless": {"type": "boolean"}}, "additionalProperties": false}, "operation": {"type": "string"}, "progressToken": {"type": ["string", "integer"]}}, "required": ["url", "folder"]},
     "NoResult": {"type": "null"},
+    "HostingReposParams": {"type": "object", "properties": {"query": {"type": "string"}, "page": {"type": "integer"}}},
+    "RepoChoice": {"type": "object", "properties": {"fullName": {"type": "string"}, "description": {"type": "string"}, "private": {"type": "boolean"}, "cloneUrl": {"type": "string"}, "sshUrl": {"type": "string"}}, "required": ["fullName", "description", "private", "cloneUrl", "sshUrl"]},
+    "HostingReposResult": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/definitions/RepoChoice"}}, "next": {"type": ["integer", "null"]}, "truncated": {"type": "boolean"}}, "required": ["items", "next", "truncated"]},
     "CloneCancelParams": {"type": "object", "properties": {"operation": {"type": "string"}}, "required": ["operation"]},
     "InitParams": {"type": "object", "properties": {"folder": {"type": "string"}, "profile": {"type": "string"}, "options": {"type": "object", "properties": {"branch": {"type": "string"}, "gitignore": {"type": "string"}, "readme": {"type": "boolean"}, "firstCommit": {"type": "boolean"}}, "additionalProperties": false}}, "required": ["folder"]},
     "FolderResult": {"type": "object", "properties": {"folder": {"type": "string"}}, "required": ["folder"], "additionalProperties": false},

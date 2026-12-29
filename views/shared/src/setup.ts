@@ -9,6 +9,7 @@
 import type { CloneDefaults } from "@srctool/graft-protocol";
 import { button, el } from "./dom.ts";
 import type { ViewHost } from "./host.ts";
+import { repoPicker } from "./repo-picker.ts";
 import type { Sidecar } from "./sidecar.ts";
 
 export interface SetupOptions {
@@ -95,6 +96,10 @@ export function openSetup(kind: "clone" | "init", options: SetupOptions): void {
     kind === "clone"
       ? [
           field("Repository address", url),
+          repoPicker(sidecar, (address) => {
+            url.value = address;
+            suggest();
+          }),
           field("Folder", folder),
           field("Profile", profile),
           shallow.row,

@@ -54,6 +54,38 @@ p.setup-status:empty,
 p.setup-problem:empty {
   display: none;
 }
+.setup-github,
+.setup-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setup-github > button {
+  align-self: flex-start;
+}
+.setup-picker[hidden] {
+  display: none;
+}
+.setup-search {
+  display: flex;
+  gap: 4px;
+}
+.setup-search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+}
+.setup-repos {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-repos button {
+  width: 100%;
+  text-align: left;
+}
 .setup-actions {
   display: flex;
   justify-content: flex-end;

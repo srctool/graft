@@ -202,6 +202,7 @@ pub const METHODS: &[&str] = &[
     "graft.hosting.signIn",
     "graft.hosting.signOut",
     "graft.hosting.repo",
+    "graft.hosting.repos",
     "graft.pulls.list",
     "graft.pulls.get",
     "graft.pulls.commits",
