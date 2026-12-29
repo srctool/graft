@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The commit panel is calmer: **Stash…** and a **⋯** menu above the changes, grouped as Changes, History and Repository. **Stage all** and **Unstage all** are on the file group headings, and Undo, Redo and Refresh are beside Pull and Fetch.
+
 ## 0.4.0 (2026-12-29)
 
 - **Blame and file history**: who last changed each line and every commit of a file, following renames, from a diff, a commit's files, the changed files or **Graft: Blame file** and **Graft: File history**.

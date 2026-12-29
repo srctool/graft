@@ -10,6 +10,7 @@ test("a setting is added, changed and removed, with its scope shown", async ({ p
   const host = await startShell(page, repo);
   try {
     const view = page.frameLocator("iframe[title=workbench]");
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Edit the git configuration" }).click();
     await view.getByRole("textbox", { name: "Key", exact: true }).fill("pull.rebase");
     await view.getByRole("textbox", { name: "Value", exact: true }).fill("true");
