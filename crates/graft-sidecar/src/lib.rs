@@ -8,6 +8,7 @@ mod agents;
 mod bisect;
 mod blame;
 mod changelists;
+mod clone;
 mod compare;
 mod config;
 mod conflict;
@@ -64,6 +65,9 @@ pub const METHODS: &[&str] = &[
     "graft.pull",
     "graft.push",
     "graft.branches",
+    "graft.clone",
+    "graft.clone.defaults",
+    "graft.init",
     "graft.profile.list",
     "graft.profile.save",
     "graft.profile.delete",

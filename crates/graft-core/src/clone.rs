@@ -217,9 +217,54 @@ pub fn clone(
         }
         None => runner.run(&command, folder, cancel),
     };
-    if let Err(error) = result {
+    let result = result
+        .map_err(CloneError::from)
+        .and_then(|_| forget_secret(runner, url, folder, options.submodules, cancel));
+    if result.is_err() {
         claim.undo();
-        return Err(error.into());
+    }
+    result
+}
+
+/// `url` without a password, or without a token written as the user name; `None` when it holds neither.
+pub fn without_secret(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
+    let (user, host) = authority.rsplit_once('@')?;
+    let name = user.split(':').next().unwrap_or(user);
+    let token = crate::oplog::redact(name) != name;
+    if !token && !user.contains(':') {
+        return None;
+    }
+    let kept = if token {
+        String::new()
+    } else {
+        format!("{name}@")
+    };
+    Some(format!(
+        "{scheme}://{kept}{host}{}",
+        &rest[authority.len()..]
+    ))
+}
+
+/// git writes the address into the repository's config as it was given. A password must not stay there
+/// (ADR-7); git has already handed it to the credential helper.
+fn forget_secret(
+    runner: &GitRunner,
+    url: &str,
+    folder: &Path,
+    submodules: bool,
+    cancel: &CancelToken,
+) -> Result<(), CloneError> {
+    let Some(plain) = without_secret(url) else {
+        return Ok(());
+    };
+    let set = GitCommand::write(["remote", "set-url", "origin", &plain]);
+    runner.run(&set, folder, cancel)?;
+    if submodules {
+        // Relative submodule addresses were made from the one with the password.
+        let sync = GitCommand::write(["submodule", "--quiet", "sync", "--recursive"]);
+        runner.run(&sync, folder, cancel)?;
     }
     Ok(())
 }
@@ -306,7 +351,20 @@ pub fn init(
 
 #[cfg(test)]
 mod tests {
-    use super::allowed_url;
+    use super::{allowed_url, without_secret};
+
+    #[test]
+    fn a_password_or_token_is_taken_out_of_an_address() {
+        let plain = |url| without_secret(url);
+        assert_eq!(
+            plain("https://me:pw@host.invalid/a@b.git").as_deref(),
+            Some("https://me@host.invalid/a@b.git")
+        );
+        let token = format!("https://ghp_{}@host.invalid/a", "x".repeat(30));
+        assert_eq!(plain(&token).as_deref(), Some("https://host.invalid/a"));
+        assert_eq!(plain("ssh://git@host.invalid/a"), None);
+        assert_eq!(plain("git@host.invalid:a/b"), None);
+    }
 
     #[test]
     fn only_plain_transports_are_cloned_from() {

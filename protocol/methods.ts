@@ -131,6 +131,35 @@ export interface FileResult {
   size: number;
 }
 
+export interface CloneParams {
+  url: string;
+  /** A full path, or one under `~/`. It does not exist yet, or is empty. */
+  folder: string;
+  profile?: string;
+  options?: { depth?: number; singleBranch?: boolean; submodules?: boolean; blobless?: boolean };
+  /** Progress arrives as `$/progress` with the same value as a `fetch`'s. */
+  progressToken?: string | number;
+}
+
+export interface InitParams {
+  /** A full path, one under `~/`, or a `croft://` folder. */
+  folder: string;
+  profile?: string;
+  options?: { branch?: string; gitignore?: string; readme?: boolean; firstCommit?: boolean };
+}
+
+/** Where the repository now is, as a path on this machine. */
+export interface FolderResult {
+  folder: string;
+}
+
+export type CloneDefaultsParams = Record<string, never>;
+
+export interface CloneDefaults {
+  profiles: { id: string; name: string; cloneFolder: string }[];
+  gitignores: string[];
+}
+
 export interface BlameParams extends PathRef {
   root: Root;
   /** The commit to blame; the file on disk when absent. */
@@ -1119,6 +1148,7 @@ export interface ProfileInput {
   signing?: SigningFormat;
   signingKey?: string;
   sshKey?: string;
+  cloneFolder?: string;
   rules?: ProfileRule[];
 }
 
@@ -1131,6 +1161,7 @@ export interface Profile {
   signing: SigningFormat;
   signingKey: string;
   sshKey: string;
+  cloneFolder: string;
   rules: ProfileRule[];
 }
 
@@ -2435,6 +2466,9 @@ export interface GraftMethods {
   "graft.shelf.undelete": { params: ShelfParams; result: EmptyResult };
   "graft.shelf.export": { params: ShelfParams; result: ShelfExportResult };
   "graft.shelf.import": { params: ShelfImportParams; result: ShelfIdResult };
+  "graft.clone": { params: CloneParams; result: FolderResult };
+  "graft.clone.defaults": { params: CloneDefaultsParams; result: CloneDefaults };
+  "graft.init": { params: InitParams; result: FolderResult };
   "graft.profile.list": { params: RootParams; result: ProfileState };
   "graft.profile.save": { params: ProfileSaveParams; result: ProfileState };
   "graft.profile.delete": { params: ProfileParams; result: ProfileState };
@@ -2608,6 +2642,9 @@ export const METHODS = [
   "graft.pull",
   "graft.push",
   "graft.branches",
+  "graft.clone",
+  "graft.clone.defaults",
+  "graft.init",
   "graft.profile.list",
   "graft.profile.save",
   "graft.profile.delete",

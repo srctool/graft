@@ -168,7 +168,7 @@ pub(crate) fn ids(list: &[String]) -> Result<HashSet<DiffId>, RpcError> {
         .collect()
 }
 
-fn progress_json(p: &Progress) -> Value {
+pub(crate) fn progress_json(p: &Progress) -> Value {
     json!({
         "phase": p.phase,
         "remote": p.remote,
@@ -285,6 +285,9 @@ impl Server {
             "graft.stash.restore" => self.stash_restore(parse(params)?, &ctx).await,
             "graft.stash.branch" => self.stash_branch(parse(params)?, &ctx).await,
             "graft.stash.rename" => self.stash_rename(parse(params)?, &ctx).await,
+            "graft.clone" => self.clone_repository(parse(params)?, &ctx).await,
+            "graft.clone.defaults" => self.clone_defaults().await,
+            "graft.init" => self.init_repository(parse(params)?, &ctx).await,
             "graft.profile.list" => self.profile_list(parse(params)?, &ctx).await,
             "graft.profile.save" => self.profile_save(parse(params)?, &ctx).await,
             "graft.profile.delete" => self.profile_delete(parse(params)?, &ctx).await,
