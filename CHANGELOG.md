@@ -2,9 +2,20 @@
 
 ## Unreleased
 
+## 0.5.0 (2026-12-30)
+
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.
 - The commit panel is calmer: **Stash…** and a **⋯** menu above the changes, grouped as Changes, History and Repository. **Stage all** and **Unstage all** are on the file group headings, and Undo, Redo and Refresh are beside Pull and Fetch.
 - The history list has columns: branch and tag names, graph, commit message, author, date and SHA, with a header. A wide graph no longer pushes the messages away, and a row shows its names and message in full on hover.
+
+**Not yet tried in a real Croft**: all of the above was tested against a stand-in for Croft. To check by hand:
+
+- Columns: in a repository with several branches, tags and merges, check the columns line up with their headings, at a wide and a narrow window; hover a long branch name.
+- Commit panel: open every entry of the **⋯** menu once; press **Escape** and click outside to close it; **Stage all** and **Unstage all** with a submodule changed.
+- Top bar: Undo, Redo and Refresh beside Fetch, in light and dark.
+- Filter: turn on **Hide remotes**, close the row, and see **Filter (1)**.
+- Commit box: **Commit** and **Commit and Push** share a row, with the hint under them.
+- The blame, clone and Repositories checks listed under 0.4.0 are also still open.
 
 ## 0.4.0 (2026-12-29)
 
