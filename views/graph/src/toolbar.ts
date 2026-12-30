@@ -129,15 +129,34 @@ export function mountToolbar(
   });
   open.setAttribute("aria-expanded", "false");
 
+  const filters = el("div", { class: "filters", attrs: { role: "group", "aria-label": "Filters" } }, [
+    scope,
+    check("Hide remotes", "hideRemotes"),
+    check("First parent", "firstParent"),
+    open,
+  ]);
+  filters.hidden = true;
+  const filter = button("Filter", "Filter", () => {
+    filters.hidden = !filters.hidden;
+    if (filters.hidden) {
+      list.hidden = true;
+      open.setAttribute("aria-expanded", "false");
+    }
+    filter.setAttribute("aria-expanded", String(!filters.hidden));
+  });
+  filter.setAttribute("aria-expanded", "false");
   host.replaceChildren(
-    el("div", { class: "find" }, [kind, query, type, previous, next, count]),
-    el("div", { class: "filters" }, [
-      scope,
-      check("Hide remotes", "hideRemotes"),
-      check("First parent", "firstParent"),
-      open,
+    el("div", { class: "find" }, [
+      kind,
+      query,
+      type,
+      previous,
+      next,
+      count,
+      filter,
       ...(compare ? [button("Compare…", "Compare branches", compare)] : []),
     ]),
+    filters,
     list,
   );
 
@@ -147,6 +166,10 @@ export function mountToolbar(
     drawn = { filters: state.filters, search: state.search };
     scope.value = state.filters.currentOnly ? "current" : "all";
     scope.disabled = state.filters.solo.length > 0;
+    // A filter that is on shows on the button, since the row that holds it may be closed.
+    const { currentOnly, hideRemotes, firstParent, solo, hidden } = state.filters;
+    const on = [currentOnly, hideRemotes, firstParent, solo.length > 0, hidden.length > 0].filter(Boolean).length;
+    filter.textContent = on ? `Filter (${on})` : "Filter";
     count.textContent = searchText(state.search);
     const none = !state.search || state.search.indices.length === 0;
     previous.disabled = none;

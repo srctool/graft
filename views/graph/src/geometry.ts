@@ -80,6 +80,7 @@ export interface Columns {
 const AUTHOR_W = 118;
 const DATE_W = 82;
 const HASH_W = 70;
+const GRAPH_MIN = 48;
 /** The message keeps this much before another column is added beside it. */
 const MESSAGE_MIN = 240;
 
@@ -89,7 +90,11 @@ const MESSAGE_MIN = 240;
  */
 export function columnsOf(width: number, lanes: number): Columns {
   const refs = { x: 0, w: Math.min(220, Math.max(90, Math.round(width * 0.2))) };
-  const graph = { x: refs.w, w: Math.min(graphWidth(lanes), Math.max(64, Math.round(width * 0.18))) };
+  // Never so narrow that the column's heading is cut.
+  const graph = {
+    x: refs.w,
+    w: Math.min(Math.max(GRAPH_MIN, graphWidth(lanes)), Math.max(64, Math.round(width * 0.18))),
+  };
   const rest = width - refs.w - graph.w;
   const hasDate = rest - DATE_W >= MESSAGE_MIN;
   const hasAuthor = hasDate && rest - DATE_W - AUTHOR_W >= MESSAGE_MIN;

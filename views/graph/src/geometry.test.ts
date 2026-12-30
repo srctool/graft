@@ -78,3 +78,7 @@ test("a narrow list drops the hash, then the author, then the date, and keeps ro
   assert.equal(columnsOf(360, 3).refs.w, 90, "the branch column keeps a readable width");
   assert.equal(columnsOf(2000, 3).refs.w, 220);
 });
+
+test("a graph of one lane is still wide enough for its column's heading", () => {
+  assert.equal(columnsOf(900, 1).graph.w, 48);
+});

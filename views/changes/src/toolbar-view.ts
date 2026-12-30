@@ -12,14 +12,23 @@ export function mountToolbar(host: HTMLElement, store: ToolbarStore): () => void
     attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": "Branch" },
   });
   const counts = el("span", { class: "counts", attrs: { "aria-label": "Ahead and behind" } });
-  const pull = el("button", { attrs: { type: "button" }, text: "Pull" });
+  /** A button with a mark before its word; the word is what it is called and what changes while it runs. */
+  const marked = (mark: string, word: string) => {
+    const label = el("span", { text: word });
+    const node = el("button", { class: "marked", attrs: { type: "button" } }, [
+      el("span", { class: "mark", text: mark, attrs: { "aria-hidden": "true" } }),
+      label,
+    ]);
+    return { node, label };
+  };
+  const { node: pull, label: pullLabel } = marked("↓", "Pull");
   const pullMore = el("button", {
     class: "more",
     attrs: { type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Pull options" },
     text: "▾",
   });
-  const push = el("button", { attrs: { type: "button" }, text: "Push" });
-  const fetchButton = el("button", { attrs: { type: "button" }, text: "Fetch" });
+  const { node: push, label: pushLabel } = marked("↑", "Push");
+  const { node: fetchButton, label: fetchLabel } = marked("⇣", "Fetch");
   const pullMenu = el("div", { class: "menu", attrs: { role: "menu", "aria-label": "Pull with" } });
   pullMenu.hidden = true;
   for (const { mode, label } of PULL_MODES) {
@@ -162,10 +171,10 @@ export function mountToolbar(host: HTMLElement, store: ToolbarStore): () => void
     push.disabled = !idle || !snap?.branch;
     fetchButton.disabled = !idle;
     pull.title = snap?.branch && !snap.upstream ? "This branch has no upstream to pull from." : "";
-    push.textContent = snap?.branch && !snap.upstream ? "Publish" : "Push";
-    pull.textContent = s.busy === "pull" ? "Pulling…" : "Pull";
-    if (s.busy === "push") push.textContent = "Pushing…";
-    fetchButton.textContent = s.busy === "fetch" ? "Fetching…" : "Fetch";
+    pushLabel.textContent = snap?.branch && !snap.upstream ? "Publish" : "Push";
+    pullLabel.textContent = s.busy === "pull" ? "Pulling…" : "Pull";
+    if (s.busy === "push") pushLabel.textContent = "Pushing…";
+    fetchLabel.textContent = s.busy === "fetch" ? "Fetching…" : "Fetch";
 
     popup.hidden = !s.popup;
     if (s.popup) {

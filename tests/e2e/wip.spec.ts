@@ -13,7 +13,7 @@ test("the right panel follows the selection, and the WIP row goes with the chang
     const view = page.frameLocator("iframe[title=workbench]");
     const changes = view.getByRole("complementary", { name: "Changes" });
     const details = view.getByRole("complementary", { name: "Commit details" });
-    const wip = view.getByRole("button", { name: "// WIP (1 file)" });
+    const wip = view.getByRole("button", { name: "Uncommitted changes (1 file)" });
     const commits = view.getByRole("listbox", { name: "Commits" });
 
     // A project opens with the working tree selected.
