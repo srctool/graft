@@ -13,6 +13,7 @@ test("the changes are saved as a patch, and the patch is previewed and applied",
   const host = await startShell(page, repo);
   try {
     const view = page.frameLocator("iframe[title=workbench]");
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Make or apply a patch" }).click();
     await view.getByRole("button", { name: "Save all changes as a patch file" }).click();
     await expect(view.getByText("Written to changes.patch.")).toBeVisible();

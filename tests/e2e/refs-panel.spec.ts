@@ -91,6 +91,8 @@ test("solo and hide from the panel narrow the history, its list agrees, and eith
     await expect(onSide).toHaveCount(0);
     await expect(side).toContainText("hidden");
 
+    await workbench.getByRole("button", { name: "Filter", exact: true }).click();
+
     await workbench.getByRole("button", { name: "Solo or hide branches" }).click();
     await expect(workbench.getByRole("button", { name: "Hide side" })).toHaveAttribute("aria-pressed", "true");
     await workbench.getByRole("button", { name: "Show every branch" }).click();

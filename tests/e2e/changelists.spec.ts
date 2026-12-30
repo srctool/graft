@@ -15,6 +15,8 @@ test("changelists group the changes, and one list commits on its own", async ({ 
     const view = page.frameLocator("iframe[title=changes]");
     const option = (name: RegExp) => view.getByRole("option", { name });
 
+    await view.getByRole("button", { name: "More actions" }).click();
+
     await view.getByRole("button", { name: "Changelists", exact: true }).click();
     await expect(view.getByRole("group", { name: /^Default 2/ })).toBeVisible();
 
@@ -39,9 +41,11 @@ test("changelists group the changes, and one list commits on its own", async ({ 
     await view.getByRole("button", { name: "Discard them", exact: true }).click();
     await expect.poll(() => repo.git("status", "--porcelain")).toBe("");
 
+    await view.getByRole("button", { name: "More actions" }).click();
+
     await view.getByRole("button", { name: "Changelists", exact: true }).click();
     await view.getByRole("button", { name: "Leave unstaged", exact: true }).click();
-    await expect(view.getByRole("button", { name: "Stage all changes", exact: true })).toBeVisible();
+    await expect(view.getByRole("button", { name: "New changelist", exact: true })).toBeHidden();
   } finally {
     await host.close();
   }

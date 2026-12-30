@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   CHUNK,
   chunksFor,
+  columnsOf,
   graphWidth,
   LANE_W,
   MAX_LANES,
@@ -46,4 +47,38 @@ test("scrolling to a row moves only when it is out of view", () => {
   assert.equal(scrollToShow(2, 0, 240), 0);
   assert.equal(scrollToShow(12, 0, 240), 12 * ROW_H + ROW_H - 240);
   assert.equal(scrollToShow(1, 5 * ROW_H, 240), ROW_H);
+});
+
+test("branches, graph, message, author, date and hash each have their own column, left to right", () => {
+  const c = columnsOf(900, 3);
+  assert.deepEqual(c.refs, { x: 0, w: 180 });
+  assert.deepEqual(c.graph, { x: 180, w: graphWidth(3) });
+  assert.equal(c.message.x, c.graph.x + c.graph.w);
+  assert.ok(c.author && c.date && c.hash);
+  assert.equal(c.message.x + c.message.w, c.author.x);
+  assert.equal(c.author.x + c.author.w, c.date.x);
+  assert.equal(c.date.x + c.date.w, c.hash.x);
+  assert.equal(c.hash.x + c.hash.w, 900);
+});
+
+test("a graph with many lanes is cut off, so the message doesn't move far to the right", () => {
+  assert.equal(columnsOf(900, 40).graph.w, 162);
+  assert.equal(columnsOf(300, 40).graph.w, 64);
+});
+
+test("a narrow list drops the hash, then the author, then the date, and keeps room for the message", () => {
+  const has = (width: number) => {
+    const c = columnsOf(width, 3);
+    return [c.date !== null, c.author !== null, c.hash !== null];
+  };
+  assert.deepEqual(has(900), [true, true, true]);
+  assert.deepEqual(has(640), [true, true, false]);
+  assert.deepEqual(has(520), [true, false, false]);
+  assert.deepEqual(has(360), [false, false, false]);
+  assert.equal(columnsOf(360, 3).refs.w, 90, "the branch column keeps a readable width");
+  assert.equal(columnsOf(2000, 3).refs.w, 220);
+});
+
+test("a graph of one lane is still wide enough for its column's heading", () => {
+  assert.equal(columnsOf(900, 1).graph.w, 48);
 });

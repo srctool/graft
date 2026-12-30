@@ -14,6 +14,7 @@ import { button, el } from "@srctool/graft-shared";
 import type { Actions } from "./actions.ts";
 import { draw, readTheme } from "./draw.ts";
 import {
+  chipsOf,
   countsText,
   fileLabel,
   personText,
@@ -23,9 +24,18 @@ import {
   statusLetter,
   timeOf,
 } from "./format.ts";
-import { ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
+import { columnsOf, laneX, ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
 import { filterOf, type GraphStore, type Problem, type State } from "./store.ts";
 import { mountToolbar } from "./toolbar.ts";
+
+const HEADINGS = {
+  refs: "Branch / tag",
+  graph: "Graph",
+  message: "Commit message",
+  author: "Author",
+  date: "Date",
+  hash: "SHA",
+} as const;
 
 /** The working tree's changes, for the row above the history. */
 export interface Wip {
@@ -94,15 +104,26 @@ export function mountGraph(
   const showWip = () => {
     const files = hooks.wip?.files() ?? 0;
     wip.hidden = files === 0;
-    wip.textContent = `// WIP (${files} ${files === 1 ? "file" : "files"})`;
+    wip.textContent = `Uncommitted changes (${files} ${files === 1 ? "file" : "files"})`;
     wip.setAttribute("aria-pressed", String(store.state.selected === null));
   };
   const selectWip = () => void store.select(null);
   wip.addEventListener("click", selectWip);
+  // The column names, for the eyes only: a row's label already says what each part is.
+  const headings = (["refs", "graph", "message", "author", "date", "hash"] as const).map((key) => ({
+    key,
+    node: el("span", { class: `col-${key}`, text: HEADINGS[key] }),
+  }));
+  const header = el(
+    "div",
+    { class: "history-head", attrs: { "aria-hidden": "true" } },
+    headings.map((h) => h.node),
+  );
   const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [
     bar,
     banner,
     status,
+    header,
     wip,
     viewport,
   ]);
@@ -143,6 +164,7 @@ export function mountGraph(
   function render(): void {
     const state = store.state;
     showWip();
+    placeColumns(state);
     renderStatus(state);
     announce(state);
     spacer.style.height = `${state.total * ROW_H}px`;
@@ -177,6 +199,9 @@ export function mountGraph(
           options.set(i, node);
         }
         const label = rowLabel(row, state.pulls, state.checks.get(row.hash));
+        // What the columns cut short is read in full on hover.
+        const refs = chipsOf(row.refs, state.pulls).map((c) => c.text);
+        node.title = [refs.join(", "), row.subject].filter(Boolean).join("\n");
         if (node.getAttribute("aria-label") !== label) {
           node.setAttribute("aria-label", label);
           node.textContent = label;
@@ -209,6 +234,21 @@ export function mountGraph(
       shownDetails = state.details;
       renderDetails(state);
     }
+  }
+
+  function placeColumns(state: State): void {
+    const columns = columnsOf(cssW, state.widest);
+    for (const { key, node } of headings) {
+      const span = columns[key];
+      node.hidden = span === null;
+      if (!span) continue;
+      node.style.left = `${span.x}px`;
+      node.style.width = `${span.w}px`;
+    }
+    header.hidden = state.total === 0;
+    // The working tree's row lines up with the first lane and the messages.
+    wip.style.setProperty("--wip-ring", `${columns.graph.x + laneX(0) - 6}px`);
+    wip.style.setProperty("--wip-text", `${columns.message.x + 8}px`);
   }
 
   function renderStatus(state: State): void {

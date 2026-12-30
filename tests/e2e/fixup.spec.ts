@@ -20,6 +20,7 @@ test("absorb shows where each hunk would go, then puts it there", async ({ page 
   const host = await startShell(page, repo);
   try {
     const changes = page.frameLocator("iframe[title=workbench]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "Fixup and absorb" }).click();
     await changes.getByRole("button", { name: "Preview where each staged hunk would go" }).click();
     const preview = changes.getByRole("list", { name: "Absorb preview" });

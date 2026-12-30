@@ -141,6 +141,10 @@ export class ProjectPanel {
       }),
     );
     this.#stop.push(mountToolbar(bar, this.toolbar));
+    // Undo, Redo and Refresh sit with Pull and Fetch; the changes list fills them.
+    const quick = document.createElement("span");
+    quick.className = "quick";
+    if (!this.#companion) bar.querySelector(".toolbar-row")?.append(quick);
     this.#stop.push(mountOperation(operation, this.#sidecar, this.root, this.toolbar, () => void this.store.load()));
     this.#stop.push(
       mountBranchPull(pull, this.branchPull, ({ number }) => {
@@ -179,6 +183,7 @@ export class ProjectPanel {
         this.#companion,
         (row, what) => this.openPast(row, what),
         () => this.create(),
+        this.#companion ? undefined : quick,
       ),
     );
     // What was typed for a list is kept when the panel is put away.

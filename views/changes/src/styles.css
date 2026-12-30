@@ -708,3 +708,96 @@ button:focus-visible,
   flex-basis: 100%;
   opacity: 0.75;
 }
+
+/* One button stands out: Commit. The bars above have no outlines until pointed at. */
+.changes .toolbar button,
+.changes .toolbar-row > button,
+.changes .quick button,
+.changes .section-head button,
+.changes .commit-row .commit-push {
+  border-color: transparent;
+}
+.changes .toolbar button:hover:not(:disabled),
+.changes .toolbar-row > button:hover:not(:disabled),
+.changes .quick button:hover:not(:disabled),
+.changes .section-head button:hover:not(:disabled),
+.changes .commit-row .commit-push:hover:not(:disabled) {
+  background: var(--g-active);
+}
+.changes .syncbar button.marked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The two commit buttons share a row, and the reason they are off sits under them. */
+.changes .commit-row {
+  flex-wrap: wrap;
+}
+.changes .commit-row button {
+  flex: 1;
+  white-space: nowrap;
+}
+.changes .commit-row .why {
+  flex-basis: 100%;
+}
+/* The buttons above the list, and the menu that holds the rest. */
+.changes .toolbar {
+  position: relative;
+}
+.changes .toolbar .more {
+  margin-left: auto;
+}
+.changes .more-menu {
+  position: absolute;
+  top: 100%;
+  right: 4px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.changes .more-menu[hidden] {
+  display: none;
+}
+.changes .more-group {
+  display: flex;
+  flex-direction: column;
+}
+.changes .more-group + .more-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--g-line);
+}
+.changes .more-title {
+  padding: 2px 8px;
+  color: var(--g-dim);
+  font-size: 11px;
+}
+.changes .toolbar .more-group button {
+  border: 0;
+  text-align: left;
+}
+.changes .more-group button:hover:not(:disabled) {
+  background: var(--g-active);
+}
+.changes .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.changes .section-head button {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.quick {
+  display: inline-flex;
+  gap: 4px;
+}

@@ -28,6 +28,8 @@ export function mountChanges(
   trace?: (row: Row, what: "blame" | "history") => void,
   /** Makes a repository in this folder, which is not one. */
   create?: () => void,
+  /** Where Undo, Redo and Refresh go: the top bar. Without it they head the list's own buttons. */
+  quick?: HTMLElement,
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -42,9 +44,22 @@ export function mountChanges(
 
   // The toolbar's buttons are made once and only enabled or disabled: a click that lands while the list reloads
   // (the window gaining focus triggers one) would be lost if the button under the pointer were replaced.
-  const refresh = button("Refresh", "Refresh changes", () => void store.load());
-  const stageAll = button("Stage all", "Stage all changes", () => void store.all("unstaged"));
-  const unstageAll = button("Unstage all", "Unstage all changes", () => void store.all("staged"));
+  const refresh = button("⟳", "Refresh changes", () => void store.load());
+  refresh.title = "Refresh changes";
+  /** Stage all and Unstage all sit on their group's heading, made once like the buttons above the list. */
+  const headingButtons = new Map<string, HTMLButtonElement>();
+  const allButton = (section: "staged" | "unstaged", group: Group) => {
+    const key = `${section} ${group.key}`;
+    let b = headingButtons.get(key);
+    if (!b) {
+      const word = section === "unstaged" ? "Stage all" : "Unstage all";
+      const where = group.root === "" ? "" : ` in ${group.root}`;
+      b = button(word, `${word} changes${where}`, () => void store.all(section, group.key));
+      headingButtons.set(key, b);
+    }
+    b.disabled = store.state.busy;
+    return b;
+  };
   const mode = button("Changelists", "Changelists", () => {
     if (!store.state.lists?.enabled) void store.setMode(true);
     else askMode();
@@ -138,8 +153,8 @@ export function mountChanges(
       run();
     }
   });
-  const undo = button("Undo", "Undo", () => void store.history("undo"));
-  const redo = button("Redo", "Redo", () => void store.history("redo"));
+  const undo = button("↶", "Undo", () => void store.history("undo"));
+  const redo = button("↷", "Redo", () => void store.history("redo"));
   // Mod+Z and Mod+Shift+Z, unless a text field has the keyboard: there they undo typing.
   const shortcuts = (event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
@@ -149,34 +164,49 @@ export function mountChanges(
     void store.history(event.shiftKey ? "redo" : "undo");
   };
   host.ownerDocument.addEventListener("keydown", shortcuts);
-  toolbar.append(
-    ...(companion
-      ? [stash, shelve, mode, newList]
-      : [
-          undo,
-          redo,
-          edit,
-          manage,
-          stash,
-          shelve,
-          fixup,
-          patches,
-          config,
-          rewrite,
-          worktrees,
-          submodules,
-          profile,
-          ssh,
-          clean,
-          refresh,
-          stageAll,
-          unstageAll,
-          mode,
-          newList,
-          button("Local history", "Local history", history),
-          button("Reflog", "Reflog", reflog),
-        ]),
-  );
+  // Everything that is not used all the time sits in one menu, named by what it works on.
+  const menu = el("div", { class: "more-menu", attrs: { role: "group", "aria-label": "More actions" } });
+  menu.hidden = true;
+  const more = button("⋯", "More actions", () => showMenu(Boolean(menu.hidden)));
+  more.className = "more";
+  more.title = "More actions";
+  more.setAttribute("aria-expanded", "false");
+  const showMenu = (show: boolean) => {
+    menu.hidden = !show;
+    more.setAttribute("aria-expanded", String(show));
+  };
+  const menuGroup = (title: string, buttons: HTMLElement[]) =>
+    el("div", { class: "more-group", attrs: { role: "group", "aria-label": title } }, [
+      el("span", { class: "more-title", text: title, attrs: { "aria-hidden": "true" } }),
+      ...buttons,
+    ]);
+  // A choice closes the menu; its own handler has run by then.
+  menu.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("button")) showMenu(false);
+  });
+  const outside = (event: Event) => {
+    if (!menu.hidden && !menu.contains(event.target as Node) && event.target !== more) showMenu(false);
+  };
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || menu.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showMenu(false);
+    more.focus();
+  };
+  host.ownerDocument.addEventListener("pointerdown", outside);
+  // The whole view listens: WebKit leaves the focus where it was when a button is clicked.
+  host.ownerDocument.addEventListener("keydown", closeOnEscape);
+  if (companion) toolbar.append(stash, shelve, mode, newList);
+  else {
+    menu.append(
+      menuGroup("Changes", [shelve, mode, button("Local history", "Local history", history), patches, edit, clean]),
+      menuGroup("History", [fixup, rewrite, button("Reflog", "Reflog", reflog)]),
+      menuGroup("Repository", [manage, worktrees, submodules, config, profile, ssh]),
+    );
+    if (quick) quick.replaceChildren(undo, redo, refresh);
+    toolbar.append(...(quick ? [] : [undo, redo, refresh]), stash, newList, more, menu);
+  }
   /** The row "Discard" asks about. */
   let asking: string | null = null;
   const ask = (row: Row | null) => {
@@ -474,8 +504,18 @@ export function mountChanges(
     return node;
   }
 
-  function section(title: string, id: string, rows: Row[], all: Row[], active: string | null): HTMLElement {
-    const heading = el("div", { class: "section-head", text: `${title} ${rows.length}`, attrs: { id } });
+  function section(
+    title: string,
+    id: string,
+    rows: Row[],
+    all: Row[],
+    active: string | null,
+    act: HTMLElement | null,
+  ): HTMLElement {
+    const heading = el("div", { class: "section-head" }, [
+      el("span", { text: `${title} ${rows.length}`, attrs: { id } }),
+      ...(act ? [act] : []),
+    ]);
     const children = rows.map((row) => rowNode(row, all.indexOf(row), row.key === active));
     return el(
       "div",
@@ -523,6 +563,10 @@ export function mountChanges(
     ]);
   }
 
+  /** The companion keeps its headings bare, and a group with nothing to tick has no button. */
+  const allOf = (section: "staged" | "unstaged", group: Group) =>
+    !companion && group[section].some((r) => r.canToggle) ? allButton(section, group) : null;
+
   function groupNode(group: Group, index: number, many: boolean, state: State): HTMLElement[] {
     const nodes: HTMLElement[] = [];
     if (many)
@@ -542,18 +586,17 @@ export function mountChanges(
     }
     if (group.lists) return [...nodes, ...group.lists.map((s) => listNode(s, index, state))];
     if (group.staged.length > 0)
-      nodes.push(section("Staged", `staged-${index}`, group.staged, state.rows, state.cursor));
+      nodes.push(section("Staged", `staged-${index}`, group.staged, state.rows, state.cursor, allOf("staged", group)));
     if (group.unstaged.length > 0)
-      nodes.push(section("Unstaged", `unstaged-${index}`, group.unstaged, state.rows, state.cursor));
+      nodes.push(
+        section("Unstaged", `unstaged-${index}`, group.unstaged, state.rows, state.cursor, allOf("unstaged", group)),
+      );
     return nodes;
   }
 
   function render(state: State): void {
-    const hasStaged = state.groups.some((g) => g.staged.length > 0);
-    const hasUnstaged = state.groups.some((g) => g.unstaged.some((r) => r.canToggle));
     refresh.disabled = state.busy;
-    stageAll.disabled = state.busy || !hasUnstaged;
-    unstageAll.disabled = state.busy || !hasStaged;
+    for (const b of headingButtons.values()) b.disabled = state.busy;
     for (const [node, name, word] of [
       [undo, state.undo, "Undo"],
       [redo, state.redo, "Redo"],
@@ -568,8 +611,6 @@ export function mountChanges(
     mode.disabled = state.busy || state.phase !== "ready";
     newList.disabled = state.busy;
     newList.hidden = !listed;
-    stageAll.hidden = listed;
-    unstageAll.hidden = listed;
 
     if (shownError !== state.actionError) {
       shownError = state.actionError;
@@ -647,6 +688,8 @@ export function mountChanges(
   const unsubscribe = store.subscribe(render);
   return () => {
     host.ownerDocument.removeEventListener("keydown", shortcuts);
+    host.ownerDocument.removeEventListener("pointerdown", outside);
+    host.ownerDocument.removeEventListener("keydown", closeOnEscape);
     unsubscribe();
   };
 }

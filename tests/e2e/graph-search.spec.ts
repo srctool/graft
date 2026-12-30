@@ -28,6 +28,8 @@ test("search steps through matches, and the filters and solo narrow the history"
     await search.press("Enter");
     await expect(view.locator(".found")).toHaveText("2 of 2");
 
+    await view.getByRole("button", { name: "Filter", exact: true }).click();
+
     await view.getByRole("combobox", { name: "Branches shown" }).selectOption("current");
     await expect(rows).toHaveCount(2);
     await expect(view.locator(".found")).toHaveText("1 of 1");
