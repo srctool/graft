@@ -31,9 +31,32 @@ export interface Actions {
 
 export function commitActions(sidecar: Sidecar, root: Root, bisecting: () => void = () => {}): Actions {
   const bar = el("div", { class: "actions", attrs: { role: "group", "aria-label": "Commit actions" } });
+  const toggle = button("Actions ⋯", "Commit actions", () => setOpen(Boolean(bar.hidden)));
+  toggle.setAttribute("aria-haspopup", "true");
+  const menu = el("div", { class: "actions-menu" }, [toggle, bar]);
   const form = el("div", { class: "reset-form" });
   const status = el("p", { class: "hint", attrs: { role: "status", "aria-live": "polite" } });
-  const node = el("section", { class: "block commit-actions" }, [bar, form, status]);
+  const node = el("section", { class: "block commit-actions" }, [menu, form, status]);
+
+  // The listeners on the document are there only while the menu is open.
+  const outside = (event: Event) => {
+    if (!menu.contains(event.target as Node)) setOpen(false);
+  };
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    setOpen(false);
+    toggle.focus();
+  };
+  function setOpen(open: boolean): void {
+    bar.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    const change = open ? "addEventListener" : "removeEventListener";
+    document[change]("pointerdown", outside);
+    document[change]("keydown", closeOnEscape as EventListener);
+  }
+  // Choosing an entry closes the menu; what it did is said below the button.
+  bar.addEventListener("click", () => setOpen(false));
+  setOpen(false);
   let shown = "";
   let busy = false;
 
@@ -108,6 +131,8 @@ export function commitActions(sidecar: Sidecar, root: Root, bisecting: () => voi
       shown = key;
       form.replaceChildren();
       status.textContent = "";
+      setOpen(false);
+      menu.hidden = commits.length === 0;
       const many = commits.length > 1 ? ` ${commits.length} commits` : "";
       const [first] = commits;
       if (!first) return bar.replaceChildren();
