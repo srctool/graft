@@ -45,10 +45,33 @@ body {
   font: inherit;
   padding: 0 6px;
 }
+/* Every header stays in view; the open sections share the height that is left, each scrolling on its own. The tree
+   scrolls only when there is not even room for that. */
 .tree {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.group.open {
+  flex: 0 1 auto;
+}
+.group + .group {
+  border-top: 1px solid var(--g-line);
+}
+.group-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.section {
+  flex: none;
 }
 .section,
 .ref {

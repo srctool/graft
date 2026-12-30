@@ -30,6 +30,8 @@ export function mountChanges(
   create?: () => void,
   /** Where Undo, Redo and Refresh go: the top bar. Without it they head the list's own buttons. */
   quick?: HTMLElement,
+  /** Opens a page whose left panel section shows only when it holds something. */
+  page: (query: string) => void = () => {},
 ): () => void {
   const status = el("div", { class: "status", attrs: { role: "status", "aria-live": "polite" } });
   const toolbar = el("div", { class: "toolbar", attrs: { role: "toolbar", "aria-label": "Changes" } });
@@ -201,8 +203,22 @@ export function mountChanges(
   else {
     menu.append(
       menuGroup("Changes", [shelve, mode, button("Local history", "Local history", history), patches, edit, clean]),
-      menuGroup("History", [fixup, rewrite, button("Reflog", "Reflog", reflog)]),
-      menuGroup("Repository", [manage, worktrees, submodules, config, profile, ssh]),
+      menuGroup("History", [
+        fixup,
+        rewrite,
+        button("Reflog", "Reflog", reflog),
+        button("Bisect…", "Bisect", () => page("bisect=open")),
+      ]),
+      menuGroup("Repository", [
+        manage,
+        button("Stacked branches…", "Stacked branches", () => page("stacks=open")),
+        worktrees,
+        button("New agent task…", "New agent task", () => page("agents=open&new=1")),
+        submodules,
+        config,
+        profile,
+        ssh,
+      ]),
     );
     if (quick) quick.replaceChildren(undo, redo, refresh);
     toolbar.append(...(quick ? [] : [undo, redo, refresh]), stash, newList, more, menu);

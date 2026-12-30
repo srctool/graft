@@ -40,7 +40,8 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
   let shownProblem: State["problem"] | undefined;
   let shownConfirm: State["confirm"] | undefined;
 
-  const nodeOf = (id: string) => [...tree.children].find((n) => (n as HTMLElement).dataset.id === id) as HTMLElement;
+  const rowNodes = () => [...tree.querySelectorAll<HTMLElement>("[data-id]")];
+  const nodeOf = (id: string) => rowNodes().find((n) => n.dataset.id === id) as HTMLElement;
 
   const focusRow = (row: Row) => {
     store.select(row.id);
@@ -223,6 +224,27 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
     return node;
   };
 
+  /** Each header with its rows under it in a box of their own, which scrolls when the panel has no room for all. */
+  function sections(all: Row[]): HTMLElement[] {
+    const groups: Array<{ head: Row; body: Row[] }> = [];
+    for (const row of all) {
+      if (row.kind === "section") groups.push({ head: row, body: [] });
+      else groups.at(-1)?.body.push(row);
+    }
+    return groups.map(({ head, body }) => {
+      const group = el("div", { class: "group", attrs: { role: "none" } }, [item(head)]);
+      if (body.length > 0) {
+        const rowsBox = el("div", { class: "group-rows", attrs: { role: "group" } }, body.map(item));
+        rowsBox.dataset.section = head.id;
+        // A short section keeps all its rows, a long one at least four, before they are shared out.
+        group.style.minHeight = `${(Math.min(body.length, 4) + 1) * 24 + 1}px`;
+        group.append(rowsBox);
+        group.classList.add("open");
+      }
+      return group;
+    });
+  }
+
   function render(state: State): void {
     rows = rowsOf(state);
     if (filter.value !== state.filter) filter.value = state.filter;
@@ -239,10 +261,17 @@ export function mountRefs(app: HTMLElement, store: RefsStore, hooks: Hooks): () 
     const hadFocus = tree.contains(document.activeElement);
     if (drawn !== key) {
       drawn = key;
-      tree.replaceChildren(...(state.phase === "ready" ? rows.map(item) : []));
+      // Each section keeps its place through a redraw.
+      const scrolled = new Map(
+        [...tree.querySelectorAll<HTMLElement>(".group-rows")].map((n) => [n.dataset.section, n.scrollTop]),
+      );
+      tree.replaceChildren(...(state.phase === "ready" ? sections(rows) : []));
+      for (const n of tree.querySelectorAll<HTMLElement>(".group-rows")) {
+        n.scrollTop = scrolled.get(n.dataset.section) ?? 0;
+      }
     }
     const current = rows.some((r) => r.id === state.selected) ? state.selected : rows[0]?.id;
-    for (const node of tree.children as HTMLCollectionOf<HTMLElement>) {
+    for (const node of rowNodes()) {
       const on = node.dataset.id === current;
       node.tabIndex = on ? 0 : -1;
       node.setAttribute("aria-selected", String(on));

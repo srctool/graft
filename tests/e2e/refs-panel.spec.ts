@@ -128,3 +128,20 @@ test("a pinned branch stays first after the panel is loaded again", async ({ pag
     await host.close();
   }
 });
+
+test("a long section scrolls on its own, and the other headings stay in view", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "a\n" });
+  for (let i = 0; i < 40; i++) repo.git("branch", `feature/number-${i}`);
+  await page.setViewportSize({ width: 1200, height: 420 });
+  const host = await startShell(page, repo);
+  try {
+    const tree = page.frameLocator("iframe[title=refs]").getByRole("tree", { name: "Repository" });
+    await expect(tree.getByRole("treeitem", { name: "feature/number-0" })).toBeVisible();
+    for (const name of [/Local \(41\)/, /Remote/, /Tags/, /Worktrees/]) {
+      await expect(tree.getByRole("treeitem", { name })).toBeInViewport();
+    }
+    await expect(tree.getByRole("treeitem", { name: "main", exact: true })).not.toBeInViewport();
+  } finally {
+    await host.close();
+  }
+});
