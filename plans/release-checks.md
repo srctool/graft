@@ -2,6 +2,10 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
+## v0.5.0 (main view)
+
+The list is in the 0.5.0 section of `CHANGELOG.md`.
+
 ## v0.4.0 (S9)
 
 - Blame (S9): open a file of 10,000 lines or more and scroll it; click a commit and see it selected in the history; **↶** goes to the version before that commit.
