@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The left panel's headings stay in view: each open section scrolls on its own. Agents, Stacks and Bisect show only when they hold something; the changes panel's **⋯** menu starts them.
+- The history columns can be resized: drag a border in the header, or focus it and use the arrow keys; double-click gives the width back. The widths are saved with the view.
+- Pointing at a row's **Branch / tag** cell lists all of its names, so the ones behind `+2` are read without selecting the commit.
 - A commit's actions (cherry-pick, revert, save patch, reset, rebase, bisect) are in an **Actions ⋯** menu above its details.
 - Fixed: selecting text on the history list no longer paints parts of a row a second time over its branch names.
 

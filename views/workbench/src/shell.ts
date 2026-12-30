@@ -17,7 +17,7 @@ import { ProjectPanel } from "@srctool/graft-changes/panel";
 import { comparePage } from "@srctool/graft-compare/page";
 import { DiffStore, type FileView } from "@srctool/graft-diff/store";
 import { mountDiff } from "@srctool/graft-diff/view";
-import { GraphPanel } from "@srctool/graft-graph/panel";
+import { columnSizes, GraphPanel, type Sizes } from "@srctool/graft-graph/panel";
 import { historyPage } from "@srctool/graft-history/page";
 import { IssuePanel } from "@srctool/graft-issue/page";
 import { issuesPage } from "@srctool/graft-issues/page";
@@ -75,6 +75,8 @@ export interface SavedState {
   mode?: Mode;
   views?: Record<string, FileView>;
   right?: number;
+  /** The history columns' dragged widths. */
+  columns?: Sizes;
   /** The projects with a page open, by root. */
   pages?: Array<[string, Open]>;
 }
@@ -350,6 +352,7 @@ export class Shell {
       mode: this.#diff.state.mode,
       views: this.#diff.views,
       right: this.#split.width(),
+      columns: { ...columnSizes },
       pages: [...this.#pages],
     };
   }
@@ -358,6 +361,7 @@ export class Shell {
     if (state.mode) this.#diff.setMode(state.mode);
     this.#diff.restoreViews(state.views);
     if (state.right) this.#split.set(state.right);
+    Object.assign(columnSizes, state.columns);
     // What was opened since the frame loaded is newer than what was saved.
     for (const [root, open] of state.pages ?? []) if (!this.#pages.has(root)) this.#pages.set(root, open);
     if (state.selected) {

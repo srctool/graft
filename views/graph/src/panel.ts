@@ -15,6 +15,8 @@ import { GraphStore } from "./store.ts";
 import { branchesOf } from "./toolbar.ts";
 import { type GraphHooks, mountGraph } from "./view.ts";
 
+export { columnSizes, type Sizes } from "./geometry.ts";
+
 export class GraphPanel {
   readonly root: string;
   readonly store: GraphStore;
