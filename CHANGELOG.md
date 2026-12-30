@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pointing at a row's **Branch / tag** cell lists all of its names, so the ones behind `+2` are read without selecting the commit.
+
 ## 0.5.0 (2026-12-30)
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.

@@ -24,7 +24,8 @@ import {
   statusLetter,
   timeOf,
 } from "./format.ts";
-import { columnsOf, laneX, ROW_H, scrollToShow, visibleRange } from "./geometry.ts";
+import { columnsOf, laneX, ROW_H, rowAtY, scrollToShow, visibleRange } from "./geometry.ts";
+import { refList } from "./ref-list.ts";
 import { filterOf, type GraphStore, type Problem, type State } from "./store.ts";
 import { mountToolbar } from "./toolbar.ts";
 
@@ -99,7 +100,8 @@ export function mountGraph(
     attrs: { role: "listbox", tabindex: "0", "aria-label": "Commits", "aria-orientation": "vertical" },
   });
   scroller.append(spacer);
-  const viewport = el("div", { class: "viewport" }, [canvas, scroller]);
+  const refs = refList();
+  const viewport = el("div", { class: "viewport" }, [canvas, scroller, refs.node]);
   const wip = el("button", { class: "wip", attrs: { type: "button", hidden: "" } });
   const showWip = () => {
     const files = hooks.wip?.files() ?? 0;
@@ -294,8 +296,59 @@ export function mountGraph(
     }
   }
 
+  // The names a row's cell cuts short, all of them while the pointer is on it.
+  function pointedRefs(event: PointerEvent): void {
+    const box = scroller.getBoundingClientRect();
+    const index = rowAtY(event.clientY - box.top, scroller.scrollTop, store.state.total);
+    const row = index === null ? undefined : store.row(index);
+    const width = columnsOf(cssW, store.state.widest).refs.w;
+    if (index === null || !row || event.clientX - box.left >= width) {
+      refs.hide();
+      return;
+    }
+    const chips = chipsOf(row.refs, store.state.pulls);
+    const [only] = chips;
+    // One name that fits is read where it is.
+    if (!only || (chips.length === 1 && !cut(only.text, width))) {
+      refs.hide();
+      return;
+    }
+    refs.show(index, chips, row.color, index * ROW_H - scroller.scrollTop, cssH);
+  }
+
+  function cut(name: string, width: number): boolean {
+    if (!ctx) return false;
+    ctx.font = "600 12px system-ui, sans-serif";
+    // The cell's padding, the chip's own, and room for a checks or tag mark.
+    return ctx.measureText(name).width > width - 34;
+  }
+
+  scroller.addEventListener("pointermove", pointedRefs);
+  scroller.addEventListener("pointerleave", (event) => {
+    if (!refs.node.contains(event.relatedTarget as Node | null)) refs.hide();
+  });
+  refs.node.addEventListener("pointerleave", () => refs.hide());
+  // The list lies over the rows, so it passes their click and wheel on.
+  refs.node.addEventListener("click", () => {
+    const index = refs.row();
+    if (index === null) return;
+    scroller.focus();
+    store.clearMarks();
+    void store.select(index);
+  });
+  refs.node.addEventListener("wheel", (event) => {
+    scroller.scrollTop += event.deltaY;
+  });
+
   // Input.
-  scroller.addEventListener("scroll", schedule, { passive: true });
+  scroller.addEventListener(
+    "scroll",
+    () => {
+      refs.hide();
+      schedule();
+    },
+    { passive: true },
+  );
   scroller.addEventListener("focus", schedule);
   scroller.addEventListener("blur", schedule);
   scroller.addEventListener("keydown", (event) => {
@@ -328,7 +381,11 @@ export function mountGraph(
   const observer = new ResizeObserver(resize);
   observer.observe(scroller);
 
+  let listed = -1;
   const unsubscribe = store.subscribe((state) => {
+    // A reload can put another commit in the row the list is for.
+    if (state.total !== listed) refs.hide();
+    listed = state.total;
     // A selection moved by the keyboard scrolls into view, in the same frame as it is drawn.
     if (state.selected !== null && state.selected !== lastSelected) {
       scroller.scrollTop = scrollToShow(state.selected, scroller.scrollTop, cssH);
