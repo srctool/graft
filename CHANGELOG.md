@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The history columns can be resized: drag a border in the header, or focus it and use the arrow keys; double-click gives the width back. The widths are saved with the view.
+- A commit's actions (cherry-pick, revert, save patch, reset, rebase, bisect) are in an **Actions ⋯** menu above its details.
+- Fixed: selecting text on the history list no longer paints parts of a row a second time over its branch names.
 
 ## 0.5.0 (2026-12-30)
 

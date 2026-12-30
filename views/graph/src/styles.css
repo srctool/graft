@@ -117,6 +117,8 @@ body {
   display: none;
 }
 .viewport {
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -319,7 +321,37 @@ button:focus-visible {
   min-width: 14em;
 }
 
-.commit-actions .actions,
+.actions-menu {
+  position: relative;
+}
+.actions-menu[hidden] {
+  display: none;
+}
+.commit-actions .actions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.commit-actions .actions[hidden] {
+  display: none;
+}
+.commit-actions .actions button {
+  border: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.commit-actions .actions button:hover:not(:disabled) {
+  background: var(--g-active);
+}
 .reset-form {
   display: flex;
   flex-wrap: wrap;
