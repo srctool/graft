@@ -13,6 +13,7 @@ test("a profile is made, its rule is written after being shown, and the reposito
   await page.goto(host.url);
   try {
     const changes = page.frameLocator("iframe[title=changes]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "Profiles", exact: true }).click();
     const dialog = changes.getByRole("dialog", { name: "Profiles" });
     await dialog.getByRole("button", { name: "New profile" }).click();

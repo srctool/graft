@@ -26,6 +26,8 @@ test("an untracked file is ignored by extension, and a clean deletes what was ti
     expect(readFileSync(join(repo.dir, ".gitignore"), "utf8")).toBe("*.log\n");
     await expect(view.getByRole("option", { name: /^run\.log/ })).toHaveCount(0);
 
+    await view.getByRole("button", { name: "More actions" }).click();
+
     await view.getByRole("button", { name: "Delete untracked files" }).click();
     const clean = view.getByRole("dialog", { name: "Clean" });
     await clean.getByRole("checkbox", { name: "draft.txt" }).check();
@@ -46,6 +48,7 @@ test("the ignore file is edited, saying what a line matches and when a negation 
   await page.goto(host.url);
   const view = page.frameLocator("iframe[title=changes]");
   try {
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Edit the ignore files" }).click();
     const editor = view.getByRole("dialog", { name: "Ignore files" });
     const patterns = editor.getByRole("textbox", { name: "Patterns" });

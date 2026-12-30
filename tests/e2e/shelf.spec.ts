@@ -20,6 +20,7 @@ test("changes are shelved, a hunk comes back from the diff, and the rest is expo
   await page.goto(host.url);
   try {
     const changes = page.frameLocator("iframe[title=changes]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "Shelve changes" }).click();
     const dialog = changes.getByRole("dialog", { name: "Shelves" });
     await dialog.getByRole("textbox", { name: "Shelf name" }).fill("two edits");

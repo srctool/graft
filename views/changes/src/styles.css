@@ -708,3 +708,65 @@ button:focus-visible,
   flex-basis: 100%;
   opacity: 0.75;
 }
+
+/* The buttons above the list, and the menu that holds the rest. */
+.changes .toolbar {
+  position: relative;
+}
+.changes .toolbar .more {
+  margin-left: auto;
+}
+.changes .more-menu {
+  position: absolute;
+  top: 100%;
+  right: 4px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.changes .more-menu[hidden] {
+  display: none;
+}
+.changes .more-group {
+  display: flex;
+  flex-direction: column;
+}
+.changes .more-group + .more-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--g-line);
+}
+.changes .more-title {
+  padding: 2px 8px;
+  color: var(--g-dim);
+  font-size: 11px;
+}
+.changes .toolbar .more-group button {
+  border: 0;
+  text-align: left;
+}
+.changes .more-group button:hover:not(:disabled) {
+  background: var(--g-active);
+}
+.changes .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.changes .section-head button {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.quick {
+  display: inline-flex;
+  gap: 4px;
+}

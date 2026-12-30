@@ -423,4 +423,6 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 
 - Release 0.4.0 (2026-12-29): version and changelog for S9. Ruling: a minor version, published as a pre-release like 0.3.0 since its hand checks are not done.
 
+- Commit panel (2026-12-30): one row and a `⋯` menu. Ruling: Branches and tags, Worktrees and Submodules are in the menu under Repository, not on the left panel headings as picked in `plans/ui-polish.md`, since the left panel is another frame and hides empty sections; cost if wrong, one more press. Stage all on a heading now stages that group only.
+
 - History columns (2026-12-30): branch/tag, graph, message, author, date, SHA. Ruling: the graph column is capped at 18% of the list (64 px at least) and cuts further lanes; columns are not resizable yet. The first-row ring of the WIP row sits on lane 0.

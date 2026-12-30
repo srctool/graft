@@ -11,6 +11,7 @@ test("removing a path is previewed with the secret warning, and nothing is chang
   const host = await startShell(page, repo);
   try {
     const view = page.frameLocator("iframe[title=workbench]");
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Rewrite history", exact: true }).click();
     await expect(view.getByRole("list", { name: "Backups" })).toContainText("No backups.");
     await view.getByRole("combobox", { name: "What to do" }).selectOption("removePath");

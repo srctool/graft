@@ -13,6 +13,7 @@ test("a worktree is made for a new branch and removed with its changes kept in a
   await page.goto(host.url);
   try {
     const changes = page.frameLocator("iframe[title=changes]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "Worktrees", exact: true }).click();
     const dialog = changes.getByRole("dialog", { name: "Worktrees" });
     await dialog.getByRole("button", { name: "New worktree" }).click();

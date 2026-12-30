@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The commit panel is calmer: **Stash…** and a **⋯** menu above the changes, grouped as Changes, History and Repository. **Stage all** and **Unstage all** are on the file group headings, and Undo, Redo and Refresh are beside Pull and Fetch.
 - The history list has columns: branch and tag names, graph, commit message, author, date and SHA, with a header. A wide graph no longer pushes the messages away, and a row shows its names and message in full on hover.
 
 ## 0.4.0 (2026-12-29)
