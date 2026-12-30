@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The history columns can be resized: drag a border in the header, or focus it and use the arrow keys; double-click gives the width back. The widths are saved with the view.
+
 ## 0.5.0 (2026-12-30)
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.

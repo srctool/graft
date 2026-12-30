@@ -12,6 +12,7 @@
 import type { BranchesResult, CommitFile, DetailsResult, Rewrite } from "@srctool/graft-protocol";
 import { button, el } from "@srctool/graft-shared";
 import type { Actions } from "./actions.ts";
+import { columnHandles } from "./column-handles.ts";
 import { draw, readTheme } from "./draw.ts";
 import {
   chipsOf,
@@ -109,16 +110,13 @@ export function mountGraph(
   };
   const selectWip = () => void store.select(null);
   wip.addEventListener("click", selectWip);
-  // The column names, for the eyes only: a row's label already says what each part is.
+  // The column names are for the eyes only: a row's label already says what each part is.
   const headings = (["refs", "graph", "message", "author", "date", "hash"] as const).map((key) => ({
     key,
-    node: el("span", { class: `col-${key}`, text: HEADINGS[key] }),
+    node: el("span", { class: `col-${key}`, text: HEADINGS[key], attrs: { "aria-hidden": "true" } }),
   }));
-  const header = el(
-    "div",
-    { class: "history-head", attrs: { "aria-hidden": "true" } },
-    headings.map((h) => h.node),
-  );
+  const handles = columnHandles(() => schedule());
+  const header = el("div", { class: "history-head" }, [...headings.map((h) => h.node), ...handles.nodes]);
   const history = el("section", { class: "history", attrs: { "aria-label": "History" } }, [
     bar,
     banner,
@@ -245,6 +243,7 @@ export function mountGraph(
       node.style.left = `${span.x}px`;
       node.style.width = `${span.w}px`;
     }
+    handles.place(columns);
     header.hidden = state.total === 0;
     // The working tree's row lines up with the first lane and the messages.
     wip.style.setProperty("--wip-ring", `${columns.graph.x + laneX(0) - 6}px`);

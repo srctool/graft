@@ -3,7 +3,7 @@
 
 import "@srctool/graft-shared/setup.css";
 import { hostSidecar, ProjectContext, ViewHost } from "@srctool/graft-shared";
-import { GraphPanel } from "./panel.ts";
+import { columnSizes, GraphPanel, type Sizes } from "./panel.ts";
 import "./styles.css";
 
 const host = new ViewHost();
@@ -53,9 +53,13 @@ async function start(): Promise<void> {
   show(await context.start());
 
   host.handle("lifecycle.shown", () => shown?.look());
-  host.handle("lifecycle.saveState", () => ({ state: { selected: shown?.store.selectedRow()?.hash ?? null } }));
+  host.handle("lifecycle.saveState", () => ({
+    state: { selected: shown?.store.selectedRow()?.hash ?? null, columns: { ...columnSizes } },
+  }));
   host.handle("lifecycle.restoreState", async (params) => {
-    const selected = (params as { state?: { selected?: string | null } }).state?.selected;
+    const { state } = params as { state?: { selected?: string | null; columns?: Sizes } };
+    Object.assign(columnSizes, state?.columns);
+    const selected = state?.selected;
     if (!selected) return null;
     if (shown) await select(shown, selected);
     else restoredSelection = selected;
