@@ -16,6 +16,7 @@ test("a moved submodule is seen and its pointer staged", async ({ page }) => {
   await page.goto(host.url);
   try {
     const changes = page.frameLocator("iframe[title=changes]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "Submodules", exact: true }).click();
     const dialog = changes.getByRole("dialog", { name: "Submodules" });
     await expect(dialog.getByText("lib: moved: 1 ahead of recorded")).toBeVisible();

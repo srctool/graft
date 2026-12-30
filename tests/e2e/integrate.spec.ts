@@ -17,6 +17,7 @@ test("a merge that conflicts shows the banner and is aborted", async ({ page }) 
   await page.goto(host.url);
   const view = page.frameLocator("iframe[title=changes]");
   try {
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Branches and tags" }).click();
     const dialog = view.getByRole("dialog", { name: "Branches and tags" });
     await dialog.getByRole("combobox", { name: "Branch or tag" }).selectOption({ label: "topic" });

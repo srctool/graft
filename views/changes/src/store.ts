@@ -379,12 +379,11 @@ export class ChangesStore {
   }
 
   /** Stages every unstaged file, or unstages every staged one, of each working copy. */
-  all(section: "staged" | "unstaged"): Promise<void> {
+  all(section: "staged" | "unstaged", group?: string): Promise<void> {
     const method = section === "staged" ? "graft.unstage" : "graft.stage";
-    const jobs = this.#state.groups.map((g) => ({
-      g,
-      rows: (section === "staged" ? g.staged : g.unstaged).filter((r) => r.canToggle),
-    }));
+    const jobs = this.#state.groups
+      .filter((g) => group === undefined || g.key === group)
+      .map((g) => ({ g, rows: (section === "staged" ? g.staged : g.unstaged).filter((r) => r.canToggle) }));
     return this.#enqueue(async () => {
       this.#set({ actionError: null });
       try {

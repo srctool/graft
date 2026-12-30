@@ -11,6 +11,7 @@ test("a branch is made, renamed and deleted after its commits are shown, and a t
   await page.goto(host.url);
   const view = page.frameLocator("iframe[title=changes]");
   try {
+    await view.getByRole("button", { name: "More actions" }).click();
     await view.getByRole("button", { name: "Branches and tags" }).click();
     const dialog = view.getByRole("dialog", { name: "Branches and tags" });
     const which = dialog.getByRole("combobox", { name: "Branch or tag" });

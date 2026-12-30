@@ -11,6 +11,7 @@ test("a key is made in the sandbox home and its public half is shown", async ({ 
   await page.goto(host.url);
   try {
     const changes = page.frameLocator("iframe[title=changes]");
+    await changes.getByRole("button", { name: "More actions" }).click();
     await changes.getByRole("button", { name: "SSH keys", exact: true }).click();
     const dialog = changes.getByRole("dialog", { name: "SSH keys" });
     await expect(dialog.getByText("No keys in ~/.ssh yet.")).toBeVisible();

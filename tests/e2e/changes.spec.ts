@@ -62,6 +62,27 @@ test("stage and unstage files with the keyboard alone", async ({ page }) => {
   }
 });
 
+test("the rarer actions are in one menu that Escape closes", async ({ page }) => {
+  const repo = makeRepo({ "a.txt": "one\n" });
+  repo.write("a.txt", "changed\n");
+  repo.write("b.txt", "new\n");
+  const host = await open(page, repo);
+  try {
+    const view = page.frameLocator("iframe[title=changes]");
+    const menu = view.getByRole("group", { name: "More actions" });
+    await expect(menu).toBeHidden();
+    const more = view.getByRole("button", { name: "More actions" });
+    await more.click();
+    for (const group of ["Changes", "History", "Repository"])
+      await expect(menu.getByRole("group", { name: group })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+  } finally {
+    await host.close();
+  }
+});
+
 test("Stage all and Unstage all move every file", async ({ page }) => {
   const repo = makeRepo({ "a.txt": "one\n" });
   repo.write("a.txt", "changed\n");
@@ -71,7 +92,7 @@ test("Stage all and Unstage all move every file", async ({ page }) => {
     const view = page.frameLocator("iframe[title=changes]");
     await view.getByRole("button", { name: "Stage all changes", exact: true }).click();
     await expect.poll(() => cached(repo)).toEqual(["a.txt", "b.txt"]);
-    await expect(view.getByRole("button", { name: "Stage all changes", exact: true })).toBeDisabled();
+    await expect(view.getByRole("button", { name: "Stage all changes", exact: true })).toHaveCount(0);
     await view.getByRole("button", { name: "Unstage all changes", exact: true }).click();
     await expect.poll(() => cached(repo)).toEqual([]);
   } finally {
