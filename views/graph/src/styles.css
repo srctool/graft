@@ -90,6 +90,51 @@ body {
 .history-head span[hidden] {
   display: none;
 }
+.ref-list {
+  position: absolute;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: min(480px, 90%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 3px 8px 6px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 0 4px 4px 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  cursor: default;
+}
+.ref-list[hidden] {
+  display: none;
+}
+.ref-name {
+  padding: 0 4px;
+  border: 1px solid var(--ref-color);
+  border-radius: 3px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.ref-name.local {
+  background: color-mix(in srgb, var(--ref-color) 20%, transparent);
+}
+.ref-name.tag,
+.ref-name.stash,
+.ref-name.shelf {
+  border-color: var(--g-dim);
+}
+.ref-name.stash,
+.ref-name.shelf {
+  border-style: dashed;
+}
+.ref-name.current {
+  border-width: 2px;
+  font-weight: 600;
+}
 .viewport {
   -webkit-user-select: none;
   user-select: none;
