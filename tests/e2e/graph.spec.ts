@@ -309,13 +309,23 @@ test("a commit is reverted from its details, and two marked ones are offered tog
     const details = view.getByRole("complementary", { name: "Commit details" });
     const commits = view.getByRole("listbox", { name: "Commits" });
     await commits.getByRole("option", { name: /^Main work,/ }).click();
+    const actions = details.getByRole("button", { name: "Commit actions" });
+    await actions.click();
     await details.getByRole("button", { name: "Revert", exact: true }).click();
+    // Choosing closes the menu; so do Escape and a press outside it.
+    await expect(details.getByRole("button", { name: "Revert", exact: true })).toHaveCount(0);
     await expect.poll(() => repo.git("log", "-1", "--format=%s").trim()).toBe('Revert "Main work"');
 
     await commits.getByRole("option", { name: /^Add b,/ }).click();
     await commits.getByRole("option", { name: /^initial,/ }).click({ modifiers: ["Meta"] });
+    await actions.click();
     await expect(details.getByRole("button", { name: "Cherry-pick 2 commits" })).toBeVisible();
     await expect(details.getByRole("button", { name: "Reset the current branch here" })).toHaveCount(0);
+    await actions.press("Escape");
+    await expect(details.getByRole("button", { name: "Cherry-pick 2 commits" })).toHaveCount(0);
+    await actions.click();
+    await view.getByRole("listbox", { name: "Commits" }).click({ position: { x: 5, y: 300 } });
+    await expect(details.getByRole("button", { name: "Cherry-pick 2 commits" })).toHaveCount(0);
   } finally {
     await host.close();
   }
@@ -332,6 +342,7 @@ test("an interactive rebase drops one commit and rewords another", async ({ page
   try {
     const details = view.getByRole("complementary", { name: "Commit details" });
     await view.getByRole("listbox", { name: "Commits" }).getByRole("option", { name: /^one,/ }).click();
+    await details.getByRole("button", { name: "Commit actions" }).click();
     await details.getByRole("button", { name: "Interactive rebase from here" }).click();
     const editor = details.getByRole("group", { name: "Interactive rebase" });
     await editor.getByRole("combobox", { name: "What to do with two" }).selectOption("drop");

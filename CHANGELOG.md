@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A commit's actions (cherry-pick, revert, save patch, reset, rebase, bisect) are in an **Actions ⋯** menu above its details.
+- Fixed: selecting text on the history list no longer paints parts of a row a second time over its branch names.
+
 ## 0.5.0 (2026-12-30)
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.
