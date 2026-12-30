@@ -2,6 +2,10 @@
 
 What Wiki checks by hand on the release build. Each release's notes repeat its list.
 
+## v0.6.0 (main view)
+
+The list is in the 0.6.0 section of `CHANGELOG.md`.
+
 ## v0.5.0 (main view)
 
 The list is in the 0.5.0 section of `CHANGELOG.md`.
