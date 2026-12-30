@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.6.0 (2026-12-30)
+
+- The left panel's headings stay in view: each open section scrolls on its own. Agents, Stacks and Bisect show only when they hold something; the changes panel's **⋯** menu starts them.
+- The history columns can be resized: drag a border in the header, or focus it and use the arrow keys; double-click gives the width back. The widths are saved with the view.
+- Pointing at a row's **Branch / tag** cell lists all of its names, so the ones behind `+2` are read without selecting the commit.
+- A commit's actions (cherry-pick, revert, save patch, reset, rebase, bisect) are in an **Actions ⋯** menu above its details.
+- Fixed: selecting text on the history list no longer paints parts of a row a second time over its branch names.
+
+**Not yet tried in a real Croft**: all of the above was tested against a stand-in for Croft. To check by hand:
+
+- Actions menu: select a commit and open **Actions ⋯**; close it with **Escape** and by clicking outside; revert and reset from it.
+- Ref list: point at a **Branch / tag** cell with `+2`; scroll while it is open; click it and see the row selected.
+- Columns: drag each border in the header, use the arrow keys on a focused border, double-click to reset; close and reopen Graft and see the widths kept.
+- Left panel: with many branches and tags, check every heading stays in view and each section scrolls; in a repository with no linked working tree, stack or bisect, start each from the right panel's **⋯** menu.
+- The checks listed under 0.5.0 and 0.4.0 are also still open.
+
 ## 0.5.0 (2026-12-30)
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.

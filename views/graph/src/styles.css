@@ -87,10 +87,83 @@ body {
 .history-head .col-graph {
   padding: 0 4px;
 }
+.col-size {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  margin-left: -4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.col-size::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 1px;
+  background: var(--g-line);
+}
+.col-size:hover::after,
+.col-size:focus-visible::after,
+.col-size:active::after {
+  background: var(--g-focus);
+}
+.col-size[hidden] {
+  display: none;
+}
 .history-head span[hidden] {
   display: none;
 }
+.ref-list {
+  position: absolute;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: min(480px, 90%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 3px 8px 6px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 0 4px 4px 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  cursor: default;
+}
+.ref-list[hidden] {
+  display: none;
+}
+.ref-name {
+  padding: 0 4px;
+  border: 1px solid var(--ref-color);
+  border-radius: 3px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.ref-name.local {
+  background: color-mix(in srgb, var(--ref-color) 20%, transparent);
+}
+.ref-name.tag,
+.ref-name.stash,
+.ref-name.shelf {
+  border-color: var(--g-dim);
+}
+.ref-name.stash,
+.ref-name.shelf {
+  border-style: dashed;
+}
+.ref-name.current {
+  border-width: 2px;
+  font-weight: 600;
+}
 .viewport {
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -293,7 +366,37 @@ button:focus-visible {
   min-width: 14em;
 }
 
-.commit-actions .actions,
+.actions-menu {
+  position: relative;
+}
+.actions-menu[hidden] {
+  display: none;
+}
+.commit-actions .actions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--g-bg);
+  border: 1px solid var(--g-line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.commit-actions .actions[hidden] {
+  display: none;
+}
+.commit-actions .actions button {
+  border: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.commit-actions .actions button:hover:not(:disabled) {
+  background: var(--g-active);
+}
 .reset-form {
   display: flex;
   flex-wrap: wrap;

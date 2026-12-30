@@ -430,3 +430,12 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - History columns (2026-12-30): branch/tag, graph, message, author, date, SHA. Ruling: the graph column is capped at 18% of the list (64 px at least) and cuts further lanes; columns are not resizable yet. The first-row ring of the WIP row sits on lane 0.
 
 - Release 0.5.0 (2026-12-30): version and changelog for the columns, the commit panel menu and the design pass. Ruling: a minor version, published as a pre-release since its hand checks are not done.
+- Left panel sections (2026-12-30): after GitKraken. Ruling: Agents counts as held when there is a linked working tree, which is what the Agents page lists — no extra git calls.
+
+- Column resizing (2026-12-30): the message has no border of its own and takes what is left. Ruling: widths are one set for every project, saved in the view state Croft keeps.
+
+- Ref list on hover (2026-12-30): after GitKraken, where a row's labels expand on hover. Ruling: the names are read only; GitKraken also checks out on double-click, which is not added here since it changes the working tree.
+
+- Commit actions menu (2026-12-30): one button above the details. Ruling: Blame and History stay on each file, since they act on a file and not the commit; no right-click menu on rows yet — small to add.
+
+- Release 0.6.0 (2026-12-30): the actions menu, ref list on hover, column resizing and left panel sections. Ruling: a minor version, published as a pre-release since its hand checks are not done.

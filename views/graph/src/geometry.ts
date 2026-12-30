@@ -77,6 +77,15 @@ export interface Columns {
   hash: Span | null;
 }
 
+/** A column the user can size; the message takes what the others leave. */
+export type Sized = "refs" | "graph" | "author" | "date" | "hash";
+export type Sizes = Partial<Record<Sized, number>>;
+/** The widths the user dragged the columns to, the same for every project; empty means the widths follow the list. */
+export const columnSizes: Sizes = {};
+/** The narrowest a dragged column gets, and what dragging leaves the message. */
+export const COLUMN_MIN = 48;
+const MESSAGE_SIZED_MIN = 120;
+
 const AUTHOR_W = 118;
 const DATE_W = 82;
 const HASH_W = 70;
@@ -88,20 +97,29 @@ const MESSAGE_MIN = 240;
  * The columns of a list `width` wide with a graph `lanes` wide. The graph is cut off rather than let push the
  * message to the right, and the columns after the message come in one by one as there is room.
  */
-export function columnsOf(width: number, lanes: number): Columns {
-  const refs = { x: 0, w: Math.min(220, Math.max(90, Math.round(width * 0.2))) };
+export function columnsOf(width: number, lanes: number, sizes: Sizes = columnSizes): Columns {
+  const within = (w: number, taken: number) => Math.max(COLUMN_MIN, Math.min(w, width - taken - MESSAGE_SIZED_MIN));
+  const refsW = sizes.refs ? within(sizes.refs, GRAPH_MIN) : Math.min(220, Math.max(90, Math.round(width * 0.2)));
+  const refs = { x: 0, w: refsW };
   // Never so narrow that the column's heading is cut.
   const graph = {
     x: refs.w,
-    w: Math.min(Math.max(GRAPH_MIN, graphWidth(lanes)), Math.max(64, Math.round(width * 0.18))),
+    w: sizes.graph
+      ? within(sizes.graph, refs.w)
+      : Math.min(Math.max(GRAPH_MIN, graphWidth(lanes)), Math.max(64, Math.round(width * 0.18))),
   };
   const rest = width - refs.w - graph.w;
-  const hasDate = rest - DATE_W >= MESSAGE_MIN;
-  const hasAuthor = hasDate && rest - DATE_W - AUTHOR_W >= MESSAGE_MIN;
-  const hasHash = hasAuthor && rest - DATE_W - AUTHOR_W - HASH_W >= MESSAGE_MIN;
+  const authorW = sizes.author ?? AUTHOR_W;
+  const dateW = sizes.date ?? DATE_W;
+  const hashW = sizes.hash ?? HASH_W;
+  // A widened column takes from the message before it pushes another column out.
+  const floor = Object.keys(sizes).length > 0 ? MESSAGE_SIZED_MIN : MESSAGE_MIN;
+  const hasDate = rest - dateW >= floor;
+  const hasAuthor = hasDate && rest - dateW - authorW >= floor;
+  const hasHash = hasAuthor && rest - dateW - authorW - hashW >= floor;
   const message = {
     x: graph.x + graph.w,
-    w: rest - (hasDate ? DATE_W : 0) - (hasAuthor ? AUTHOR_W : 0) - (hasHash ? HASH_W : 0),
+    w: rest - (hasDate ? dateW : 0) - (hasAuthor ? authorW : 0) - (hasHash ? hashW : 0),
   };
   let x = message.x + message.w;
   const next = (has: boolean, w: number): Span | null => {
@@ -110,8 +128,8 @@ export function columnsOf(width: number, lanes: number): Columns {
     x += w;
     return span;
   };
-  const author = next(hasAuthor, AUTHOR_W);
-  const date = next(hasDate, DATE_W);
-  const hash = next(hasHash, HASH_W);
+  const author = next(hasAuthor, authorW);
+  const date = next(hasDate, dateW);
+  const hash = next(hasHash, hashW);
   return { refs, graph, message, author, date, hash };
 }

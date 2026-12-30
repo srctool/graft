@@ -49,6 +49,8 @@ const shown = (refs: ReturnType<typeof refsOf>, filter: string, sections: Partia
     worktrees: [],
     submodules: [],
     agents: null,
+    stacks: 0,
+    bisecting: false,
     hosted: false,
     pulls: null,
     issues: null,
@@ -65,9 +67,6 @@ test("headers count their refs, and a closed section keeps its count but shows n
     ["remote", 2, false],
     ["tags", 1, false],
     ["worktrees", 0, false],
-    ["agents", null, false],
-    ["stacks", null, false],
-    ["bisect", null, false],
   ]);
   assert.deepEqual(
     rows.flatMap((r) => (r.kind === "ref" ? [r.ref.name] : [])),
@@ -83,9 +82,6 @@ test("typing filters every section, opens the ones with a match and counts the m
     ["remote", 1, true],
     ["tags", 0, false],
     ["worktrees", 0, false],
-    ["agents", null, false],
-    ["stacks", null, false],
-    ["bisect", null, false],
   ]);
 });
 
@@ -93,15 +89,15 @@ test("an empty repository has its sections empty, and none for submodules or Git
   const rows = shown(refsOf({ recent: [], local: [], remote: [] }, { tags: [], remotes: [] }), "");
   assert.deepEqual(
     rows.map((r) => r.kind === "section" && r.count),
-    [0, 0, 0, 0, null, null, null],
+    [0, 0, 0, 0],
   );
 });
 
 test("5,000 refs are filtered at once", () => {
   const many = Array.from({ length: 5000 }, (_, i) => branch(`topic/${i}`));
   const refs = refsOf({ recent: [], local: many, remote: [] }, { tags: [], remotes: [] });
-  assert.equal(shown(refs, "").length, 5007);
-  assert.equal(shown(refs, "topic/4999").length, 8);
+  assert.equal(shown(refs, "").length, 5004);
+  assert.equal(shown(refs, "topic/4999").length, 5);
 });
 
 function fake(calls: Array<[string, unknown]>): Sidecar {
@@ -112,6 +108,8 @@ function fake(calls: Array<[string, unknown]>): Sidecar {
       if (method === "graft.tags") return tags;
       if (method === "graft.worktree.list") return { worktrees: [] };
       if (method === "graft.submodule.list") return { submodules: [] };
+      if (method === "graft.stack.list") return { current: null, stacks: [], note: "" };
+      if (method === "graft.bisect.state") return { bisect: null };
       if (method === "graft.hosting.repo") return { remote: null, target: null };
       return { snapshot: { branch: "main" } };
     },
@@ -157,4 +155,32 @@ test("a pinned ref is first in its section, and solo and hide are the lists the 
   assert.deepEqual(names().slice(0, 2), ["fix/login", "main"]);
   assert.deepEqual(store.toggleRefFilter("solo", "refs/heads/main"), { solo: ["refs/heads/main"], hidden: [] });
   assert.deepEqual(store.toggleRefFilter("solo", "refs/heads/main"), { solo: [], hidden: [] });
+});
+
+test("Agents, Stacks and Bisect are there only when they hold something", () => {
+  const ids = (state: Partial<Shown>) =>
+    rowsOf({
+      refs: [],
+      filter: "",
+      open,
+      worktrees: [],
+      submodules: [],
+      agents: null,
+      stacks: 0,
+      bisecting: false,
+      hosted: false,
+      pulls: null,
+      issues: null,
+      pinned: [],
+      ...state,
+    }).map((r) => r.id);
+  assert.deepEqual(ids({}), ["local", "remote", "tags", "worktrees"]);
+  const tree = { path: "/r", head: null, branch: "main", bare: false, locked: null, prunable: null, current: true };
+  const two = [tree, { ...tree, path: "/r-agent", current: false }] as Shown["worktrees"];
+  assert.deepEqual(ids({ worktrees: two, stacks: 1, bisecting: true }).slice(3), [
+    "worktrees",
+    "agents",
+    "stacks",
+    "bisect",
+  ]);
 });

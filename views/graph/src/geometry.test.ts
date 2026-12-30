@@ -82,3 +82,12 @@ test("a narrow list drops the hash, then the author, then the date, and keeps ro
 test("a graph of one lane is still wide enough for its column's heading", () => {
   assert.equal(columnsOf(900, 1).graph.w, 48);
 });
+
+test("a dragged column keeps its width, the message gives way, and it keeps a floor", () => {
+  const sized = columnsOf(900, 2, { refs: 300, author: 180 });
+  assert.equal(sized.refs.w, 300);
+  assert.equal(sized.author?.w, 180);
+  assert.equal(sized.message.x, 300 + sized.graph.w);
+  assert.equal(columnsOf(400, 2, { refs: 1000 }).message.w, 120);
+  assert.equal(columnsOf(900, 2, { graph: 1 }).graph.w, 48);
+});
