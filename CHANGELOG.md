@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The left panel's headings stay in view: each open section scrolls on its own. Agents, Stacks and Bisect show only when they hold something; the changes panel's **⋯** menu starts them.
+- A commit's actions (cherry-pick, revert, save patch, reset, rebase, bisect) are in an **Actions ⋯** menu above its details.
+- Fixed: selecting text on the history list no longer paints parts of a row a second time over its branch names.
 
 ## 0.5.0 (2026-12-30)
 

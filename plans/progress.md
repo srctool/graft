@@ -431,3 +431,5 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 
 - Release 0.5.0 (2026-12-30): version and changelog for the columns, the commit panel menu and the design pass. Ruling: a minor version, published as a pre-release since its hand checks are not done.
 - Left panel sections (2026-12-30): after GitKraken. Ruling: Agents counts as held when there is a linked working tree, which is what the Agents page lists — no extra git calls.
+
+- Commit actions menu (2026-12-30): one button above the details. Ruling: Blame and History stay on each file, since they act on a file and not the commit; no right-click menu on rows yet — small to add.
