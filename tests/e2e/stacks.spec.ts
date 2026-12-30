@@ -18,10 +18,11 @@ function commit(repo: Repo, file: string) {
 
 async function open(page: Page, repo: Repo, setup: Parameters<typeof startShell>[3] = undefined) {
   const host = await startShell(page, repo, {}, setup);
-  const tree = page.frameLocator("iframe[title=refs]").getByRole("tree", { name: "Repository" });
-  await tree.getByRole("treeitem", { name: /^▸ Stacks/ }).click();
-  await tree.getByRole("treeitem", { name: "Stacked branches" }).click();
-  return { host, view: page.frameLocator("iframe[title=workbench]") };
+  const view = page.frameLocator("iframe[title=workbench]");
+  const changes = view.getByRole("complementary", { name: "Changes" });
+  await changes.getByRole("button", { name: "More actions" }).click();
+  await changes.getByRole("button", { name: "Stacked branches", exact: true }).click();
+  return { host, view };
 }
 
 test("a branch is put on the current one, and the stack is restacked when its parent moves", async ({ page }) => {

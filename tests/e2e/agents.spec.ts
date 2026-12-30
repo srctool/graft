@@ -20,8 +20,9 @@ test("three agent tasks are created, an overlap is marked, and one is discarded"
     const refs = page.frameLocator("iframe[title=refs]");
     const tree = refs.getByRole("tree", { name: "Repository" });
     const view = page.frameLocator("iframe[title=workbench]");
-    await tree.getByRole("treeitem", { name: /^▸ Agents/ }).click();
-    await tree.getByRole("treeitem", { name: "New agent task…" }).click();
+    const changes = view.getByRole("complementary", { name: "Changes" });
+    await changes.getByRole("button", { name: "More actions" }).click();
+    await changes.getByRole("button", { name: "New agent task", exact: true }).click();
 
     const paths: string[] = [];
     for (const task of ["Add login", "Add logout", "Write docs"]) {
@@ -79,8 +80,9 @@ test("an agent's hunks are reviewed: one rejected, one commented, the rest commi
     const refs = page.frameLocator("iframe[title=refs]");
     const tree = refs.getByRole("tree", { name: "Repository" });
     const view = page.frameLocator("iframe[title=workbench]");
-    await tree.getByRole("treeitem", { name: /^▸ Agents/ }).click();
-    await tree.getByRole("treeitem", { name: "New agent task…" }).click();
+    const changes = view.getByRole("complementary", { name: "Changes" });
+    await changes.getByRole("button", { name: "More actions" }).click();
+    await changes.getByRole("button", { name: "New agent task", exact: true }).click();
     await view.getByRole("textbox", { name: "Task for the agent" }).fill("Spell the numbers");
     await view.getByRole("button", { name: "Create worktree" }).click();
     const detail = view.getByRole("region", { name: "Agent" });

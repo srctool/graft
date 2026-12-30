@@ -184,6 +184,10 @@ export class ProjectPanel {
         (row, what) => this.openPast(row, what),
         () => this.create(),
         this.#companion ? undefined : quick,
+        (query) => {
+          const uri = `${this.root}?${query}`;
+          void this.#host.request("openers.open", { uri, preferSprout: "srctool.graft" }).catch(() => {});
+        },
       ),
     );
     // What was typed for a list is kept when the panel is put away.

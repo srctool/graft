@@ -91,6 +91,9 @@ export interface State {
   submodules: Submodule[];
   /** `null` until the section was opened. */
   agents: AgentWorktree[] | null;
+  /** How many stacks there are, and whether a bisect is on: their sections show only then. */
+  stacks: number;
+  bisecting: boolean;
   /** A remote is on github.com, so there are Pull Requests and Issues sections. */
   hosted: boolean;
   /** `null` until the section was opened. */
@@ -260,7 +263,18 @@ function hostedItems(section: HostedSection, list: State["pulls"] | State["issue
 
 export type Shown = Pick<
   State,
-  "refs" | "worktrees" | "submodules" | "agents" | "hosted" | "pulls" | "issues" | "filter" | "open" | "pinned"
+  | "refs"
+  | "worktrees"
+  | "submodules"
+  | "agents"
+  | "stacks"
+  | "bisecting"
+  | "hosted"
+  | "pulls"
+  | "issues"
+  | "filter"
+  | "open"
+  | "pinned"
 >;
 
 /** The rows on screen. A filter opens every section with a match and counts its matches. */
@@ -270,6 +284,10 @@ export function rowsOf(state: Shown): Row[] {
   const rows: Row[] = [];
   for (const [id, label] of SECTIONS) {
     if (id === "submodules" && state.submodules.length === 0) continue;
+    // Empty ones are left out; the changes panel's menu leads to them. Every linked working tree is an agent task.
+    if (id === "agents" && state.worktrees.filter((w) => !w.bare).length < 2) continue;
+    if (id === "stacks" && state.stacks === 0) continue;
+    if (id === "bisect" && !state.bisecting) continue;
     if ((id === "pulls" || id === "issues" || id === "ci") && !state.hosted) continue;
     let found: Row[] = [];
     let count: number | null = null;
@@ -330,6 +348,8 @@ export class RefsStore {
     worktrees: [],
     submodules: [],
     agents: null,
+    stacks: 0,
+    bisecting: false,
     hosted: false,
     pulls: null,
     issues: null,
@@ -408,7 +428,7 @@ export class RefsStore {
       if (mine === this.#loads) this.#set({ phase: "failed", problem: problemOf(error) });
       return;
     }
-    await Promise.all([this.#readAgents(), this.#findRemote()]);
+    await Promise.all([this.#readAgents(), this.#readStanding(), this.#findRemote()]);
   }
 
   /** Several git commands for every worktree, so only for an open section. */
@@ -417,6 +437,22 @@ export class RefsStore {
     const found = await this.#sidecar.call("graft.agents.list", { root: this.#root }).catch(() => null);
     if (!found || JSON.stringify(found.agents) === JSON.stringify(this.#state.agents)) return;
     this.#set({ agents: found.agents });
+  }
+
+  /** Whether there is a stack or a bisect. A read that fails leaves what was known. */
+  async #readStanding(): Promise<void> {
+    const root = this.#root;
+    const [stacks, bisecting] = await Promise.all([
+      this.#sidecar.call("graft.stack.list", { root }).then(
+        (r) => r.stacks.length,
+        () => this.#state.stacks,
+      ),
+      this.#sidecar.call("graft.bisect.state", { root }).then(
+        (r) => r.bisect !== null,
+        () => this.#state.bisecting,
+      ),
+    ]);
+    if (stacks !== this.#state.stacks || bisecting !== this.#state.bisecting) this.#set({ stacks, bisecting });
   }
 
   /** Asked until a github.com remote is there: with none it costs no request, with one GitHub is asked about it. */

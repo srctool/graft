@@ -16,10 +16,10 @@ test("a bisect finds the commit that broke it, without touching the working tree
   const head = repo.git("rev-parse", "HEAD");
   const host = await startShell(page, repo);
   try {
-    const tree = page.frameLocator("iframe[title=refs]").getByRole("tree", { name: "Repository" });
-    await tree.getByRole("treeitem", { name: /^▸ Bisect/ }).click();
-    await tree.getByRole("treeitem", { name: "Find the commit that broke it" }).click();
     const view = page.frameLocator("iframe[title=workbench]");
+    const changes = view.getByRole("complementary", { name: "Changes" });
+    await changes.getByRole("button", { name: "More actions" }).click();
+    await changes.getByRole("button", { name: "Bisect", exact: true }).click();
     await view.getByRole("textbox", { name: "Good commit" }).fill("HEAD~6");
     await view.getByRole("button", { name: "Start the bisect" }).click();
 

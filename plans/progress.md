@@ -430,3 +430,4 @@ Ledger for the sprout. The Kotlin ledger lives in `srctool/graft-kotlin`.
 - History columns (2026-12-30): branch/tag, graph, message, author, date, SHA. Ruling: the graph column is capped at 18% of the list (64 px at least) and cuts further lanes; columns are not resizable yet. The first-row ring of the WIP row sits on lane 0.
 
 - Release 0.5.0 (2026-12-30): version and changelog for the columns, the commit panel menu and the design pass. Ruling: a minor version, published as a pre-release since its hand checks are not done.
+- Left panel sections (2026-12-30): after GitKraken. Ruling: Agents counts as held when there is a linked working tree, which is what the Agents page lists — no extra git calls.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The left panel's headings stay in view: each open section scrolls on its own. Agents, Stacks and Bisect show only when they hold something; the changes panel's **⋯** menu starts them.
+
 ## 0.5.0 (2026-12-30)
 
 - A quieter main view: only **Commit** is filled, Pull, Push and Fetch have icons, the search and filters are one row with a **Filter** button, the working tree row reads **Uncommitted changes**, tags have a mark instead of a dashed outline, and the commit buttons share one row with the hint under them.
